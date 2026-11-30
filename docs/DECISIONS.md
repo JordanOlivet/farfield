@@ -5840,3 +5840,12 @@ ADR-034 where a fog another mod had changed was left alone.
   - The cost of the pass on 26.3 read 175 us on the render thread and 40
     to 80 us on the GPU, on a minimized client the game holds at 10 frames
     a second: not a figure for a game at full rate, which stays unmeasured.
+- **Measured after the merge** (2026-12-01, NeoForge 26.3, no other mod,
+  the setting on, a 3840x2019 window behind the others at about 278
+  frames a second, the view of the 1.21.1 run): the pass takes 18 us on
+  the render thread and 190 to 204 us on the GPU per frame, against 7 to
+  16 us and 68 to 117 us on 1.21.1; the LOD passes read about 1,620 us
+  against 1,458. Why it is twice the GPU time on 26.3 was not looked for.
+  The run had the game's inactivity frame limit set to "minimized": left
+  at its default, the game holds an untouched client at 30 frames a
+  second after a minute and every GPU time reads several times higher.
