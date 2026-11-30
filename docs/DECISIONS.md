@@ -5812,3 +5812,31 @@ ADR-034 where a fog another mod had changed was left alone.
   26.3 client draws 10 frames a second) and on a weak GPU. Fabulous
   graphics. A mod that asks through `requestGameDepth` (no consumer
   exists). The user's packs.
+- **Checked after the first commit** (2026-11-30, dev clients, minimized,
+  854x480, the same views, `moddepth off` and `render off` in the same
+  run; no mixin failure in any log):
+  - Forge 1.20.1 with Living Horizons 1.14.2: its jar goes into the Forge
+    dev run through the build tool's remapping, as the test harness mod
+    does (a test-only Gradle init script, outside the repository). The
+    haze runs over the LODs by day and at a low sun; `moddepth off`
+    brings the edge back. The pass: 6 us on the render thread and 4 us on
+    the GPU per frame.
+  - 26.3, NeoForge and Fabric, with Living Horizons 1.12.0: the haze, the
+    sun's glare and the night run over the LODs to the horizon, the game's
+    depth reversed; `moddepth off` gives the hazed game terrain before
+    crisp LODs, `render off` its fog alone. Fabric there needs Fabric
+    Loader 0.20.1, which the other mod asks for (the dev runs have 0.19.5;
+    Farfield's jar takes 0.16.9 and later).
+  - Its 1.14.1 and 1.14.2 do not run on 26.3, with or without Farfield:
+    the game's shader compiler refuses a reserved word in its light
+    shader at the first frame of a world and the game goes back to the
+    title screen. A player reports the same on its page. 1.12.0 is the
+    latest of its versions that enters a world there.
+  - The fog on 26.3 needs no hand-off for this mod: at the end of the
+    game's fog setup it derives its fog from the distances it finds there,
+    which Farfield has already moved out, where on 1.20.1 and 1.21.1 it
+    put back distances of its own. The rule for another mod that sets
+    distances of its own on 1.21.11 and later stays not done.
+  - The cost of the pass on 26.3 read 175 us on the render thread and 40
+    to 80 us on the GPU, on a minimized client the game holds at 10 frames
+    a second: not a figure for a game at full rate, which stays unmeasured.

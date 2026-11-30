@@ -72,7 +72,7 @@ Install Farfield on the server and on the players' clients; both need the same F
 
 Tested with Sodium 0.8 and 0.5, Embeddium, Iris and Oculus with Photon, Complementary Reimagined and Unbound, BSL and MakeUp, C2ME, ModernFix, Lithium, FerriteCore, Chunky and Sinytra Connector, in a NeoForge pack of 386 mods and Fabric packs of 76 and 678, with Biomes O' Plenty and Terralith in the preview. Other LOD mods (Distant Horizons, Voxy): use one at a time. Beside one of them Farfield stays off and says so in the chat.
 
-Living Horizons (1.20.1 and 1.21.1): its haze, light and sun glare reach the distant terrain, with nothing to set.
+Living Horizons (1.20.1, 1.21.1 and 26.3): its haze, light and sun glare reach the distant terrain, with nothing to set.
 
 ![Levels of detail: finer near, coarser far](https://cdn.modrinth.com/data/3ToF1nXi/images/2724da186657ca00d678ebbf5888423d808e91ef.png)
 
