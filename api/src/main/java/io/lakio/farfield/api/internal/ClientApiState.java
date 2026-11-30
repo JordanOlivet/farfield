@@ -26,6 +26,17 @@ public final class ClientApiState {
         return CONSUMERS;
     }
 
+    private static final Set<String> GAME_DEPTH = new CopyOnWriteArraySet<>();
+
+    public static void requestGameDepth(String modId) {
+        GAME_DEPTH.add(modId == null ? "unnamed" : modId);
+    }
+
+    /** The mods that asked for the LOD depth in the game's depth buffer, in the order they asked. */
+    public static Set<String> gameDepthConsumers() {
+        return GAME_DEPTH;
+    }
+
     public static LodFrame frame() {
         return FRAME;
     }

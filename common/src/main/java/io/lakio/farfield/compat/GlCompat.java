@@ -220,6 +220,25 @@ public final class GlCompat {
         *///?}
     }
 
+    /** Before a raw draw into the main target outside the LODs' own pass: its framebuffer and viewport. */
+    public static void bindMainTarget() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        //? if >=1.21.11 {
+        /*bindTarget(main);
+        *///?} else {
+        main.bindWrite(true);
+        //?}
+    }
+
+    /**
+     * Whether the game's depth is reversed over a zero-to-one clip range (26.2
+     * on, ADR-171): nearer is larger, and the depth is the clip depth over w
+     * as it is. Before, nearer is smaller and the depth is half of it plus a half.
+     */
+    public static boolean gameReversedDepth() {
+        return gameClearDepth() == 0.0;
+    }
+
     /**
      * The depth of a pixel nothing drew on, as the game clears it: 1 (far) up
      * to 26.1, 0 since 26.2, which draws with reversed depth (clip control

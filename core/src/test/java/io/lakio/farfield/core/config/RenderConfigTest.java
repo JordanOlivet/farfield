@@ -44,6 +44,35 @@ class RenderConfigTest {
     }
 
     @Test
+    void theDepthForOtherModsIsAutoOnOrOff() throws IOException {
+        Path file = dir.resolve("farfield-client.properties");
+        // No key (a file from before ADR-181): automatic.
+        Files.writeString(file, "lod_rendering=true\n", StandardCharsets.UTF_8);
+        assertEquals(RenderConfig.MOD_DEPTH_AUTO, RenderConfig.read(file).modDepth());
+        Files.writeString(file, "depth_for_mods=on\n", StandardCharsets.UTF_8);
+        assertEquals(RenderConfig.MOD_DEPTH_ON, RenderConfig.read(file).modDepth());
+        Files.writeString(file, "depth_for_mods=false\n", StandardCharsets.UTF_8);
+        assertEquals(RenderConfig.MOD_DEPTH_OFF, RenderConfig.read(file).modDepth());
+        Files.writeString(file, "depth_for_mods=sometimes\n", StandardCharsets.UTF_8);
+        assertEquals(RenderConfig.MOD_DEPTH_AUTO, RenderConfig.read(file).modDepth());
+        // Written and read back, and a value out of range is automatic.
+        RenderConfig d = RenderConfig.DEFAULTS;
+        for (int value : new int[] {RenderConfig.MOD_DEPTH_AUTO, RenderConfig.MOD_DEPTH_ON, RenderConfig.MOD_DEPTH_OFF}) {
+            RenderConfig config = new RenderConfig(d.enabled(), d.voxelPixels(), d.textureDistance(), d.levelColors(),
+                    d.fogDistance(), d.thickFogDistance(), d.noisePreview(), d.meshThreads(), d.previewThreads(),
+                    d.performanceLogs(), d.previewLight(), d.previewFeatures(), d.fog(), d.previewFeaturesDistance(),
+                    value);
+            config.write(file);
+            assertEquals(config, RenderConfig.read(file));
+            assertEquals(value, RenderConfig.read(file).modDepth());
+        }
+        assertEquals(RenderConfig.MOD_DEPTH_AUTO, new RenderConfig(d.enabled(), d.voxelPixels(), d.textureDistance(),
+                d.levelColors(), d.fogDistance(), d.thickFogDistance(), d.noisePreview(), d.meshThreads(),
+                d.previewThreads(), d.performanceLogs(), d.previewLight(), d.previewFeatures(), d.fog(),
+                d.previewFeaturesDistance(), 7).modDepth());
+    }
+
+    @Test
     void theFogIsShownOrHiddenApartFromTheDistance() throws IOException {
         Path file = dir.resolve("farfield-client.properties");
         // A file from before ADR-140: off hid the fog and held the LODs to 4,096 blocks.

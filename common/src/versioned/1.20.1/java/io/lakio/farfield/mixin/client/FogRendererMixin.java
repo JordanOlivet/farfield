@@ -6,6 +6,8 @@ import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.lod.RenderSettings;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,12 +23,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the game's fog (ADR-033). A boss bar's fog, which the game sets up as
  * thick fog, is not created while LODs are drawn
  * ({@code BossHealthOverlayMixin}, ADR-179).
- * Blindness and fog a mod already changed are left alone. Vanilla's normal
- * branch ends the fog exactly at the far plane, its thick branch at
- * {@code min(far, 192) / 2}. Optional: without it the seam keeps its fog ring.
+ * Blindness and darkness are left alone. Vanilla's normal branch ends the fog
+ * exactly at the far plane, its thick branch at {@code min(far, 192) / 2}.
+ *
+ * <p>It runs after the other mods' changes to the fog (its priority, ADR-181):
+ * run before them, its fog was overwritten and the LODs took a fog that ends
+ * at the edge of the game's terrain. A mod's fog that still ends in the last
+ * tenth before the far plane hides that edge, as the game's does, and moves
+ * out the same way; one that ends closer is a thicker air the mod wants (a
+ * storm, a swamp), and the LODs take it as it is. Optional: without it the
+ * seam keeps its fog ring.
  */
-@Mixin(FogRenderer.class)
+@Mixin(value = FogRenderer.class, priority = 1500)
 public abstract class FogRendererMixin {
+
+    /** A mod's fog ending at least this far, as a share of the far plane, is the edge's fog. */
+    private static final float EDGE_FOG = 0.9F;
 
     @Inject(method = "setupFog", at = @At("TAIL"), require = 0)
     private static void farfield$lodFog(Camera camera, FogRenderer.FogMode fogMode, float farPlaneDistance,
@@ -38,7 +50,13 @@ public abstract class FogRendererMixin {
         boolean thick = !fluid && shouldCreateFog
                 && RenderSystem.getShaderFogStart() == farPlaneDistance * 0.05F
                 && RenderSystem.getShaderFogEnd() == Math.min(farPlaneDistance, 192.0F) * 0.5F;
-        boolean normal = !fluid && !shouldCreateFog && RenderSystem.getShaderFogEnd() == farPlaneDistance;
+        float end = RenderSystem.getShaderFogEnd();
+        boolean effect = camera.getEntity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
+        // The game's own normal fog, or a mod's: by the edge of the terrain, or closer (its own thick air).
+        boolean open = !fluid && !shouldCreateFog && !effect;
+        boolean normal = open && end >= farPlaneDistance * EDGE_FOG && end <= farPlaneDistance;
+        boolean modThick = open && end < farPlaneDistance * EDGE_FOG;
         int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
                 && LodRenderer.drawsBeyondVanilla();
@@ -47,6 +65,6 @@ public abstract class FogRendererMixin {
             RenderSystem.setShaderFogStart(LodRenderer.pushedFogStart());
             RenderSystem.setShaderFogEnd(LodRenderer.pushedFogEnd());
         }
-        LodRenderer.setFogState(pushOut, fluid || (thick && !pushOut), shouldCreateFog);
+        LodRenderer.setFogState(pushOut, fluid || modThick || (thick && !pushOut), shouldCreateFog);
     }
 }

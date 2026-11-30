@@ -75,6 +75,7 @@ public abstract class LevelRendererMixin {
     private void farfield$endOfLevel(PoseStack poseStack, float partialTick, long finishNanoTime,
                                      boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
                                      LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
+        LodRenderer.endOfLevel();
         FrameProbe.endOfLevel();
     }
 }

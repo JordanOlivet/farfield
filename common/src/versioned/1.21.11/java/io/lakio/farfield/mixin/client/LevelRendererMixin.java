@@ -87,6 +87,7 @@ public abstract class LevelRendererMixin {
                                      Matrix4f projectionMatrix, Matrix4f cullingProjectionMatrix,
                                      GpuBufferSlice shaderFog, Vector4f fogColor, boolean renderSky,
                                      CallbackInfo ci) {
+        LodRenderer.endOfLevel();
         FrameProbe.endOfLevel();
     }
 }

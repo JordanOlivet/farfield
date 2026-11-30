@@ -35,6 +35,26 @@ public final class FarfieldClientApi {
         ClientApiState.request(modId);
     }
 
+    /**
+     * Asks Farfield to write its LOD depth into the game's own depth buffer
+     * once the level is drawn, for a mod whose effect reads that buffer after
+     * the level (haze, light shafts, ambient occlusion): where the game drew
+     * nothing, the LODs then read as land in the game's own depth range,
+     * instead of sky. Nothing else to do on the mod's side. Farfield does it
+     * only once a mod asked (a screen-sized copy and pass per frame), and
+     * logs the mods that did. Since Farfield 1.3.0.
+     *
+     * <p>The game's far plane stays where it is: LODs beyond it are written
+     * just before it, so they read as land at about the far plane's
+     * distance. A mod that needs their true distance reads {@link
+     * #lodFrame()} instead.
+     *
+     * @param modId the asking mod's id, for the log
+     */
+    public static void requestGameDepth(String modId) {
+        ClientApiState.requestGameDepth(modId);
+    }
+
     /** This frame's LODs; never null, inactive when there is nothing to read. */
     public static LodFrame lodFrame() {
         return ClientApiState.frame();

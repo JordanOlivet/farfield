@@ -68,6 +68,14 @@ public final class RenderCommands {
                                                 RenderConfig.MIN_FOG_DISTANCE, RenderConfig.MAX_FOG_DISTANCE))
                                         .executes(c -> run.run(c.getSource(),
                                                 () -> fog(command, true, IntegerArgumentType.getInteger(c, "blocks")))))))
+                .then(LiteralArgumentBuilder.<S>literal("moddepth")
+                        .executes(c -> run.run(c.getSource(), RenderCommands::showModDepth))
+                        .then(LiteralArgumentBuilder.<S>literal("auto").executes(c -> run.run(c.getSource(),
+                                () -> modDepth(RenderConfig.MOD_DEPTH_AUTO))))
+                        .then(LiteralArgumentBuilder.<S>literal("on").executes(c -> run.run(c.getSource(),
+                                () -> modDepth(RenderConfig.MOD_DEPTH_ON))))
+                        .then(LiteralArgumentBuilder.<S>literal("off").executes(c -> run.run(c.getSource(),
+                                () -> modDepth(RenderConfig.MOD_DEPTH_OFF)))))
                 .then(LiteralArgumentBuilder.<S>literal("preview")
                         .executes(c -> run.run(c.getSource(), () -> preview(!RenderSettings.noisePreview())))
                         .then(LiteralArgumentBuilder.<S>literal("on").executes(c -> run.run(c.getSource(), () -> preview(true))))
@@ -207,6 +215,25 @@ public final class RenderCommands {
     private static String fogText(int blocks) {
         return blocks == RenderConfig.FOG_OFF ? "off" : blocks == RenderConfig.FOG_VANILLA ? "vanilla"
                 : blocks + " blocks";
+    }
+
+    private static String modDepthText(int value) {
+        return value == RenderConfig.MOD_DEPTH_ON ? "on" : value == RenderConfig.MOD_DEPTH_OFF ? "off" : "auto";
+    }
+
+    private static String showModDepth() {
+        return "LOD depth for other mods: " + modDepthText(RenderSettings.modDepth()) + ".";
+    }
+
+    /** The LODs' depth written into the game's own for other mods' effects (ADR-181), saved. */
+    private static String modDepth(int value) {
+        RenderSettings.setModDepth(value);
+        RenderSettings.save();
+        Farfield.LOG.info("LOD depth for other mods set to {} by command", modDepthText(value));
+        return value == RenderConfig.MOD_DEPTH_ON
+                ? "LOD depth for other mods on: other mods' effects see the distant terrain as land."
+                : value == RenderConfig.MOD_DEPTH_OFF ? "LOD depth for other mods off."
+                : "LOD depth for other mods on automatic: on when a mod that needs it is installed.";
     }
 
     /** Shows terrain not generated yet from the world's noise (ADR-038). */
