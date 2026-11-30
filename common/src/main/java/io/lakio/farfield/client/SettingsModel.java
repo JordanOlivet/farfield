@@ -113,7 +113,11 @@ public final class SettingsModel {
                         slider("farfield.options.thick_fog", 0, FOG_STEPS + 1, fogStep(d.thickFogDistance(), true),
                                 () -> fogStep(RenderSettings.thickFogDistance(), true),
                                 step -> RenderSettings.setThickFogDistance(fogDistance(step, true)),
-                                step -> fogLabel(fogDistance(step, true))))),
+                                step -> fogLabel(fogDistance(step, true))),
+                        // The LODs' depth in the game's own, for other mods' effects (ADR-181): auto, on, off.
+                        slider("farfield.options.mod_depth", RenderConfig.MOD_DEPTH_AUTO, RenderConfig.MOD_DEPTH_OFF,
+                                d.modDepth(), RenderSettings::modDepth, RenderSettings::setModDepth,
+                                SettingsModel::modDepthLabel))),
                 new Page("farfield.options.tab.preview", List.of(
                         toggle("farfield.options.noise_preview", d.noisePreview(), RenderSettings::noisePreview,
                                 RenderSettings::setNoisePreview),
@@ -180,6 +184,12 @@ public final class SettingsModel {
                         : Component.literal(Integer.toString(threads)),
                 false,
                 () -> Component.translatable(key + ".tooltip", RenderSettings.effectiveThreads(RenderConfig.AUTO), max));
+    }
+
+    static Component modDepthLabel(int step) {
+        return Component.translatable(step == RenderConfig.MOD_DEPTH_ON ? "farfield.options.mod_depth.on"
+                : step == RenderConfig.MOD_DEPTH_OFF ? "farfield.options.mod_depth.off"
+                : "farfield.options.mod_depth.auto");
     }
 
     static Component textureLabel(int step) {

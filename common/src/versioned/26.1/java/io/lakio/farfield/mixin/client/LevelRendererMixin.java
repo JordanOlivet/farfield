@@ -61,6 +61,7 @@ public abstract class LevelRendererMixin {
 
     @Inject(method = "renderLevel", at = @At("RETURN"), require = 0)
     private void farfield$endOfLevel(CallbackInfo ci) {
+        LodRenderer.endOfLevel();
         FrameProbe.endOfLevel();
     }
 }

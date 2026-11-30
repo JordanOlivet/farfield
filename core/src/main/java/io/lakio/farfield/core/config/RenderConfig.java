@@ -21,14 +21,16 @@ import java.util.Properties;
  * light of the preview's light sources (ADR-117), and the kinds of features
  * the preview shows (plan item D.3, {@link #FEATURE_TREES} and the others,
  * a bit each), and in single player the distance within which the preview
- * grows the world's own features (a dedicated server's own setting there).
+ * grows the world's own features (a dedicated server's own setting there),
+ * and whether the LODs' depth is written into the game's own for other mods'
+ * effects (ADR-181).
  * Missing or invalid keys take their default, out-of-range values are
  * clamped, so a hand-edited file never stops the game.
  */
 public record RenderConfig(boolean enabled, float voxelPixels, int textureDistance, boolean levelColors,
                            int fogDistance, int thickFogDistance, boolean noisePreview, int meshThreads,
                            int previewThreads, boolean performanceLogs, boolean previewLight,
-                           int previewFeatures, boolean fog, int previewFeaturesDistance) {
+                           int previewFeatures, boolean fog, int previewFeaturesDistance, int modDepth) {
 
     /** Bits of {@link #previewFeatures}: the preview's trees, plants, and its other features and villages. */
     public static final int FEATURE_TREES = 1;
@@ -67,6 +69,15 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
     public static final int DEFAULT_FOG_DISTANCE = DEFAULT_DRAW_DISTANCE;
     public static final int DEFAULT_THICK_FOG_DISTANCE = FOG_VANILLA;
 
+    /**
+     * {@link #modDepth}: the LODs' depth written into the game's depth at the end of the level
+     * (ADR-181) only when a mod needs it (one that asked, or one known to read that depth), always,
+     * or never.
+     */
+    public static final int MOD_DEPTH_AUTO = 0;
+    public static final int MOD_DEPTH_ON = 1;
+    public static final int MOD_DEPTH_OFF = 2;
+
     /** Thread count meaning one per three logical processors, at least one ({@link #threads}). */
     public static final int AUTO = 0;
     /**
@@ -96,12 +107,14 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
     static final String PREVIEW_OTHERS = "preview_others";
     static final String FOG = "fog";
     static final String PREVIEW_FEATURES_DISTANCE = "preview_features_distance";
+    static final String MOD_DEPTH = "depth_for_mods";
     /** Before ADR-034: true meant thick fog pushed back to the LOD horizon. Read only. */
     static final String EXTEND_DIMENSION_FOG = "extend_dimension_fog";
     private static final String ALL = "all";
     private static final String OFF = "off";
     private static final String VANILLA = "vanilla";
     private static final String AUTO_TEXT = "auto";
+    private static final String ON = "on";
 
     public RenderConfig {
         voxelPixels = clampVoxelPixels(voxelPixels);
@@ -117,6 +130,17 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
         previewThreads = clampThreads(previewThreads);
         previewFeatures &= ALL_FEATURES;
         previewFeaturesDistance = Math.max(0, Math.min(ServerConfig.MAX_FEATURES_DISTANCE, previewFeaturesDistance));
+        modDepth = modDepth == MOD_DEPTH_ON || modDepth == MOD_DEPTH_OFF ? modDepth : MOD_DEPTH_AUTO;
+    }
+
+    /** The settings with the depth for other mods on automatic. */
+    public RenderConfig(boolean enabled, float voxelPixels, int textureDistance, boolean levelColors,
+                        int fogDistance, int thickFogDistance, boolean noisePreview, int meshThreads,
+                        int previewThreads, boolean performanceLogs, boolean previewLight, int previewFeatures,
+                        boolean fog, int previewFeaturesDistance) {
+        this(enabled, voxelPixels, textureDistance, levelColors, fogDistance, thickFogDistance, noisePreview,
+                meshThreads, previewThreads, performanceLogs, previewLight, previewFeatures, fog,
+                previewFeaturesDistance, MOD_DEPTH_AUTO);
     }
 
     /** The settings with the features' default distance. */
@@ -264,7 +288,8 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
                         | (bool(p, PREVIEW_PLANTS, true) ? FEATURE_PLANTS : 0)
                         | (bool(p, PREVIEW_OTHERS, true) ? FEATURE_OTHERS : 0),
                 bool(p, FOG, DEFAULTS.fog),
-                intValue(p, PREVIEW_FEATURES_DISTANCE, DEFAULTS.previewFeaturesDistance));
+                intValue(p, PREVIEW_FEATURES_DISTANCE, DEFAULTS.previewFeaturesDistance),
+                parseModDepth(p));
     }
 
     /** Writes the file through a temporary file, so a crash mid-write keeps the previous one. */
@@ -311,6 +336,10 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
             out.write("# they grow in each biome, and their cost goes with the square of it. A dedicated server\n");
             out.write("# has its own. Default " + ServerConfig.DEFAULT_FEATURES_DISTANCE + ".\n");
             out.write(PREVIEW_FEATURES_DISTANCE + "=" + previewFeaturesDistance + "\n");
+            out.write("# The LODs' depth written into the game's depth buffer once the world is drawn, for other\n");
+            out.write("# mods' effects that read it (haze, light shafts): auto (only when such a mod is installed\n");
+            out.write("# or asked for it), on or off. It costs a screen-sized copy and pass per frame. Default auto.\n");
+            out.write(MOD_DEPTH + "=" + modDepthText(modDepth) + "\n");
             out.write("# Threads that build LOD meshes, 1 to the logical processors, or auto (one per three\n");
             out.write("# logical processors, at least one). Default auto.\n");
             out.write(MESH_THREADS + "=" + threadsText(meshThreads) + "\n");
@@ -321,6 +350,23 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
             out.write(PERFORMANCE_LOGS + "=" + performanceLogs + "\n");
         }
         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static String modDepthText(int modDepth) {
+        return modDepth == MOD_DEPTH_ON ? ON : modDepth == MOD_DEPTH_OFF ? OFF : AUTO_TEXT;
+    }
+
+    /** auto, on or off (true and false read as on and off); auto when missing or invalid. */
+    private static int parseModDepth(Properties p) {
+        String v = p.getProperty(MOD_DEPTH);
+        if (v == null) {
+            return MOD_DEPTH_AUTO;
+        }
+        return switch (v.trim().toLowerCase(Locale.ROOT)) {
+            case "on", "true", "yes" -> MOD_DEPTH_ON;
+            case "off", "false", "no" -> MOD_DEPTH_OFF;
+            default -> MOD_DEPTH_AUTO;
+        };
     }
 
     private static String threadsText(int threads) {

@@ -39,6 +39,37 @@ public final class LodDepthMath {
         return invert(vp, out);
     }
 
+    /**
+     * The game's clip depth of a LOD pixel, as a row of 4 floats: the LODs
+     * keep the game's clip x, y and w, so with {@code w} read back from the
+     * LOD depth, {@code zClip = dot(out, (xNdc * w, yNdc * w, 1, w))}. It
+     * holds whatever the game's projection carries (view bobbing, a reversed
+     * depth row). False (and {@code out} untouched) when singular.
+     */
+    public static boolean gameDepthRow(float[] projection, float[] view, float[] out) {
+        float[] game = new float[16];
+        multiply(projection, view, game);
+        // The game's matrix with its depth row replaced by (0, 0, 0, 1): it maps a position to
+        // (xClip, yClip, 1, wClip), which a LOD pixel gives; its inverse brings the position back.
+        float[] known = game.clone();
+        known[2] = 0f;
+        known[6] = 0f;
+        known[10] = 0f;
+        known[14] = 1f;
+        float[] inverse = new float[16];
+        if (!invert(known, inverse)) {
+            return false;
+        }
+        for (int col = 0; col < 4; col++) {
+            double sum = 0.0;
+            for (int k = 0; k < 4; k++) {
+                sum += (double) game[k * 4 + 2] * inverse[col * 4 + k];
+            }
+            out[col] = (float) sum;
+        }
+        return true;
+    }
+
     /** {@code out = a * b}; {@code out} may not be {@code a} or {@code b}. */
     public static void multiply(float[] a, float[] b, float[] out) {
         for (int col = 0; col < 4; col++) {

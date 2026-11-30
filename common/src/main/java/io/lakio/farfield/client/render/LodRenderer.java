@@ -1324,6 +1324,17 @@ public final class LodRenderer {
         return (float) Math.max(8, (renderDistance - 1) * 16 * cos * 0.9);
     }
 
+    /**
+     * At the end of the level's frame, from the level renderer mixin: the
+     * LODs' depth into the game's own for the mods that read it next (ADR-181).
+     */
+    public static void endOfLevel() {
+        LodRenderer r = INSTANCE;
+        if (!r.disabled) {
+            r.depthShare.endOfLevel();
+        }
+    }
+
     /** Called from the level renderer mixin, after the sky, before the terrain. */
     /**
      * At the start of the level's frame: the shader pack's LOD state for it

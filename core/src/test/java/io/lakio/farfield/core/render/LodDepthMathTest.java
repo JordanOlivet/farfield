@@ -98,6 +98,67 @@ class LodDepthMathTest {
         roundTrip(reversedInfinite(Math.toRadians(70), 3840.0 / 2019.0, 0.05));
     }
 
+    /**
+     * What depth_stamp.frag does with a LOD pixel (ADR-181): w back from the
+     * LOD depth alone, then the game's clip depth over w from the row.
+     */
+    private static void gameDepthComesBack(float[] projection) {
+        float[] view = rotation(-58, 21);
+        float near = 16f;
+        float far = 2f * 30_000f;
+        float[] row = new float[4];
+        assertTrue(LodDepthMath.gameDepthRow(projection, view, row));
+        float[] game = new float[16];
+        LodDepthMath.multiply(projection, view, game);
+        // In front of the camera (view space, looking down -z), from 200 to 25,000 blocks away.
+        double[][] inView = {{40, -30, -200}, {300, -40, -900}, {-5_000, 120, -7_000}, {12_000, -60, -9_000},
+                {-20_000, 300, -15_000}};
+        int checked = 0;
+        for (double[] v : inView) {
+            // Back to the camera-relative position: the rotation's transpose.
+            double[] p = new double[3];
+            for (int i = 0; i < 3; i++) {
+                p[i] = view[i * 4] * v[0] + view[i * 4 + 1] * v[1] + view[i * 4 + 2] * v[2];
+            }
+            float[] clip = lodVertex(projection, view, near, far, p[0], p[1], p[2]);
+            assertTrue(clip[3] > 0, "in front of the camera: " + java.util.Arrays.toString(v));
+            float ndcX = clip[0] / clip[3];
+            float ndcY = clip[1] / clip[3];
+            float lodDepth = clip[2] / clip[3] * 0.5f + 0.5f;
+            // The shader's two terms of the LODs' range, and its arithmetic.
+            float rangeX = 2f * near / (far - near);
+            float rangeY = 2f * far * near / (far - near);
+            float w = rangeY / (rangeX + 2f * (1f - lodDepth));
+            float depth = (row[0] * ndcX * w + row[1] * ndcY * w + row[2] + row[3] * w) / w;
+            float[] expected = apply(game, p[0], p[1], p[2], 1);
+            assertEquals(expected[3], w, expected[3] * 2e-3, "w of " + java.util.Arrays.toString(p));
+            assertEquals(expected[2] / expected[3], depth, 1e-5, "depth of " + java.util.Arrays.toString(p));
+            checked++;
+        }
+        assertEquals(inView.length, checked);
+    }
+
+    @Test
+    void theGamesDepthComesBackFromTheLodDepth() {
+        gameDepthComesBack(perspective(Math.toRadians(70), 3840.0 / 2019.0, 0.05, 512));
+    }
+
+    @Test
+    void theGamesReversedDepthComesBackToo() {
+        gameDepthComesBack(reversedInfinite(Math.toRadians(70), 3840.0 / 2019.0, 0.05));
+    }
+
+    @Test
+    void theGamesDepthComesBackUnderViewBobbing() {
+        // The game multiplies its projection by the bobbing's small turn and shift: x, y and w all move.
+        float[] bob = rotation(1.5, -0.8);
+        bob[12] = 0.04f;
+        bob[13] = -0.03f;
+        float[] projection = new float[16];
+        LodDepthMath.multiply(perspective(Math.toRadians(70), 3840.0 / 2019.0, 0.05, 512), bob, projection);
+        gameDepthComesBack(projection);
+    }
+
     @Test
     void theLodDepthRowIsTheStandardPerspectiveOverNearAndFar() {
         float near = 8f;

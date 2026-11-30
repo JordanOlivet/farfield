@@ -72,13 +72,24 @@ Install Farfield on the server and on the players' clients; both need the same F
 
 Tested with Sodium 0.8 and 0.5, Embeddium, Iris and Oculus with Photon, Complementary Reimagined and Unbound, BSL and MakeUp, C2ME, ModernFix, Lithium, FerriteCore, Chunky and Sinytra Connector, in a NeoForge pack of 386 mods and Fabric packs of 76 and 678, with Biomes O' Plenty and Terralith in the preview. Other LOD mods (Distant Horizons, Voxy): use one at a time. Beside one of them Farfield stays off and says so in the chat.
 
+Living Horizons (1.20.1 and 1.21.1): its haze, light and sun glare reach the distant terrain, with nothing to set.
+
 ![Levels of detail: finer near, coarser far](https://cdn.modrinth.com/data/3ToF1nXi/images/2724da186657ca00d678ebbf5888423d808e91ef.png)
+
+## For mod developers
+
+Does your mod draw clouds, haze, light shafts, weather or anything else over the far view? Farfield draws its distant terrain with a depth of its own, so your effect sees sky where that terrain is. Farfield has a small client API that gives it back, in two ways:
+
+- **Your effect reads the game's depth once the world is drawn** (haze, light shafts, ambient occlusion, sun glare): call `FarfieldClientApi.requestGameDepth("yourmodid")` once at client setup. Farfield then writes its distant terrain into the game's depth buffer before your pass runs. Your shader does not change.
+- **You draw inside the world, or you need the far terrain's true distance** (clouds, cloud shadows): call `FarfieldClientApi.requestLodDepth("yourmodid")` once, then read `lodFrame()` each frame: a depth texture of the distant terrain, the matrix that reads it, and how far that terrain reaches.
+
+Compile against Farfield's jar without bundling it, and call the API only when the mod `farfield` is loaded. The guide, with the code and a shader snippet: [docs/api/client-api.md](https://github.com/JordanOlivet/farfield/blob/main/docs/api/client-api.md). Questions are welcome in the [GitHub issues](https://github.com/JordanOlivet/farfield/issues).
 
 ## Settings
 
-Mod Menu on Fabric, the mods list on NeoForge and Forge, or a key you bind in Controls > Key Binds > Farfield, in four tabs: Rendering (distant terrain on or off, detail, textures, fog distances), Preview (on or off, its light, its trees, plants and other features, and in single player the distance its features grow within), Performance (building threads, up to your computer's logical processors) and Debug (level colors, performance logs).
+Mod Menu on Fabric, the mods list on NeoForge and Forge, or a key you bind in Controls > Key Binds > Farfield, in four tabs: Rendering (distant terrain on or off, detail, textures, fog distances, the depth other mods' effects read), Preview (on or off, its light, its trees, plants and other features, and in single player the distance its features grow within), Performance (building threads, up to your computer's logical processors) and Debug (level colors, performance logs).
 
-Commands: `/farfield render`, `detail`, `textures`, `fog`, `preview`, `import`, `pregen`, `debug levels` in single player; on a server, players use `/farfieldclient` for the drawing ones.
+Commands: `/farfield render`, `detail`, `textures`, `fog`, `moddepth`, `preview`, `import`, `pregen`, `debug levels` in single player; on a server, players use `/farfieldclient` for the drawing ones.
 
 ## Requirements
 

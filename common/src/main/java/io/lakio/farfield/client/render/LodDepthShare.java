@@ -4,7 +4,10 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.api.internal.ClientApiState;
 import io.lakio.farfield.compat.GlCompat;
+import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.render.LodDepthMath;
+import io.lakio.farfield.lod.RenderSettings;
+import io.lakio.farfield.platform.Services;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
@@ -18,7 +21,9 @@ import static org.lwjgl.opengl.GL46C.*;
  * The LOD depth kept for other mods (ADR-173, {@code FarfieldClientApi}):
  * after the opaque LODs drew into the main target and before its depth is
  * cleared for the game's terrain, a copy of that depth and the matrix that
- * reads it. Nothing is copied until a mod asked for it.
+ * reads it. The copy also goes back into the game's own depth at the end of
+ * the level, for the mods that read that one (ADR-181, {@link LodDepthStamp}).
+ * Nothing is copied until a mod asked for it or the player's setting says so.
  */
 final class LodDepthShare {
 
@@ -36,9 +41,84 @@ final class LodDepthShare {
     /** The view distance last logged: logged again once it moved by a quarter (ADR-174). */
     private double loggedExtent;
 
+    /**
+     * Mods known to read the game's depth after the level without knowing of
+     * the LODs (ADR-181): with one installed, the LODs' depth is written into
+     * the game's own as if it had asked. Living Horizons: its light and haze
+     * pass took the LODs for sky.
+     */
+    private static final String[] KNOWN_DEPTH_READERS = {"livinghorizons"};
+
+    private final LodDepthStamp stamp = new LodDepthStamp();
+    /** Why the depth is written into the game's own, as last logged; null: it is not. */
+    private String gameDepthReason;
+    private String knownReaders;
+    /** This frame's LOD depth was kept, with the planes it was drawn over. */
+    private boolean captured;
+    private float capturedNear;
+    private float capturedFar;
+    private boolean stampLogged;
+
     /** At the start of the level's frame: nothing to read until the LODs drew. */
     void beginFrame() {
         ClientApiState.clear();
+        captured = false;
+    }
+
+    /**
+     * At the end of the level: the LODs' depth into the game's own (ADR-181),
+     * for the passes that read it next.
+     */
+    void endOfLevel() {
+        if (!captured) {
+            return;
+        }
+        captured = false;
+        if (gameDepthReason != null && stamp.draw(texture, projection, view, capturedNear, capturedFar)
+                && !stampLogged) {
+            stampLogged = true;
+            Farfield.LOG.info("LOD depth written into the game's depth at the end of the level ({})", gameDepthReason);
+        }
+    }
+
+    /**
+     * Whether the LODs' depth goes into the game's own this frame (ADR-181):
+     * the player's setting, or on automatic a mod that asked or a known
+     * reader installed. Logged when it changes.
+     */
+    private boolean gameDepthWanted() {
+        int setting = RenderSettings.modDepth();
+        String reason = null;
+        if (setting == RenderConfig.MOD_DEPTH_ON) {
+            reason = "the setting is on";
+        } else if (setting == RenderConfig.MOD_DEPTH_AUTO) {
+            Set<String> asked = ClientApiState.gameDepthConsumers();
+            if (!asked.isEmpty()) {
+                reason = "asked by " + String.join(", ", asked);
+            } else if (!knownReaders().isEmpty()) {
+                reason = "for " + knownReaders;
+            }
+        }
+        if (!java.util.Objects.equals(reason, gameDepthReason)) {
+            gameDepthReason = reason;
+            stampLogged = false;
+            Farfield.LOG.info(reason == null ? "LOD depth for other mods off" : "LOD depth for other mods on: {}", reason);
+        }
+        return reason != null;
+    }
+
+    /** The known readers installed, read once. */
+    private String knownReaders() {
+        if (knownReaders == null) {
+            StringBuilder found = new StringBuilder();
+            for (String mod : KNOWN_DEPTH_READERS) {
+                if (Services.PLATFORM.isModLoaded(mod)) {
+                    found.append(found.length() == 0 ? "" : ", ").append(mod);
+                }
+            }
+            knownReaders = found.toString();
+        }
+        return knownReaders;
     }
 
     /**
@@ -47,7 +127,8 @@ final class LodDepthShare {
      */
     void capture(Matrix4f projectionMatrix, Matrix4f viewRotation, float near, float far, double extent) {
         Set<String> consumers = ClientApiState.consumers();
-        if (consumers.isEmpty() || failed || extent <= 0) {
+        boolean gameDepth = gameDepthWanted();
+        if (consumers.isEmpty() && !gameDepth || failed || extent <= 0) {
             return; // extent 0: no LOD drawn yet, the frame stays inactive
         }
         if (consumers.size() != loggedConsumers) {
@@ -76,7 +157,10 @@ final class LodDepthShare {
         }
         projectionMatrix.get(projection);
         viewRotation.get(view);
-        if (!LodDepthMath.inverseViewProjection(projection, view, near, far, inverse)) {
+        capturedNear = near;
+        capturedFar = far;
+        captured = true;
+        if (consumers.isEmpty() || !LodDepthMath.inverseViewProjection(projection, view, near, far, inverse)) {
             return;
         }
         // The LODs draw with OpenGL's default clip range and depth 1 far, on every version (ADR-171).

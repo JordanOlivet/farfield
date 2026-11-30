@@ -62,6 +62,7 @@ public final class RenderSettings {
     private static volatile int previewThreads = RenderConfig.DEFAULTS.previewThreads();
     private static volatile int previewFeaturesDistance = RenderConfig.DEFAULTS.previewFeaturesDistance();
     private static volatile boolean performanceLogs = RenderConfig.DEFAULTS.performanceLogs();
+    private static volatile int modDepth = RenderConfig.DEFAULTS.modDepth();
     /** Dedicated servers and dev runs, which have no client settings: {@code -Dfarfield.perfLogs=true}. */
     private static final boolean PERFORMANCE_LOGS_PROPERTY = Boolean.getBoolean("farfield.perfLogs");
 
@@ -327,6 +328,19 @@ public final class RenderSettings {
         performanceLogs = value;
     }
 
+    /**
+     * Whether the LODs' depth is written into the game's own at the end of
+     * the level (ADR-181): {@link RenderConfig#MOD_DEPTH_AUTO}, on or off.
+     */
+    public static int modDepth() {
+        return modDepth;
+    }
+
+    public static void setModDepth(int value) {
+        modDepth = value == RenderConfig.MOD_DEPTH_ON || value == RenderConfig.MOD_DEPTH_OFF
+                ? value : RenderConfig.MOD_DEPTH_AUTO;
+    }
+
     /** Physical client only: reads the saved settings, or keeps the defaults. */
     public static void load() {
         if (!Services.PLATFORM.isClient()) {
@@ -349,6 +363,7 @@ public final class RenderSettings {
             previewLight = config.previewLight();
             previewFeatures = config.previewFeatures();
             previewFeaturesDistance = config.previewFeaturesDistance();
+            modDepth = config.modDepth();
             Farfield.LOG.info(Files.exists(file) ? "LOD settings loaded from {}: {}" : "No {} yet, LOD settings at their defaults: {}",
                     file.getFileName(), config);
         } catch (IOException | RuntimeException e) {
@@ -364,7 +379,7 @@ public final class RenderSettings {
         Path file = file();
         RenderConfig config = new RenderConfig(enabled, voxelPixels, textureDistance, debugLevels, fogDistance,
                 thickFogDistance, noisePreview, meshThreads, previewThreads, performanceLogs, previewLight,
-                previewFeatures, fog, previewFeaturesDistance);
+                previewFeatures, fog, previewFeaturesDistance, modDepth);
         try {
             config.write(file);
             Farfield.LOG.info("LOD settings saved to {}: {}", file.getFileName(), config);
