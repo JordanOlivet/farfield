@@ -1,3 +1,0 @@
-[17:00:27] [Render thread/INFO] (Farfield) LOD depth for other mods on: for livinghorizons
-[17:00:27] [Render thread/INFO] (Farfield) LOD depth written into the game's depth at the end of the level (for livinghorizons)
-     15 probe (standard): 861 LOD points, 396 written of 396 expected (99 at the far margin), distance read back 0,9994 to 1,0005 of the LODs', game points 469 kept and 0 changed, sky points changed 0, GL error 0x0

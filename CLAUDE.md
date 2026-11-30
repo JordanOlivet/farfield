@@ -71,7 +71,8 @@ one window per client). Extra arguments go to Gradle.
   worth a look: `docs/test-worlds.md`. To reset a run dir file or the test
   world, delete it; the next run copies it again.
 - Project skills are in `.claude/skills/` (tracked); autoharness counters
-  (`.ledger.jsonl`, `.sidecar.json`) stay local.
+  (`.ledger.jsonl`, `.sidecar.json`) and its evidence files
+  (`references/evidence-*.md`, raw session excerpts) stay local (ADR-182).
 
 Releases (ADR-031): push a tag `v<version from gradle.properties>[-alpha.N]`,
 e.g. `git tag v0.1.0-alpha.2 && git push origin v0.1.0-alpha.2`;

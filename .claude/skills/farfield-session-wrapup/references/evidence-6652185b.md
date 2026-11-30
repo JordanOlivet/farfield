@@ -1,1 +1,0 @@
-farfield-session-wrapup [project]: Use when closing Farfield work: progress log, commit, push. | farfield-remaining-work [project]: Use when asked what's left or next on Farfield's plan.
