@@ -1,0 +1,1 @@
+Raw commit message drafted in the episode: "A timing on 1.21.11 or 26.x needs the game's inactivity frame limit set to \"minimized\" and a window that is not minimized: the log says why." Memory write in the same episode: "use agentWindow=background and inactivityFpsLimit \"minimized\"" is from an older memory, cited here as context only.

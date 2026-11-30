@@ -18,6 +18,7 @@ Client commands live under `/farfieldclient`, never under `/farfield`: a server 
 - A setting whose `off` value also means something else breaks both meanings. The LOD fog used `fog_distance=off` to hide the fog, and that also held the LODs to 4,096 blocks. Keep the visibility toggle as its own key (`fog`, with a `fog on|off` subcommand) and the distance as a number. An old file's `fog_distance=off` must still read as "fog hidden, default distance" (`RenderConfig`, ADR-140), and a test must pin that.
 - A command that reloads a shader pack runs the reload on the render thread: `Minecraft.getInstance().execute(link::reloadPack)`, never inline. Confirm a forced setting with the log line `Shader pack LODs: contract forced to`.
 - Adding a `.then(` branch to the long Brigadier chain can break the closing parentheses: count the run on the branch's last line, then compile `:common:compileJava` before any other edit.
+- A new client command also goes in the command line of the Modrinth listing (`docs/listing/description.md`, the `Commands: ...` line): the listing names every command, so a command missing there is invisible to players. Add it in the same change.
 - Test in a dev client by grepping the game log for its `[CHAT]` reply; no reply line means the command did not run. Launch rules: `farfield-dev-client-check`.
 
 ## Server config keys (ServerConfig)

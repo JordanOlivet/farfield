@@ -1,0 +1,3 @@
+/** PROTOTYPE. The LODs' depth written back into the game's depth buffer at the end of the level, in the game's own depth range, where the game drew nothing nearer: a mod's pass that reads the game's depth after the level then sees land where the LODs are, not sky. */
+gl_FragDepth = min(zClip / w * 0.5 + 0.5, uFarthest);
+// PROTOTYPE: a mod's fog that hides the edge of the game's terrain (it ends by the far plane, with no blindness or darkness on the player) is moved out as the game's own is.

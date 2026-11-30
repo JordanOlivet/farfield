@@ -1,0 +1,1 @@
+Living Horizons 1.14.1 et 1.14.2 ne tournent pas sur 26.3, avec ou sans Farfield, et une page de joueur le confirme. Je teste donc Farfield sur NeoForge 26.3 avec la 1.12.0, qui n'a pas ce défaut.

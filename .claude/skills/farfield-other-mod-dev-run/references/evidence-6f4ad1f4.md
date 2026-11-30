@@ -1,0 +1,1 @@
+From the living-horizons-compat-worktree memory write: "NeoForge and Fabric 26.3 with its 1.12.0, because its 1.14.1 and 1.14.2 do not enter a world on 26.3, with or without Farfield."
