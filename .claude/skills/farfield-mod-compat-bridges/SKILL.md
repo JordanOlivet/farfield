@@ -1,6 +1,6 @@
 ---
 name: farfield-mod-compat-bridges
-description: Use when Cirrus, cloud mods, Living Horizons or FarfieldClientApi come up.
+description: Use when Cirrus, cloud mods, Living Horizons, BCLib, Sodium, Iris, FarfieldClientApi, or "which mods are compatible" come up.
 category: minecraft-modding
 ---
 
@@ -17,6 +17,7 @@ Before coding a bridge, find what the other mod reads for distance and depth, th
 - Create: Sky and Cirrus stay on `FarfieldClientApi.requestLodDepth`. The game-depth write (`requestGameDepth`) does not replace their API and was not tested with them; the user decided this on 2026-11-30. Their authors are written to only once 1.3.0 is out and the listing is updated.
 - Before a release ships a bridge, run the other mod in every Minecraft version and loader pair Farfield shares with it (six for Living Horizons on 2026-11-30). The user holds delivery until all of them pass.
 - Check what the announced distance does to the other mod's own volumes; a cap may be needed above its tuned range.
+- A "which mods are compatible" question is answered from three sources: the compat section of `docs/listing/description.md`, the ADRs that fixed a mod (name each ADR), and the test runs. Sort the answer into: fixed on our side (ADR named), works with nothing to set, and works with a limit that is the other author's side (Create: Sky and Cirrus clouds over the LODs). Give the version each test ran on, and flag any pair not re-run since the last change.
 - `viewDistance()` is the extent of the geometry actually drawn, not the render distance setting (ADR-174). Before ADR-174 it announced about 33 million blocks on the first frame, with no LOD drawn. Do not reintroduce a setting-based value. The noise preview tiles count as LODs, so with the preview on at max setting the value legitimately grows to tens of millions of blocks; a consumer with a shorter range caps it on its side.
 - Living Horizons changes the game's fog differently per Minecraft version. On 1.20.1 and 1.21.1 it sets fog distances of its own once the game has set the fog up, which put Farfield's moved fog back to the edge of the game's terrain until Farfield's fog mixin ran after it. On 26.3 it derives its fog from the distances it finds at the end of the game's fog setup, which Farfield has already moved out: no hand-off is needed there. A fog fix is checked on each version on its own (see `verify-external-contract-first`), never carried over from another version.
 - Living Horizons 1.14.1 and 1.14.2 fail on 26.3, with or without Farfield: its light shader uses a GLSL reserved word as a name, which the 26.3 shader compiler refuses at the first frame of a world, and the game falls back to the title screen (`Couldn't parse GLSL` in the log). A player reports the same on its page. For a 26.3 test use 1.12.0, which enters the world (2026-11-30); name the version in the report, and read the log of a new release's first run for that line before judging anything else.
