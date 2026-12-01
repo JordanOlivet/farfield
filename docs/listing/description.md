@@ -68,13 +68,42 @@ Install Farfield on the server and on the players' clients; both need the same F
 - `preview_threads` (default auto, 1 to 16): the threads that build the preview around players. More builds it sooner but takes cores from the server's own chunk generation.
 - `import_on_start` (default true): at start, the server reads into its LODs the region files they never saw, a world that lived without Farfield or regions changed while it was away, nearest the spawn first, under the same player rule (`/farfield import pause|resume|status`).
 
-## Compatibility
+## Tested with other mods
 
-Tested with Sodium 0.8 and 0.5, Embeddium, Iris and Oculus with Photon, Complementary Reimagined and Unbound, BSL and MakeUp, C2ME, ModernFix, Lithium, FerriteCore, Chunky and Sinytra Connector, in a NeoForge pack of 386 mods and Fabric packs of 76 and 678, with Biomes O' Plenty and Terralith in the preview. Other LOD mods (Distant Horizons, Voxy): use one at a time. Beside one of them Farfield stays off and says so in the chat.
+Every mod below was run beside Farfield. Many others work too: these are the ones checked, and what to expect with each.
 
-Living Horizons (1.20.1, 1.21.1 and 26.3): its haze, light and sun glare reach the distant terrain, with nothing to set.
+### Rendering and atmosphere
 
-![Levels of detail: finer near, coarser far](https://cdn.modrinth.com/data/3ToF1nXi/images/2724da186657ca00d678ebbf5888423d808e91ef.png)
+| Mod | With Farfield |
+|---|---|
+| Sodium (0.8 and 0.5), Embeddium | The distant terrain starts exactly where their terrain ends, with the same fog, and waits for their chunks to fade in. |
+| Iris, Oculus | Your shader pack draws and lights the distant terrain (Shader packs, above). Tested with Photon, Complementary Reimagined and Unbound, BSL and MakeUp. |
+| Living Horizons | Its haze, light and sun glare reach the distant terrain, with nothing to set. |
+| BCLib (BetterEnd, BetterNether) | The fog it draws in place of the game's moves out with the distant terrain, in the Overworld and in the End, so the far view stays clear. |
+
+### World generation, in the preview
+
+| Mod | With Farfield |
+|---|---|
+| Biomes O' Plenty, Terralith | Their biomes, ground, trees and plants show in the preview. |
+| Nullscape | The End's floating islands are previewed layer by layer, as the real ones stand. |
+| C2ME | The preview builds beside its faster world generation. |
+| ModernFix | The preview's ground matches the real one with its optimizations on. |
+
+### Nothing to set
+
+Lithium, FerriteCore, Chunky and Sinytra Connector.
+
+### Works, with a limit
+
+| Mod | With Farfield |
+|---|---|
+| Create: Sky, Cirrus | They run beside Farfield, but their clouds are drawn over the distant terrain and stop before the horizon. Farfield has what they need to fix it (For mod developers, below); the rest is on their side. |
+| Distant Horizons, Voxy | Other LOD mods: use one at a time. Beside one of them Farfield stays off and says so in the chat. |
+
+### Large modpacks
+
+Farfield is also tested inside large modpacks, on NeoForge and on Fabric, from 76 to 678 mods, with and without a shader pack. Every pack is its own mix, so yours may hold a mod Farfield has not met yet: if something looks wrong, tell us which pack in the [GitHub issues](https://github.com/JordanOlivet/farfield/issues).
 
 ## For mod developers
 
