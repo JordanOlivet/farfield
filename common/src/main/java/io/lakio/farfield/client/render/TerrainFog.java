@@ -1,7 +1,5 @@
 package io.lakio.farfield.client.render;
 
-//? if <1.21.11 {
-import com.mojang.blaze3d.systems.RenderSystem;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.lod.RenderSettings;
@@ -9,38 +7,57 @@ import net.minecraft.client.Camera;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
+//? if <1.21.11 {
+import com.mojang.blaze3d.systems.RenderSystem;
 //?}
+//? if >=1.21.11 {
+/*import io.lakio.farfield.compat.GameFog;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import org.joml.Vector4f;
+*///?}
 
 /**
- * Hand-off with vanilla terrain (ADR-011), Minecraft 1.20.1 and 1.21.1: while
- * LODs are drawn, the normal terrain fog (which fades near terrain into the
- * sky just before the LODs start, leaving a ring) moves out to the player's
- * fog distance (ADR-034). Thick dimension fog (the Nether) moves out to its
- * own distance, unless set to vanilla; then, and in water, lava or powder
- * snow, the LODs take the game's fog (ADR-033). A boss bar's fog, which the
- * game sets up as thick fog, is not created while LODs are drawn
- * ({@code BossHealthOverlayMixin}, ADR-179). Blindness and darkness are left
- * alone. Vanilla's normal branch ends the fog exactly at the far plane, its
- * thick branch at {@code min(far, 192) / 2}.
+ * Hand-off with vanilla terrain (ADR-011): while LODs are drawn, the game's
+ * terrain fog (which fades near terrain into the sky just before the LODs
+ * start, leaving a ring) moves out to the player's fog distance (ADR-034).
+ * A dimension's thick fog (the Nether) moves out to its own distance, unless
+ * set to vanilla; then, and in water, lava or powder snow, the LODs take the
+ * game's fog (ADR-033). A boss bar's fog, which the game sets up as thick
+ * fog, is not created while LODs are drawn ({@code BossHealthOverlayMixin},
+ * ADR-179). Blindness and darkness are left alone.
  *
- * <p>It runs once the game's call to its fog setup has returned
+ * <p>Another mod's fog (ADR-181): one that still ends in the last tenth
+ * before the far plane hides the edge of the game's terrain, as the game's
+ * does, and moves out the same way; one that ends closer is a thicker air
+ * the mod wants (a storm, a swamp), and the LODs take it as it is.
+ *
+ * <p>Minecraft 1.20.1 and 1.21.1 ({@link #afterSetup}): the fog is the shader
+ * fog of {@code RenderSystem}; vanilla's normal branch ends it exactly at the
+ * far plane, its thick branch at {@code min(far, 192) / 2}. The hand-off runs
+ * once the game's call to its fog setup has returned
  * ({@code LevelRendererMixin}, ADR-183), so after every mod's change to that
- * fog: one made at the end of the setup (ADR-181), and one that sets a fog
- * of its own at its start and cancels the rest, which a hook inside the
- * setup never saw. A mod's fog that still ends in the last tenth before the
- * far plane hides the edge of the game's terrain, as the game's does, and
- * moves out the same way; one that ends closer is a thicker air the mod wants
- * (a storm, a swamp), and the LODs take it as it is.
+ * fog: one made at the end of the setup, and one that sets a fog of its own
+ * at its start and cancels the rest, which a hook inside the setup never saw.
  *
- * <p>1.21.11 and later change the fog's data inside the game's setup
- * ({@code FogRendererMixin} there).
+ * <p>Minecraft 1.21.11 and later ({@code afterEnvironment}): the fog is two
+ * fogs, the ambience's (spherical: 0 to 1024 blocks in the Overworld, 768 in
+ * heavy rain, 10 to 96 in the Nether) and the render distance's (cylindrical,
+ * the last tenth before the far plane); both move out. The frame's fog data
+ * itself is changed, once the game has filled it ({@code FogRendererMixin}),
+ * not the values it uploads: Sodium reads that object for its own terrain
+ * shader (ADR-170). The dimension's own thick fog is told by the fog distance
+ * the game reads from the dimension's attributes, not by the data's values:
+ * a mod that shortens the ambience fog of a dimension without thick fog (to
+ * the render distance in the End, as BCLib does) is another mod's fog, with
+ * the rule above, and not the Nether's (ADR-184). The fog the LODs read goes
+ * to {@code GameFog}.
  */
 public final class TerrainFog {
 
     private TerrainFog() {
     }
 
-    //? if <1.21.11 {
     /** A mod's fog ending at least this far, as a share of the far plane, is the edge's fog. */
     private static final float EDGE_FOG = 0.9F;
 
@@ -52,6 +69,25 @@ public final class TerrainFog {
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
+    /** One line for each outcome met in a session: a hand-off that logs nothing cannot be checked. */
+    private static void log(boolean pushOut, boolean modThick, boolean thick, boolean fluid, boolean effect,
+                            boolean thickAsked, float start, float end, float farPlane) {
+        int outcome = pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
+        if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
+            return;
+        }
+        logged |= outcome;
+        Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
+                pushOut ? "moved out to the LOD fog distance"
+                        : modThick ? "kept, thicker than the game's own, and taken by the LODs"
+                        : thick ? "kept, the dimension's thick fog, and taken by the LODs"
+                        : fluid ? "kept in a fluid and taken by the LODs"
+                        : "left alone",
+                start, end, farPlane,
+                thickAsked ? ", thick fog asked" : effect ? ", blindness or darkness" : "");
+    }
+
+    //? if <1.21.11 {
     /**
      * @param farPlaneDistance the distance the game gave its terrain fog setup
      * @param shouldCreateFog  the game asked for thick fog (the dimension's, a boss bar's)
@@ -78,18 +114,45 @@ public final class TerrainFog {
             RenderSystem.setShaderFogEnd(LodRenderer.pushedFogEnd());
         }
         LodRenderer.setFogState(pushOut, fluid || modThick || (thick && !pushOut), shouldCreateFog);
-        int outcome = pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
-        if ((logged & outcome) == 0 && LodRenderer.drawsBeyondVanilla()) {
-            logged |= outcome;
-            Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
-                    pushOut ? "moved out to the LOD fog distance"
-                            : modThick ? "kept, thicker than the game's own, and taken by the LODs"
-                            : thick ? "kept, the dimension's thick fog, and taken by the LODs"
-                            : fluid ? "kept in a fluid and taken by the LODs"
-                            : "left alone",
-                    start, end, farPlaneDistance,
-                    shouldCreateFog ? ", thick fog asked" : effect ? ", blindness or darkness" : "");
-        }
+        log(pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance);
     }
     //?}
+
+    //? if >=1.21.11 {
+    /*// A dimension whose own ambience fog ends closer than this has thick fog (the Nether's ends at 96,
+    // rain's at 768 or more).
+    private static final float THICK_END = 512f;
+
+    // data: the frame's fog, the ambience's and the render distance's filled in by the game (and by the
+    // mods that change the ambience's as the game fills it); color: its color.
+    public static void afterEnvironment(Camera camera, FogData data, float partialTick, Vector4f color) {
+        float start = data.environmentalStart;
+        float end = data.environmentalEnd;
+        float farPlane = data.renderDistanceEnd;
+        boolean fluid = camera.getFluidInCamera() != FogType.NONE;
+        boolean effect = camera.entity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
+        boolean open = !fluid && !effect;
+        // The dimension's own fog distance, as the game reads it before any mod.
+        boolean thick = open
+                && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick) < THICK_END;
+        // A mod shortened the ambience fog: by the edge of the terrain it is the edge's fog, closer its own thick air.
+        boolean shortened = open && !thick && end < THICK_END;
+        boolean modThick = shortened && !(end >= farPlane * EDGE_FOG && end <= farPlane);
+        boolean normal = open && !thick && !modThick;
+        int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
+        boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
+                && LodRenderer.drawsBeyondVanilla();
+        if (pushOut) {
+            LodRenderer.pushFog(distance, farPlane, normal);
+            data.environmentalStart = LodRenderer.pushedFogStart();
+            data.environmentalEnd = LodRenderer.pushedFogEnd();
+            data.renderDistanceStart = data.environmentalStart;
+            data.renderDistanceEnd = data.environmentalEnd;
+        }
+        LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
+        GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
+        log(pushOut, modThick, thick, fluid, effect, false, start, end, farPlane);
+    }
+    *///?}
 }
