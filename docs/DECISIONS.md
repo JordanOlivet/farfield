@@ -5941,3 +5941,24 @@ mods) and ADR-034, for Minecraft 1.20.1 and 1.21.1.
   plane (left alone, as before); a shader pack. **Not done**: 1.21.11 and
   later, where the fog's data is changed inside the game's setup and a
   mod that replaces the setup or changes the data at its end still wins.
+- **Checked after the first commit** (2026-12-01, the same kind of runs):
+  - Fabric 1.20.1 and NeoForge 1.21.1 without another mod: the game's fog
+    met is 115.2 to 128.0 blocks, moved out; the Nether as before.
+  - The End with BCLib, on Fabric 1.21.1 (21.0.13) and Fabric 1.20.1
+    (3.0.18): 145 sections drawn there, the far islands in view. On
+    1.20.1 its fog did not show in the overworld of the test world (the
+    game's own 115.2 to 128.0 was met).
+  - The NeoForge pack run (384 mods, Sodium, Iris, render distance 4): the
+    fog met is 57.6 to 64.0 blocks, moved out, no fog ring; 7,646 sections
+    drawn. With a shader pack (Complementary Reimagined) the LOD programs
+    build and 806 sections draw; its captures were not taken, the run was
+    stopped as the PC ran short of memory.
+- **Found on 26.x, not fixed here**: BCLib exists for Fabric 26.1.2, 26.2
+  and 26.3 and for NeoForge 26.3. There it shortens the game's ambience
+  fog to the render distance, in the End, the Nether and the biomes that
+  carry its data. In the End, Farfield reads that fog as a dimension's
+  thick fog and draws no LOD at all: 0 sections against 145 without it,
+  on the four of them (the overworld and the Nether are as without it).
+  The game reads its ambience fog distances from the dimension's
+  attributes on 1.21.11 and later, so a fog a mod shortened can be told
+  from the dimension's own: the rule of ADR-181 can be applied there.
