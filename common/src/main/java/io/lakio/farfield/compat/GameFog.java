@@ -8,9 +8,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 /**
  * The game's terrain fog as the LODs read it, across Minecraft versions
  * (ADR-165): up to 1.21.5 the shader fog of {@code RenderSystem}, which
- * {@code FogRendererMixin} moves out; since, the fog the game uploads each
- * frame (environmental and render distance fog), handed here by the same
- * mixin after it moved it.
+ * {@code TerrainFog} moves out; since, the fog the game uploads each
+ * frame (environmental and render distance fog), handed here by
+ * {@code FogRendererMixin} after it moved it.
  */
 public final class GameFog {
     //? if >=1.21.11 {

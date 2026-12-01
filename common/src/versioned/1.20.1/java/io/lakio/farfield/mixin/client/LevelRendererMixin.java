@@ -1,9 +1,13 @@
 package io.lakio.farfield.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.lakio.farfield.client.render.FrameProbe;
 import io.lakio.farfield.client.render.LodRenderer;
+import io.lakio.farfield.client.render.TerrainFog;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -34,6 +38,23 @@ public abstract class LevelRendererMixin {
                                      boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
                                      LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
         LodRenderer.render(camera, poseStack.last().pose(), projectionMatrix);
+    }
+
+    /**
+     * The fog hand-off (ADR-183): once the game's call to its terrain fog setup has returned, so after
+     * every mod's change to that fog, a mod that cancels the setup included. See {@link TerrainFog}.
+     * The same method sets the sky's fog up first: only the terrain's is handed off.
+     */
+    @WrapOperation(method = "renderLevel",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/FogRenderer;setupFog(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/FogRenderer$FogMode;FZF)V"),
+            require = 0)
+    private void farfield$terrainFog(Camera camera, FogRenderer.FogMode fogMode, float farPlaneDistance,
+                                     boolean shouldCreateFog, float partialTick, Operation<Void> original) {
+        original.call(camera, fogMode, farPlaneDistance, shouldCreateFog, partialTick);
+        if (fogMode == FogRenderer.FogMode.FOG_TERRAIN) {
+            TerrainFog.afterSetup(camera, farPlaneDistance, shouldCreateFog);
+        }
     }
 
     /** The shader pack's LOD depth and matrices for this frame (ADR-113), before any pass reads them. */

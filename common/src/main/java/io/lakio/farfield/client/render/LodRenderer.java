@@ -120,7 +120,7 @@ import static org.lwjgl.opengl.GL46C.*;
  *       depth range; the depth buffer is cleared afterwards so vanilla
  *       terrain covers it, and fragments within the vanilla distance are
  *       discarded. Vanilla's terrain fog moves out to the LOD fog
- *       ({@code FogRendererMixin}), so near terrain does not fade into the
+ *       ({@link TerrainFog}, {@code FogRendererMixin} since 1.21.11), so near terrain does not fade into the
  *       sky just before the LODs start.</li>
  * </ul>
  */
