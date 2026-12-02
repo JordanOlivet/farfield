@@ -68,7 +68,9 @@ on Windows and in CI.
   progress log (`8989aef`). The plan had the template and the journal in two commits; they
   went in one, since the template's "Departures" section describes the journal.
 - The check: `projectCheck` at the end of `stonecutter.gradle`, `ratchet-baseline.txt`, the
-  `checks` line of `build.yml`, ADR-186.
+  `checks` line of `build.yml`, ADR-186 (`80a172b`).
+- After the review of this branch: `updateFileSizes`, so the baseline is lowered over the
+  same files as the check, and the wording it found stale.
 
 ## Verified
 
@@ -78,7 +80,7 @@ on Windows and in CI.
 - The index links and the decision files are the same set (184 at the split).
 - No line of the old `CLAUDE.md` is lost by accident: the lines gone are its Conventions
   section, the "read first" line and two section titles, each replaced on purpose.
-- `gradlew projectCheck --no-daemon` on Windows, clean: `ratchet adr: 185 decisions in
+- `gradlew projectCheck --no-daemon` on Windows, clean: `ratchet adr: 186 decisions in
   docs\adr, no number used twice`, `ratchet sizes: 327 files checked, 19 over 600 lines, none
   grew`, `:core:test`, `BUILD SUCCESSFUL`.
 - The check fails when it must. Three violations planted, then removed: a listed file one
@@ -87,12 +89,25 @@ on Windows and in CI.
   185-planted.md, 185-the-common-process-rules.md`). `BUILD FAILED`.
 - The ratchet's own tests: 43 passed, on Linux and Windows in its pull request's CI. Each was
   seen failing once: 40 written before the code, 3 by a planted bug.
+- `gradlew updateFileSizes` on the clean tree: `19 entries before, 19 after`, the baseline
+  unchanged.
 - The ratchet's diff was reviewed by an agent that had the diff and the rules only. Its three
   defects are fixed (an empty match, a path listed twice, an I/O error exiting 1).
+- This branch was reviewed the same way. Fixed: no task lowered the baseline over the
+  check's own files, stale wording in `CLAUDE.md`, ADR-185, the wrap-up skill and two docs.
+  Left: the ratchet's pin (below).
 
 ## Not verified
 
 - No test level reaches the documentation: the split's proof and the link check stand in.
+- The check on Linux: only the pull request's CI run shows it.
+
+## Not done
+
+- The ratchet's pin in `stonecutter.gradle` names a commit of the ratchet's pull request,
+  not merged yet. It moves to the commit on that repository's `main` before this branch
+  merges.
+- Step 5 of the plan, the rules promoted from Claude's memory: the user sorts them first.
 
 ## Tried and ruled out
 

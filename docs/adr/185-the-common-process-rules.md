@@ -39,8 +39,8 @@ log live, the merge method).
   needs them in another shape); a status reviewed by hand for each of the
   184 decisions (none says it was superseded as a whole: the index marks
   "amended by" from the relation a decision states in its opening lines).
-- **Not done**: the `check` command with the file size ratchet, and a
-  formatter and static analysis after it.
+- **Not done**: the check command with the file size ratchet is ADR-186;
+  a formatter and static analysis come after it.
 - **Checked**: the script that split `docs/DECISIONS.md` joined the 184
   files back into the original text, byte for byte (only a decision's
   heading level and the blank lines between two decisions differ); the
