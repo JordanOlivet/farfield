@@ -75,9 +75,10 @@ Minecraft version. Every build also copies them to `output/` at the root
 The check (ADR-186) is `projectCheck`, not Gradle's own `check`, which would
 compile every Minecraft version. Its file size ratchet holds the source files
 to 600 lines: `ratchet-baseline.txt` lists the files already above, none of
-them may grow, and no other file may pass the threshold. When a listed file
-shrinks, lower its entry with `ratchet sizes --update` (the full command is
-in `stonecutter.gradle`); never raise or add one. It runs `uvx`, so
+them may grow, and no other file may pass the threshold. It also fails when
+a listed file shrank and its entry was not lowered: run
+`.\gradlew.bat updateFileSizes`, which lowers and removes entries; never
+raise or add one by hand. It runs `uvx`, so
 [uv](https://docs.astral.sh/uv/) must be on the `PATH`.
 
 CI: `.github/workflows/build.yml` calls `JordanOlivet/ci-workflows`: the
@@ -142,7 +143,9 @@ build, then the check.
   (`-Dfarfield.perfLogs=true`), as an A/B of the two jars, back to back; the
   `farfield-render-perf-probe` skill holds the protocol.
 
-## Architecture (ADR-006)
+## Architecture
+
+The project layout is ADR-006.
 
 | Project | Content | May import Minecraft |
 |---|---|---|

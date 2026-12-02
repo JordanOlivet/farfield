@@ -1,7 +1,7 @@
 # Test worlds
 
 Every dev run dir starts from the same world, so any machine generates the
-same terrain and coordinates mean the same place in progress logs, bug
+same terrain and coordinates mean the same place in the journal, bug
 reports and screenshots (ADR-042). Spike measurements use the reference
 corpus instead (`docs/corpus.md`).
 
