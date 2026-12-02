@@ -213,7 +213,7 @@ tasks.register('runVanillaServer', Exec) {
 // commit, so a run needs the network only until uv has cached it.
 def ratchetCommit = 'ee2d2cad9170d04f7681c745a89047d5a0346d0b' // its tag v1.0.20
 def ratchet = ['uvx', '--from', "git+https://github.com/JordanOlivet/ci-workflows@${ratchetCommit}", 'ratchet']
-// The source files held to the 600-line threshold.
+// The source files the check covers.
 def sourcePathspecs = ['*.java', '*.groovy', '*.gradle', '*.glsl', '*.vert', '*.frag', '*.comp',
                        '*.py', '*.sh', '*.ps1', '*.bat']
 
