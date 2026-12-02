@@ -211,7 +211,7 @@ tasks.register('runVanillaServer', Exec) {
 // The project's check (ADR-186): what every commit passes, and what CI runs after the
 // build. `ratchet` comes from the shared CI workflows repository through uv, pinned to a
 // commit, so a run needs the network only until uv has cached it.
-def ratchetCommit = '340bbf3e60f1d66212af3b55dd8c477b22132969' // its tag v1.0.19
+def ratchetCommit = 'ee2d2cad9170d04f7681c745a89047d5a0346d0b' // its tag v1.0.20
 def ratchet = ['uvx', '--from', "git+https://github.com/JordanOlivet/ci-workflows@${ratchetCommit}", 'ratchet']
 // The source files held to the 600-line threshold.
 def sourcePathspecs = ['*.java', '*.groovy', '*.gradle', '*.glsl', '*.vert', '*.frag', '*.comp',
@@ -231,6 +231,20 @@ tasks.register('updateFileSizes', Exec) {
     commandLine(ratchet + ['sizes', '--baseline', 'ratchet-baseline.txt', '--update'] + sourcePathspecs)
 }
 
+// White space hygiene, in place of a layout formatter (ADR-187): no trailing white space, no tab
+// in an indentation, a final newline.
+tasks.register('checkWhitespace', Exec) {
+    group = 'farfield'
+    description = 'White space hygiene of the source files: trailing white space, indentation tabs, final newline.'
+    commandLine(ratchet + ['whitespace'] + sourcePathspecs)
+}
+
+tasks.register('fixWhitespace', Exec) {
+    group = 'farfield'
+    description = 'Repairs what checkWhitespace reports, over the same files.'
+    commandLine(ratchet + ['whitespace', '--fix'] + sourcePathspecs)
+}
+
 tasks.register('checkAdrNumbers', Exec) {
     group = 'farfield'
     description = 'No two decisions of docs/adr share a number.'
@@ -239,6 +253,6 @@ tasks.register('checkAdrNumbers', Exec) {
 
 tasks.register('projectCheck') {
     group = 'farfield'
-    description = "The project's check: the engine's unit tests, the file size ratchet, the ADR numbers."
-    dependsOn ':core:test', 'checkFileSizes', 'checkAdrNumbers'
+    description = "The project's check: the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene."
+    dependsOn ':core:test', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace'
 }
