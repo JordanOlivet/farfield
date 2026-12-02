@@ -43,3 +43,60 @@ request's CI run must show `check` green.
 **Decided with the plan**: a new worktree (`process-migration`) rather than the stale one of
 the session that wrote the rules; `check` as a Gradle task at the root, so one command runs
 on Windows and in CI.
+
+## Found
+
+- `docs/DECISIONS.md`: 6,013 lines, 184 decisions numbered 1 to 184 with no gap, headings all
+  of one shape (`## ADR-NNN — title`). Outside the daily logs, five tracked files cited it.
+  One citation stays: the analysis names the file of that name in the Neo-Voxy repository.
+- No decision says it was superseded as a whole. 70 are amended by a later one that says so
+  in its opening lines ("Amends ADR-023", "Replaces ADR-091's hold rule").
+- Two decisions are separated by one blank line, or by two in 21 places.
+- The repository allows rebase merges only; `CLAUDE.md` and ADR-015 said it squash-merges.
+- 19 source files over 600 lines, from `LodRenderer.java` (5,614) to `MipBuilder.java` (616).
+- The shared CI workflow already took a `checks` command run after the build, with uv set up.
+- Gradle's `check` could not be the project's check: it runs in every project, so it would
+  compile every Minecraft version's node.
+
+## Done
+
+- The shared CI workflows repository: the `ratchet` command (`sizes`, `adr`), its tests and a
+  workflow that runs them on Linux and Windows. Pull request 15 of that repository.
+- `docs/adr/`: 184 files and the index, written by a script (`5322abc`). File names come from
+  the title's first clause, cut at a word under 60 characters. `docs/DECISIONS.md` is removed.
+- `CLAUDE.md` on the common template, `docs/STATUS.md`, ADR-185, and the skills that named the
+  progress log (`8989aef`). The plan had the template and the journal in two commits; they
+  went in one, since the template's "Departures" section describes the journal.
+- The check: `projectCheck` at the end of `stonecutter.gradle`, `ratchet-baseline.txt`, the
+  `checks` line of `build.yml`, ADR-186.
+
+## Verified
+
+- The split changes no word: the script joined the 184 files back into the original text,
+  byte for byte (sha256 `6ce48ae2...15dc2` on both sides), putting back each heading's level
+  and the blank lines the original had between two decisions.
+- The index links and the decision files are the same set (184 at the split).
+- No line of the old `CLAUDE.md` is lost by accident: the lines gone are its Conventions
+  section, the "read first" line and two section titles, each replaced on purpose.
+- `gradlew projectCheck --no-daemon` on Windows, clean: `ratchet adr: 185 decisions in
+  docs\adr, no number used twice`, `ratchet sizes: 327 files checked, 19 over 600 lines, none
+  grew`, `:core:test`, `BUILD SUCCESSFUL`.
+- The check fails when it must. Three violations planted, then removed: a listed file one
+  line longer (`MipBuilder.java: grew from 616 to 617 lines`), a new file of 601 lines (`over
+  the threshold of 600`), a second file numbered 185 (`number 185 is used by
+  185-planted.md, 185-the-common-process-rules.md`). `BUILD FAILED`.
+- The ratchet's own tests: 43 passed, on Linux and Windows in its pull request's CI. Each was
+  seen failing once: 40 written before the code, 3 by a planted bug.
+- The ratchet's diff was reviewed by an agent that had the diff and the rules only. Its three
+  defects are fixed (an empty match, a path listed twice, an I/O error exiting 1).
+
+## Not verified
+
+- No test level reaches the documentation: the split's proof and the link check stand in.
+
+## Tried and ruled out
+
+- A status reviewed by hand for each decision: 184 texts to judge, and none superseded as a
+  whole. The index's "amended by" is generated, from opening lines only.
+- A stub left at `docs/DECISIONS.md`: nothing tracked links to it any more.
+- A threshold option on the ratchet: no project departs from 600 lines today.
