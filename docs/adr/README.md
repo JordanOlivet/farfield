@@ -4,6 +4,7 @@ One file per structuring decision, `NNN-title.md`. This index has one line per d
 
 - **Status** here says whether a decision still holds: `active`, or `superseded by NNN`. "amended by" names the later decisions that change a part of it: read them with it. It was first filled from the relation each decision states in its opening lines ("Amends ADR-023"); a decision amended only further down its text is not marked.
 - The status line inside a file is the one it was written with (`accepted`).
+- A file is one line per paragraph and per list item, with no hard wrap (ADR-185). The decisions up to ADR-184 were written wrapped at about 78 characters and were unwrapped on 2026-12-02, their words unchanged.
 - To add a decision: take the next free number on your branch, write the file, add its line here, and mark the decisions it amends or supersedes. The check fails when two files share a number; the branch merged second renumbers its own at the rebase.
 
 Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md` (the analysis and Q&A of 2026-10-14).
