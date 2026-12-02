@@ -521,3 +521,13 @@ thought, not a fixed choice.
   preview's cost is the features (85 to 90 %, mod Java code), the
   rendering is GPU-bound; ranked ideas there (the features in Java first,
   compiled density functions, a native meshing spike later on 26.x).
+- [ ] G.4 The preview and the LODs in every dimension, vanilla or modded
+  (the user, 2026-11-14, on finding no preview in the Nether). Deferred:
+  "on le garde de côté pour le moment"; not to start without his go.
+  Ceiling dimensions (the Nether, a mod's caves): if built, 3D tiles for
+  cave worlds only, the height tiles kept for noise worlds ("sinon j'ai
+  peur qu'on dégrade les performances dans l'overworld"). Generators that
+  are not noise (flat, a mod's own): the generator's own stages on a
+  detached chunk. The End's tile cost under a mod that reshapes it
+  (about 5 s a quarter): maybe never, most of the play is in the
+  Overworld.
