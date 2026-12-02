@@ -71,6 +71,8 @@ on Windows and in CI.
   `checks` line of `build.yml`, ADR-186 (`80a172b`).
 - After the review of this branch: `updateFileSizes`, so the baseline is lowered over the
   same files as the check, and the wording it found stale.
+- The ratchet's pull request merged on 2026-12-02 (tag `v1.0.19` of the shared repository):
+  the pin in `stonecutter.gradle` moved from the pull request's head to that tag's commit.
 
 ## Verified
 
@@ -98,7 +100,7 @@ on Windows and in CI.
   defects are fixed (an empty match, a path listed twice, an I/O error exiting 1).
 - This branch was reviewed the same way. Fixed: no task lowered the baseline over the
   check's own files, stale wording in `CLAUDE.md`, ADR-185, the wrap-up skill and two docs.
-  Left: the ratchet's pin (below).
+  The ratchet's pin, on an unmerged commit at the review, moved once it was merged.
 
 ## Not verified
 
@@ -106,9 +108,6 @@ on Windows and in CI.
 
 ## Not done
 
-- The ratchet's pin in `stonecutter.gradle` names a commit of the ratchet's pull request,
-  not merged yet. It moves to the commit on that repository's `main` before this branch
-  merges.
 - Step 5 of the plan, the rules promoted from Claude's memory: the user sorts them first.
 
 ## Tried and ruled out
@@ -117,3 +116,7 @@ on Windows and in CI.
   whole. The index's "amended by" is generated, from opening lines only.
 - A stub left at `docs/DECISIONS.md`: nothing tracked links to it any more.
 - A threshold option on the ratchet: no project departs from 600 lines today.
+- Rewriting this branch's first check commits (`80a172b` and the one after) so that they
+  pin the merged commit too: they name the head of the ratchet's pull request, which is on
+  no branch of the shared repository any more. It needed a force push for commits nobody
+  will build the check from.
