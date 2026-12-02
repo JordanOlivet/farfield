@@ -91,6 +91,9 @@ on Windows and in CI.
   seen failing once: 40 written before the code, 3 by a planted bug.
 - `gradlew updateFileSizes` on the clean tree: `19 entries before, 19 after`, the baseline
   unchanged.
+- The check on Linux, in pull request 16's CI run, after the build: `ratchet adr: 186
+  decisions in docs/adr, no number used twice`, `ratchet sizes: 327 files checked, 19 over 600
+  lines, none grew`, `BUILD SUCCESSFUL in 11s`. The whole job took 3 min 52 s.
 - The ratchet's diff was reviewed by an agent that had the diff and the rules only. Its three
   defects are fixed (an empty match, a path listed twice, an I/O error exiting 1).
 - This branch was reviewed the same way. Fixed: no task lowered the baseline over the
@@ -100,7 +103,6 @@ on Windows and in CI.
 ## Not verified
 
 - No test level reaches the documentation: the split's proof and the link check stand in.
-- The check on Linux: only the pull request's CI run shows it.
 
 ## Not done
 
