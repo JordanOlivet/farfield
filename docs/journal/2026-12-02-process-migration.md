@@ -79,7 +79,9 @@ on Windows and in CI.
   To the hole triage skill: a detector checked on the user's annotated frames. To the plan:
   G.4, the preview in other dimensions, deferred. Of the 32 memory entries, 7 were already
   written in the rules or a skill and are deleted; 9 are deleted once this branch is on
-  `main`; 16 stay (the machine's, private pointers, two the user has not ruled on).
+  `main`; 2 are deleted on the user's ruling (a call for bold architecture changes, from
+  before the mod had users: "on ne se limitera pas si besoin mais ce n'est plus un mot
+  d'ordre"; a preview study he no longer needs); 14 stay (the machine's, private pointers).
 - The ratchet's pull request merged on 2026-12-02 (tag `v1.0.19` of the shared repository):
   the pin in `stonecutter.gradle` moved from the pull request's head to that tag's commit.
 
