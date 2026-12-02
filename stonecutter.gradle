@@ -207,3 +207,30 @@ tasks.register('runVanillaServer', Exec) {
         commandLine java.get().executablePath.asFile.absolutePath, '-Xmx2G', '-jar', 'server.jar', 'nogui'
     }
 }
+
+// The project's check (ADR-186): what every commit passes, and what CI runs after the
+// build. `ratchet` comes from the shared CI workflows repository through uv, pinned to a
+// commit, so a run needs the network only until uv has cached it.
+def ratchetCommit = '243ab6851b33268e728a9eea6fcfc66bf66a6eba'
+def ratchet = ['uvx', '--from', "git+https://github.com/JordanOlivet/ci-workflows@${ratchetCommit}", 'ratchet']
+// The source files held to the 600-line threshold.
+def sourcePathspecs = ['*.java', '*.groovy', '*.gradle', '*.glsl', '*.vert', '*.frag', '*.comp',
+                       '*.py', '*.sh', '*.ps1', '*.bat']
+
+tasks.register('checkFileSizes', Exec) {
+    group = 'farfield'
+    description = 'File size ratchet: no new source file over 600 lines, no file of ratchet-baseline.txt grows.'
+    commandLine(ratchet + ['sizes', '--baseline', 'ratchet-baseline.txt'] + sourcePathspecs)
+}
+
+tasks.register('checkAdrNumbers', Exec) {
+    group = 'farfield'
+    description = 'No two decisions of docs/adr share a number.'
+    commandLine(ratchet + ['adr', 'docs/adr'])
+}
+
+tasks.register('projectCheck') {
+    group = 'farfield'
+    description = "The project's check: the engine's unit tests, the file size ratchet, the ADR numbers."
+    dependsOn ':core:test', 'checkFileSizes', 'checkAdrNumbers'
+}
