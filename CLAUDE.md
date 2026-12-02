@@ -93,7 +93,7 @@ The process (plan, branches and pull requests, review, definition of done, ADRs,
 - Commits carry `Co-Authored-By: Claude <model> <noreply@anthropic.com>` when Claude wrote the change.
 - The integration and end-to-end test levels are absent (see "Test levels").
 - The check has no formatter and no static analysis yet: each comes in a pull request of its own.
-- `docs/adr/`, `docs/journal/` and `docs/STATUS.md` are not hard-wrapped: one line per paragraph and per list item (ADR-185).
+- The Markdown files are not hard-wrapped: one line per paragraph and per list item (ADR-185). Only the archived daily logs of `docs/progress/` keep the wrap they were written with.
 
 ## Gotchas
 
