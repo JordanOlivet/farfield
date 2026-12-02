@@ -1,20 +1,12 @@
 # Architecture Decision Records
 
-One file per structuring decision, `NNN-title.md`. This index has one line per decision.
-Decisions are **binding**. A decision file is never rewritten: a new decision amends or
-supersedes it, and this index marks the old one.
+One file per structuring decision, `NNN-title.md`. This index has one line per decision. Decisions are **binding**. A decision file is never rewritten: a new decision amends or supersedes it, and this index marks the old one.
 
-- **Status** here says whether a decision still holds: `active`, or `superseded by NNN`.
-  "amended by" names the later decisions that change a part of it: read them with it. It was
-  first filled from the relation each decision states in its opening lines ("Amends ADR-023");
-  a decision amended only further down its text is not marked.
+- **Status** here says whether a decision still holds: `active`, or `superseded by NNN`. "amended by" names the later decisions that change a part of it: read them with it. It was first filled from the relation each decision states in its opening lines ("Amends ADR-023"); a decision amended only further down its text is not marked.
 - The status line inside a file is the one it was written with (`accepted`).
-- To add a decision: take the next free number on your branch, write the file, add its line
-  here, and mark the decisions it amends or supersedes. The check fails when two files share
-  a number; the branch merged second renumbers its own at the rebase.
+- To add a decision: take the next free number on your branch, write the file, add its line here, and mark the decisions it amends or supersedes. The check fails when two files share a number; the branch merged second renumbers its own at the rebase.
 
-Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md` (the
-analysis and Q&A of 2026-10-14).
+Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md` (the analysis and Q&A of 2026-10-14).
 
 | ADR | Decision | Date | Status |
 |-----|----------|------|--------|
