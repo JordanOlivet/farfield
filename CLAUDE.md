@@ -17,8 +17,8 @@ It replaces our Neo-Voxy fork of Voxy. Reuse Neo-Voxy *concepts*, never copy
 its code as is, and never port Voxy-derived code (ADR-001).
 
 Read first, in order: the latest `docs/progress/YYYY-MM-DD.md` (session resume
-point), `docs/DECISIONS.md` (ADRs, binding), the active plan in `docs/plans/`,
-`docs/VISION.md`. Background and state of the art:
+point), `docs/adr/README.md` (the index of the ADRs, binding; open the ones
+the work touches), the active plan in `docs/plans/`, `docs/VISION.md`. Background and state of the art:
 `docs/analysis/lod-engine-state-of-the-art.md`.
 
 ## Commands
@@ -111,8 +111,8 @@ Minecraft version. Every build also copies them to `output/` at the root
 
 - Everything in git and on GitHub is in English: code, comments, docs, this
   file, commits, PRs. Talk to the user in French.
-- ADRs in `docs/DECISIONS.md`: append a new entry to change a decision, never
-  rewrite history.
+- ADRs in `docs/adr/`, one file per decision and an index: add a new file to
+  change a decision and mark the old one in the index, never rewrite one.
 - Plans in `docs/plans/` as checklists with item IDs; tick `[x]` only for what
   was verified, `[~]` names what remains, `[-]` gives the reason.
 - **Progress log (mandatory)**: one `docs/progress/YYYY-MM-DD.md` per working
