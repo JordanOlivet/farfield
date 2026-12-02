@@ -16,6 +16,11 @@ node (NeoForge 47.1 loads the Forge jar). Vulkan planned. Gradle runs on Java
 It replaces our Neo-Voxy fork of Voxy. Reuse Neo-Voxy *concepts*, never copy
 its code as is, and never port Voxy-derived code (ADR-001).
 
+The same holds for every other mod studied: what is written here (docs,
+ADRs, the journal, commits, skills) describes concepts as Farfield's own
+design and credits the mod by name, never its class names, constants or
+code.
+
 Read first, in order: `docs/STATUS.md` (where the project stands and what is
 next), `docs/adr/README.md` (the index of the ADRs, binding; open the ones
 the work touches), the active plan in `docs/plans/`, `docs/VISION.md`.
@@ -130,6 +135,10 @@ build, then the check.
   (`level-name=saves/<save>` in `server.properties`, restore it after). Capture
   the window with `PrintWindow` (flag 2) from a DPI-aware process: it works
   while other windows cover the game.
+- Several sessions may run at once, here or in another project. Before each
+  launch of a client or a server, each one of a series too, list the game
+  JVMs: while another session's game runs, wait, and give up after 30 min.
+  Close only the JVM whose command line holds this run's dir.
 
 ## Hot paths
 
@@ -142,6 +151,19 @@ build, then the check.
   Measured in a running client from its `LOD renderer:` log line
   (`-Dfarfield.perfLogs=true`), as an A/B of the two jars, back to back; the
   `farfield-render-perf-probe` skill holds the protocol.
+- A client timing is taken at the worst case the user can set: a window of
+  3840x2019 (`overrideWidth` and `overrideHeight` in the run dir's
+  `options.txt`, for a minimized window too, which otherwise falls back to
+  854x480; the `LOD detail:` log line must say `window height 2019`),
+  `fov:0.0`, the maximum draw distance (`/farfield fog 33554432`, or the
+  client's `fog_distance` key), a render distance of 32, and the heaviest
+  variant of the scenario (a new world, a flight at speed, through a
+  server). Read the settings back in the log, restore the options after,
+  and say in the report that the run was at the worst case.
+- Two jars are compared back to back in one session only. The PC is
+  shared: another program on the GPU has doubled a run's times more than
+  once. When a run is off a known baseline at the same spot, ask the user
+  whether the PC was in use before suspecting the code.
 
 ## Architecture
 
@@ -191,7 +213,7 @@ Windows:
 
 - A backgrounded or killed Gradle run orphans the game JVM. Sweep leftovers:
   `Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" | Where-Object { $_.CommandLine -match 'farfield' }`
-  (exclude Gradle daemons).
+  (exclude Gradle daemons, and the game of another session's run dir).
 - Run-dir config files (`eula.txt`, `server.properties`) must be ASCII without
   BOM: a PowerShell `>` redirect writes a UTF-8 BOM and the server ignores the
   first key.

@@ -71,6 +71,15 @@ on Windows and in CI.
   `checks` line of `build.yml`, ADR-186 (`80a172b`).
 - After the review of this branch: `updateFileSizes`, so the baseline is lowered over the
   same files as the check, and the wording it found stale.
+- Step 5, the rules promoted from Claude's memory of the project, sorted by the user ("go
+  mémoire"). To `CLAUDE.md`: other mods as concepts only, the check for another session's
+  game before a launch, client timings at the worst case, two jars compared back to back. To
+  the dev client skill: the ask before every launch (the skill still held the grant the user
+  withdrew on 2026-11-18), the `tail -f` left by a dev server, a new run dir's `options.txt`.
+  To the hole triage skill: a detector checked on the user's annotated frames. To the plan:
+  G.4, the preview in other dimensions, deferred. Of the 32 memory entries, 7 were already
+  written in the rules or a skill and are deleted; 9 are deleted once this branch is on
+  `main`; 16 stay (the machine's, private pointers, two the user has not ruled on).
 - The ratchet's pull request merged on 2026-12-02 (tag `v1.0.19` of the shared repository):
   the pin in `stonecutter.gradle` moved from the pull request's head to that tag's commit.
 
@@ -108,7 +117,8 @@ on Windows and in CI.
 
 ## Not done
 
-- Step 5 of the plan, the rules promoted from Claude's memory: the user sorts them first.
+- The nine memory entries promoted here are deleted from Claude's memory only once this
+  branch is on `main`: until then a session on `main` reads the rules from there.
 
 ## Tried and ruled out
 
