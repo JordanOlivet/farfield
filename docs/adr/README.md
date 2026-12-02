@@ -32,7 +32,7 @@ analysis and Q&A of 2026-10-14).
 | [012](012-shader-packs.md) | Shader packs | 2026-10-14 | active |
 | [013](013-multiplayer-and-network.md) | Multiplayer and network | 2026-10-14 | active |
 | [014](014-language-and-toolchain.md) | Language and toolchain | 2026-10-14 | active |
-| [015](015-conventions-and-process.md) | Conventions and process | 2026-10-14 | active |
+| [015](015-conventions-and-process.md) | Conventions and process | 2026-10-14 | active, amended by 185 |
 | [016](016-deferred-scope.md) | Deferred scope | 2026-10-14 | active |
 | [017](017-region-file-import.md) | Region-file import | 2026-10-14 | active |
 | [018](018-meshing-on-the-cpu-with-binary-greedy-meshing.md) | Meshing on the CPU with binary greedy meshing | 2026-10-14 | active |
@@ -202,3 +202,4 @@ analysis and Q&A of 2026-10-14).
 | [182](182-skill-evidence-files-stay-local.md) | Skill evidence files stay local | 2026-12-01 | active |
 | [183](183-the-fog-hand-off-after-the-games-fog-setup-call.md) | The fog hand-off after the game's fog setup call | 2026-12-01 | active |
 | [184](184-a-mods-ambience-fog-on-1-21-11-and-later.md) | A mod's ambience fog on 1.21.11 and later | 2026-12-01 | active |
+| [185](185-the-common-process-rules.md) | The common process rules: one file per decision, a journal, a status file | 2026-12-02 | active |
