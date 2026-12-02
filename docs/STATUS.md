@@ -14,21 +14,23 @@ in `docs/adr/`.
   H.8 (26.x: what remains per version), G.1 to G.3 (preview ahead of time,
   a pregenerator, native code).
 - The project follows the common process rules since 2026-12-02 (ADR-185):
-  one file per ADR, a journal per subject, this file.
+  one file per ADR, a journal per subject, this file. Its check is
+  `projectCheck` (ADR-186): the `core` tests, the file size ratchet (19
+  files over 600 lines in `ratchet-baseline.txt`) and the ADR numbers.
 - Waiting on others: the authors of the three cloud mods of issue #9
   (Cirrus, Barometry, Create: Sky) were written to on 2026-12-02.
 
 ## Next
 
-1. The `check` command: the `core` tests, the file size ratchet and the ADR
-   numbers, run by CI (`docs/journal/2026-12-02-process-migration.md`).
-2. The three cloud mod authors' answers. Cirrus: a pull request per branch
+1. The three cloud mod authors' answers. Cirrus: a pull request per branch
    only on its author's yes. Barometry: answer a review, and its 26.1 port
    when its branch exists.
-3. The listing's "Tested with other mods" line for Create: Sky and Cirrus
+2. The listing's "Tested with other mods" line for Create: Sky and Cirrus
    still says their clouds stop before the horizon, which 0.1.2 of Create:
    Sky no longer shows, and Barometry is not in the table. A text change for
    the user to validate first.
-4. Living Horizons 1.14.x on 26.3 once its author fixes its shader.
-5. A formatter, then static analysis, added to `check` (one pull request
+3. Living Horizons 1.14.x on 26.3 once its author fixes its shader.
+4. A formatter, then static analysis, added to the check (one pull request
    each).
+5. The files of `ratchet-baseline.txt`, split when a change touches them,
+   `LodRenderer.java` (5,614 lines) first.

@@ -25,6 +25,7 @@ Background and state of the art:
 ## Commands
 
 ```powershell
+.\gradlew.bat projectCheck               # check: core unit tests, file size ratchet, ADR numbers (before each commit; CI runs it)
 .\gradlew.bat build --no-daemon          # all projects, core unit tests, one jar per loader and Minecraft version
 .\gradlew.bat :core:test                 # engine unit tests only
 .\gradlew.bat :neoforge:runServer        # dev server (run dir: neoforge\run)
@@ -71,7 +72,16 @@ Shippable jars: `neoforge/build/libs/farfield-neoforge-<mc>-<version>.jar`,
 Minecraft version. Every build also copies them to `output/` at the root
 (gitignored, ADR-110).
 
-CI: `.github/workflows/build.yml` calls `JordanOlivet/ci-workflows`.
+The check (ADR-186) is `projectCheck`, not Gradle's own `check`, which would
+compile every Minecraft version. Its file size ratchet holds the source files
+to 600 lines: `ratchet-baseline.txt` lists the files already above, none of
+them may grow, and no other file may pass the threshold. When a listed file
+shrinks, lower its entry with `ratchet sizes --update` (the full command is
+in `stonecutter.gradle`); never raise or add one. It runs `uvx`, so
+[uv](https://docs.astral.sh/uv/) must be on the `PATH`.
+
+CI: `.github/workflows/build.yml` calls `JordanOlivet/ci-workflows`: the
+build, then the check.
 
 ## Machine setup (ADR-042)
 
@@ -169,6 +179,8 @@ is specific here:
 - Commits carry `Co-Authored-By: Claude <model> <noreply@anthropic.com>`
   when Claude wrote the change.
 - The integration and end-to-end test levels are absent (see "Test levels").
+- The check has no formatter and no static analysis yet: each comes in a
+  pull request of its own.
 
 ## Gotchas
 

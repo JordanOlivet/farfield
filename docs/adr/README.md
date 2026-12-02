@@ -203,3 +203,4 @@ analysis and Q&A of 2026-10-14).
 | [183](183-the-fog-hand-off-after-the-games-fog-setup-call.md) | The fog hand-off after the game's fog setup call | 2026-12-01 | active |
 | [184](184-a-mods-ambience-fog-on-1-21-11-and-later.md) | A mod's ambience fog on 1.21.11 and later | 2026-12-01 | active |
 | [185](185-the-common-process-rules.md) | The common process rules: one file per decision, a journal, a status file | 2026-12-02 | active |
+| [186](186-the-check.md) | The check: the engine's tests, a file size ratchet, the ADR numbers | 2026-12-02 | active |

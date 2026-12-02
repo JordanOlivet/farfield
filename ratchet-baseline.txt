@@ -1,0 +1,21 @@
+# Files over 600 lines, with their size. A listed file never grows and this
+# list only shrinks: `ratchet sizes --update` lowers and removes entries, nothing raises one.
+5614 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
+2076 common/src/main/java/io/lakio/farfield/server/NoisePreview.java
+1779 core/src/test/java/io/lakio/farfield/core/preview/PreviewTest.java
+1698 core/src/main/java/io/lakio/farfield/core/preview/PreviewVoxels.java
+1690 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
+1533 common/src/main/java/io/lakio/farfield/client/render/PreviewLayer.java
+1342 common/src/main/java/io/lakio/farfield/server/PreviewFeatures.java
+1122 common/src/main/java/io/lakio/farfield/client/StreamClient.java
+1085 core/src/main/java/io/lakio/farfield/core/mesh/BinaryGreedyMesher.java
+1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
+1040 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
+1006 common/src/main/java/io/lakio/farfield/client/render/MaterialColors.java
+964 common/src/main/java/io/lakio/farfield/server/StreamServer.java
+872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
+869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
+678 core/src/main/java/io/lakio/farfield/core/preview/PreviewStore.java
+638 common/src/main/java/io/lakio/farfield/client/render/FrameProbe.java
+620 core/src/main/java/io/lakio/farfield/core/lod/LodSection.java
+616 core/src/main/java/io/lakio/farfield/core/lod/MipBuilder.java

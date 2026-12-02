@@ -12,3 +12,5 @@ jobs:
     with:
       working-directory: .
       artifact-name: farfield-jars
+      # The project's check (ADR-186), the command run before each commit.
+      checks: ./gradlew projectCheck --no-daemon
