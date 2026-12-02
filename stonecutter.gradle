@@ -223,6 +223,14 @@ tasks.register('checkFileSizes', Exec) {
     commandLine(ratchet + ['sizes', '--baseline', 'ratchet-baseline.txt'] + sourcePathspecs)
 }
 
+// The same files as the check: an update with a pathspec missing would drop the entries
+// it no longer matches.
+tasks.register('updateFileSizes', Exec) {
+    group = 'farfield'
+    description = 'After a listed file shrank: lowers and removes entries of ratchet-baseline.txt, never adds or raises one.'
+    commandLine(ratchet + ['sizes', '--baseline', 'ratchet-baseline.txt', '--update'] + sourcePathspecs)
+}
+
 tasks.register('checkAdrNumbers', Exec) {
     group = 'farfield'
     description = 'No two decisions of docs/adr share a number.'
