@@ -18,7 +18,7 @@ Modrinth and CurseForge pages).
 | 26.1.2, 26.2, 26.3 | NeoForge, Fabric |
 
 - Vision: [`docs/VISION.md`](docs/VISION.md)
-- Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- Decisions: [`docs/adr/`](docs/adr/README.md)
 - Current plan: [`docs/plans/milestone-2.md`](docs/plans/milestone-2.md)
 - State of the art: [`docs/analysis/lod-engine-state-of-the-art.md`](docs/analysis/lod-engine-state-of-the-art.md)
 

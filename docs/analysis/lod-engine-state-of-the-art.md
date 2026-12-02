@@ -3,7 +3,7 @@
 > **Status**: analysis written in the Neo-Voxy repository on 2026-10-14
 > (merged there as PR #30), copied here as Farfield's reference. The Q&A that
 > followed is settled: the binding outcomes are the ADRs in
-> `docs/DECISIONS.md` (ADR-001 to ADR-016). Where this document lists
+> `docs/adr/` (ADR-001 to ADR-016). Where this document lists
 > options, the ADRs say which one was chosen.
 > **Date**: 2026-10-14.
 > **Scope**: everything we could use to build our own Minecraft LOD (level of
