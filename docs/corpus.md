@@ -1,10 +1,6 @@
 # Reference world corpus
 
-The worlds every spike measures against (plan item A.8). They live outside the
-repository, in `<farfield.corpus.dir>/<name>/` (`local.properties`, ADR-042; copies of
-`level.dat` and the region folders only; the source saves are never touched).
-To rebuild the corpus on another machine, use any worlds of the same kinds;
-numbers in the journal always name the corpus world they come from.
+The worlds every spike measures against (plan item A.8). They live outside the repository, in `<farfield.corpus.dir>/<name>/` (`local.properties`, ADR-042; copies of `level.dat` and the region folders only; the source saves are never touched). To rebuild the corpus on another machine, use any worlds of the same kinds; numbers in the journal always name the corpus world they come from.
 
 | Name | Source | Minecraft | Content | Chunks (overworld) | Region files |
 |---|---|---|---|---|---|
@@ -19,12 +15,7 @@ numbers in the journal always name the corpus world they come from.
 
 ## The user's server (very large world)
 
-A copy of the user's public modded server, `D:\MC server save\minecraft-gotta-craft-em-all-reforged\data\world`
-(modpack: CurseForge instance "Gotta Craft Em All - Reforged (1)", NeoForge
-21.1.x, ~400 mods; the server ran Neo-Voxy with server-side streaming). It is
-**read in place, never modified and not copied**, for full-scale runs
-(import throughput, the "build LOD for an existing world" command, scaling);
-`server-spawn` and `server-dense` above are the everyday subsets.
+A copy of the user's public modded server, `D:\MC server save\minecraft-gotta-craft-em-all-reforged\data\world` (modpack: CurseForge instance "Gotta Craft Em All - Reforged (1)", NeoForge 21.1.x, ~400 mods; the server ran Neo-Voxy with server-side streaming). It is **read in place, never modified and not copied**, for full-scale runs (import throughput, the "build LOD for an existing world" command, scaling); `server-spawn` and `server-dense` above are the everyday subsets.
 
 | Dimension | Regions | Chunks | Region files |
 |---|---|---|---|
@@ -33,21 +24,15 @@ A copy of the user's public modded server, `D:\MC server save\minecraft-gotta-cr
 | End | 65 | 49,282 | 156 MB |
 | Modded dimensions (raid dens, compact machines) | | | 29 MB |
 
-Average overworld region file 8.4 MB, heaviest 17.6 MB; far pre-generated
-regions are around 0.9 MB.
+Average overworld region file 8.4 MB, heaviest 17.6 MB; far pre-generated regions are around 0.9 MB.
 
-The overworld chunk count was first recorded as 1,926,613; the S5 reader and
-an independent count of non-empty location entries both find 1,507,797
-(1,331,683 of them `full`). The other dimensions' counts were not rechecked.
+The overworld chunk count was first recorded as 1,926,613; the S5 reader and an independent count of non-empty location entries both find 1,507,797 (1,331,683 of them `full`). The other dimensions' counts were not rechecked.
 
-Chunk counts come from the region headers (non-empty entries), so they include
-chunks that are not fully generated.
+Chunk counts come from the region headers (non-empty entries), so they include chunks that are not fully generated.
 
 ## Generation status (S5 reader, 2026-10-14)
 
-Every chunk of every corpus world decodes without error or warning. All use
-zlib (compression type 2), no external `.mcc` chunk; the 1.21.1 worlds are
-DataVersion 3955, `dh-baseline-1.20.1` is 3465.
+Every chunk of every corpus world decodes without error or warning. All use zlib (compression type 2), no external `.mcc` chunk; the 1.21.1 worlds are DataVersion 3955, `dh-baseline-1.20.1` is 3465.
 
 | Name | Chunks | `full` | Not `full` (mostly) | Compressed bytes per chunk read |
 |---|---|---|---|---|
@@ -60,17 +45,11 @@ DataVersion 3955, `dh-baseline-1.20.1` is 3465.
 | `server-spawn` | 36,864 | 36,864 (100 %) | | 8,720 |
 | `server-dense` | 16,384 | 16,384 (100 %) | | 5,852 |
 
-`dh-baseline-1.20.1` is almost entirely proto-chunks: its 795 MB of region
-files are mostly sector padding (each chunk takes at least one 4 KiB sector
-for about 0.5 KB of data), and its Distant Horizons database most likely
-covers terrain that DH generated itself, which saves no chunks (not
-verified). Its LOD/region ratio below is therefore not comparable with the other worlds, and it is no use for
-import throughput.
+`dh-baseline-1.20.1` is almost entirely proto-chunks: its 795 MB of region files are mostly sector padding (each chunk takes at least one 4 KiB sector for about 0.5 KB of data), and its Distant Horizons database most likely covers terrain that DH generated itself, which saves no chunks (not verified). Its LOD/region ratio below is therefore not comparable with the other worlds, and it is no use for import throughput.
 
 ## Existing LOD databases (size baselines)
 
-Measured on the original saves on 2026-10-14. The LOD databases are not
-copied into the corpus.
+Measured on the original saves on 2026-10-14. The LOD databases are not copied into the corpus.
 
 | World | Mod | LOD database | Region files | Ratio |
 |---|---|---|---|---|
@@ -81,7 +60,4 @@ copied into the corpus.
 | `main-install` | Voxy (Neo-Voxy) | 496 MB | 793 MB | 0.6x |
 | `dh-baseline-1.20.1` | Distant Horizons (SQLite) | 637 MB | 759 MB | 0.8x (not comparable, see above) |
 
-Caveat: an LOD database may cover a slightly different area than the region
-files (for example data received from a server, or chunks unloaded before
-saving), so these ratios are indicative. The target of ADR-009 / spike S1 is
-well below them: under 25 % of the region files.
+Caveat: an LOD database may cover a slightly different area than the region files (for example data received from a server, or chunks unloaded before saving), so these ratios are indicative. The target of ADR-009 / spike S1 is well below them: under 25 % of the region files.
