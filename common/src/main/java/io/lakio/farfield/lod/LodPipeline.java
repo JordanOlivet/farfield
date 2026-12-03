@@ -391,7 +391,13 @@ public final class LodPipeline {
         boolean report = System.nanoTime() - lastReport > TimeUnit.SECONDS.toNanos(60);
         for (LodLevel lod : levels.values()) {
             if (report) {
-                report(lod);
+                // A periodic task's exception ends its schedule: a failing report is logged, and
+                // the level's flush below still runs.
+                try {
+                    report(lod);
+                } catch (Throwable t) {
+                    Farfield.LOG.error("LOD report of {} failed", lod.name(), t);
+                }
             }
             try {
                 lod.world().flush(TimeUnit.MILLISECONDS.toNanos(MAINTENANCE_MILLIS));
