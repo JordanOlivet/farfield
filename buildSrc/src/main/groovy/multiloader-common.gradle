@@ -2,6 +2,12 @@ plugins {
     id 'java-library'
 }
 
+// Static analysis (ADR-188). Error Prone runs on Java 21 and later: on its path, a Java 17
+// compiler fails at once, so the 1.20.1 nodes compile without it.
+if ((java_version as int) >= 21) {
+    pluginManager.apply('farfield-static-analysis')
+}
+
 // Applied to the Stonecutter nodes (ADR-165): this project is :<platform>:<minecraft
 // version>, built from the sources of its branch, :<platform>.
 ext.platform = project.parent.name

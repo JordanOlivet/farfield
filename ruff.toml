@@ -1,0 +1,5 @@
+# Static analysis of the Python tools (ADR-188): ruff's default rules, run by projectCheck.
+# Python files only (ruff would also read the code blocks of Markdown files); the archived
+# skills are kept as they were retired.
+include = ["*.py"]
+extend-exclude = [".claude/skills/.archive/"]

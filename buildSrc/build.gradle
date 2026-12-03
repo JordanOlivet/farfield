@@ -1,3 +1,12 @@
 plugins {
     id 'groovy-gradle-plugin'
 }
+
+repositories {
+    gradlePluginPortal()
+}
+
+dependencies {
+    // Error Prone, in the farfield-static-analysis convention (ADR-188).
+    implementation 'net.ltgt.gradle:gradle-errorprone-plugin:5.2.0'
+}

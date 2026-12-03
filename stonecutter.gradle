@@ -251,8 +251,18 @@ tasks.register('checkAdrNumbers', Exec) {
     commandLine(ratchet + ['adr', 'docs/adr'])
 }
 
+// Static analysis of the Python tools (ADR-188), its files in ruff.toml. Pinned: a newer ruff can
+// add rules that fail the check. The Java code's is Error Prone, in the compilations.
+tasks.register('checkPython', Exec) {
+    group = 'farfield'
+    description = 'Static analysis of the Python tools: ruff check, its default rules.'
+    commandLine 'uvx', 'ruff@0.17.6', 'check', '.'
+}
+
+// The engine's tests and the 1.21.1 common node's compilation run Error Prone (ADR-188) over
+// api, core and the shared Minecraft-facing code; CI's build compiles the other nodes.
 tasks.register('projectCheck') {
     group = 'farfield'
-    description = "The project's check: the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene."
-    dependsOn ':core:test', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace'
+    description = "The project's check: static analysis, the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene."
+    dependsOn ':core:test', ':common:1.21.1:compileJava', 'checkPython', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace'
 }
