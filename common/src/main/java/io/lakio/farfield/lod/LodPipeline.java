@@ -113,7 +113,9 @@ public final class LodPipeline {
         int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 4));
         this.workers = Executors.newFixedThreadPool(threads, daemon("farfield-" + name + "-worker"));
         this.maintenance = Executors.newSingleThreadScheduledExecutor(daemon("farfield-" + name + "-maintenance"));
-        maintenance.scheduleWithFixedDelay(this::maintain, MAINTENANCE_MILLIS, MAINTENANCE_MILLIS,
+        // maintain() catches and logs each failure, so none ends the schedule: the future holds
+        // nothing to read.
+        var unused = maintenance.scheduleWithFixedDelay(this::maintain, MAINTENANCE_MILLIS, MAINTENANCE_MILLIS,
                 TimeUnit.MILLISECONDS);
         ACTIVE.add(this);
         Farfield.LOG.info("LOD pipeline ({}) started with {} worker threads", name, threads);
