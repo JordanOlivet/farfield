@@ -253,7 +253,7 @@ tasks.register('checkAdrNumbers', Exec) {
 
 tasks.register('checkRoadmap', Exec) {
     group = 'farfield'
-    description = 'No two subjects of docs/ROADMAP.md share an ID, and each plan item it links exists.'
+    description = 'docs/ROADMAP.md: no ID used twice, no line that looks like a subject without reading as one, each linked plan item exists.'
     commandLine(ratchet + ['roadmap', 'docs/ROADMAP.md'])
 }
 

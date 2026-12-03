@@ -6,5 +6,5 @@ Where Farfield stands. What comes next, in order, is in `docs/ROADMAP.md`; the r
 
 - Release 1.3.0 (2026-12-01): Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3, on NeoForge, Fabric, and Forge 47 for 1.20.1.
 - Next version: 1.4.0, the compatibility with other mods under way (R-1 to R-3 of the roadmap).
-- The project follows the common process rules since 2026-12-02 (ADR-185): one file per ADR, a journal per subject, this file, and the roadmap since 2026-12-03. Its check is `projectCheck` (ADR-186): the `core` tests, the file size ratchet (19 files over 600 lines in `ratchet-baseline.txt`), the ADR numbers, white space hygiene (ADR-187: no layout formatter) and static analysis (ADR-188: Error Prone for Java, ruff for Python).
+- The project follows the common process rules since 2026-12-02 (ADR-185): one file per ADR, a journal per subject, this file, and the roadmap since 2026-12-03. Its check is `projectCheck` (ADR-186): the `core` tests, the file size ratchet (19 files over 600 lines in `ratchet-baseline.txt`), the ADR numbers, white space hygiene (ADR-187: no layout formatter), the roadmap (`ratchet roadmap`) and static analysis (ADR-188: Error Prone for Java, ruff for Python).
 - Waiting on others: the authors of the three cloud mods of issue #9 (Cirrus, Barometry, Create: Sky) were written to on 2026-12-02 (R-1).
