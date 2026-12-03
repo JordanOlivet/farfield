@@ -14,7 +14,7 @@ Status: 1.3.0, one source tree for every Minecraft version and loader (ADR-165).
 
 - Vision: [`docs/VISION.md`](docs/VISION.md)
 - Decisions: [`docs/adr/`](docs/adr/README.md)
-- Current plan: [`docs/plans/milestone-2.md`](docs/plans/milestone-2.md)
+- Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - State of the art: [`docs/analysis/lod-engine-state-of-the-art.md`](docs/analysis/lod-engine-state-of-the-art.md)
 
 ## Building

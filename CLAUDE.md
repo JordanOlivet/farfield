@@ -10,7 +10,7 @@ It replaces our Neo-Voxy fork of Voxy. Reuse Neo-Voxy *concepts*, never copy its
 
 The same holds for every other mod studied: what is written here (docs, ADRs, the journal, commits, skills) describes concepts as Farfield's own design and credits the mod by name, never its class names, constants or code.
 
-Read first, in order: `docs/STATUS.md` (where the project stands and what is next), `docs/adr/README.md` (the index of the ADRs, binding; open the ones the work touches), the active plan in `docs/plans/`, `docs/VISION.md`. Background and state of the art: `docs/analysis/lod-engine-state-of-the-art.md`.
+Read first, in order: `docs/STATUS.md` (where the project stands), `docs/ROADMAP.md` (all the planned work, in order), `docs/adr/README.md` (the index of the ADRs, binding; open the ones the work touches), the plan of the subject in progress in `docs/plans/`, `docs/VISION.md`. Background and state of the art: `docs/analysis/lod-engine-state-of-the-art.md`.
 
 ## Commands
 
@@ -89,7 +89,7 @@ The process (plan, branches and pull requests, review, definition of done, ADRs,
 
 - Everything in git and on GitHub is in English: code, comments, docs, this file, commits, PRs. Talk to the user in French.
 - The journal is `docs/journal/`, one file per subject. The daily logs of `docs/progress/` end on 2026-12-02 and stay as an archive: read them for what came before, never add to them.
-- Plans in `docs/plans/` as checklists with item IDs; tick `[x]` only for what was verified, `[~]` names what remains, `[-]` gives the reason.
+- The roadmap, `docs/ROADMAP.md`, holds all the planned work (the global rules); `docs/IDEAS.md` is gone, an idea goes to its "Not scheduled". Plans in `docs/plans/` as checklists with item IDs; tick `[x]` only for what was verified, `[~]` names what remains, `[-]` gives the reason. Several roadmap subjects link to an item of `milestone-2.md`, which is ticked there.
 - Commits carry `Co-Authored-By: Claude <model> <noreply@anthropic.com>` when Claude wrote the change.
 - The integration and end-to-end test levels are absent (see "Test levels").
 - The Markdown files are not hard-wrapped: one line per paragraph and per list item (ADR-185). Only the archived daily logs of `docs/progress/` keep the wrap they were written with.

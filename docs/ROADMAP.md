@@ -1,0 +1,36 @@
+# Roadmap
+
+All of Farfield's planned work, in order: one section per coming version, then "Not scheduled", then "Released". The rule is the global one (ADR-185); a subject's detail is in the plan its line links to, the reasons in `docs/journal/`.
+
+States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (with the reason).
+
+## v1.4.0
+
+- [~] R-1 Custom clouds behind the LODs (#9)
+  - [x] R-1.1 Create: Sky: fixed on its side in its 0.1.2
+  - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
+  - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
+- [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
+- [ ] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader
+
+## Not scheduled
+
+- [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
+- [~] R-5 The preview built by a dedicated server: the faint grid lines on frozen sea (plan: plans/milestone-2.md, B.3)
+- [~] R-6 The preview built ahead of time around the spawn (plan: plans/milestone-2.md, G.1)
+- [~] R-7 Block light in the preview, with a setting to turn it off (plan: plans/milestone-2.md, D.6)
+- [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows (plan: plans/milestone-2.md, C.2)
+- [ ] R-9 A cheap preview beyond 4,096 blocks (plan: plans/milestone-2.md, E.2)
+- [ ] R-10 CurseForge: the 1.20.1 listing text pasted (plan: plans/port-1.20.1.md, E.3)
+- [ ] R-11 The 1.20.1 Fabric jar without the unused `sodium:config_api_user` entrypoint (plan: plans/port-1.20.1.md, A.6)
+- [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
+- [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
+- [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
+- [ ] R-15 The LODs loaded from the player outward, in a circle, on entering a world or a dimension
+- [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
+- [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
+- [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
+
+## Released
+
+Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Releases, `docs/releases/` and the plans of `docs/plans/`.
