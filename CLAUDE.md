@@ -15,7 +15,7 @@ Read first, in order: `docs/STATUS.md` (where the project stands and what is nex
 ## Commands
 
 ```powershell
-.\gradlew.bat projectCheck               # check: core unit tests, file size ratchet, ADR numbers, white space (before each commit; CI runs it)
+.\gradlew.bat projectCheck               # check: static analysis, core unit tests, file size ratchet, ADR numbers, white space (before each commit; CI runs it)
 .\gradlew.bat build --no-daemon          # all projects, core unit tests, one jar per loader and Minecraft version
 .\gradlew.bat :core:test                 # engine unit tests only
 .\gradlew.bat :neoforge:runServer        # dev server (run dir: neoforge\run)
@@ -35,7 +35,7 @@ Releases (ADR-031): push a tag `v<version from gradle.properties>[-alpha.N]`, e.
 
 Shippable jars: `neoforge/build/libs/farfield-neoforge-<mc>-<version>.jar`, `fabric/build/libs/farfield-fabric-<mc>-<version>.jar` and `forge/build/libs/farfield-forge-1.20.1-<version>.jar`, one per loader and Minecraft version. Every build also copies them to `output/` at the root (gitignored, ADR-110).
 
-The check (ADR-186) is `projectCheck`, not Gradle's own `check`, which would compile every Minecraft version. Its file size ratchet holds the source files to 600 lines: `ratchet-baseline.txt` lists the files already above, none of them may grow, and no other file may pass the threshold. It also fails when a listed file shrank and its entry was not lowered: run `.\gradlew.bat updateFileSizes`, which lowers and removes entries; never raise or add one by hand. There is no layout formatter (ADR-187, which holds the trial that ruled it out): the check holds white space hygiene only, on the same source files: no trailing white space, no tab in an indentation, a final newline. `.\gradlew.bat fixWhitespace` repairs what it reports. The check runs `uvx`, so [uv](https://docs.astral.sh/uv/) must be on the `PATH`.
+The check (ADR-186) is `projectCheck`, not Gradle's own `check`, which would compile every Minecraft version. Its file size ratchet holds the source files to 600 lines: `ratchet-baseline.txt` lists the files already above, none of them may grow, and no other file may pass the threshold. It also fails when a listed file shrank and its entry was not lowered: run `.\gradlew.bat updateFileSizes`, which lowers and removes entries; never raise or add one by hand. There is no layout formatter (ADR-187, which holds the trial that ruled it out): the check holds white space hygiene only, on the same source files: no trailing white space, no tab in an indentation, a final newline. `.\gradlew.bat fixWhitespace` repairs what it reports. Static analysis (ADR-188): Error Prone runs in the Java compilations of `api`, `core` and every node of Java 21 and later (not the 1.20.1 nodes), and fails them on its own error rules and seven named ones, listed in `buildSrc/src/main/groovy/farfield-static-analysis.gradle`; `projectCheck` compiles `:common:1.21.1` for it, and `checkPython` runs `ruff check` on the Python tools with its default rules (`ruff.toml`). A finding is fixed; a rule is never turned off for one line without its reason on that line. The check runs `uvx`, so [uv](https://docs.astral.sh/uv/) must be on the `PATH`.
 
 CI: `.github/workflows/build.yml` calls `JordanOlivet/ci-workflows`: the build, then the check.
 
@@ -92,7 +92,6 @@ The process (plan, branches and pull requests, review, definition of done, ADRs,
 - Plans in `docs/plans/` as checklists with item IDs; tick `[x]` only for what was verified, `[~]` names what remains, `[-]` gives the reason.
 - Commits carry `Co-Authored-By: Claude <model> <noreply@anthropic.com>` when Claude wrote the change.
 - The integration and end-to-end test levels are absent (see "Test levels").
-- The check has no static analysis yet: it comes in a pull request of its own.
 - The Markdown files are not hard-wrapped: one line per paragraph and per list item (ADR-185). Only the archived daily logs of `docs/progress/` keep the wrap they were written with.
 
 ## Gotchas
