@@ -211,7 +211,7 @@ tasks.register('runVanillaServer', Exec) {
 // The project's check (ADR-186): what every commit passes, and what CI runs after the
 // build. `ratchet` comes from the shared CI workflows repository through uv, pinned to a
 // commit, so a run needs the network only until uv has cached it.
-def ratchetCommit = 'ee2d2cad9170d04f7681c745a89047d5a0346d0b' // its tag v1.0.20
+def ratchetCommit = 'd882ea5f6681fc2729d9cd257b9eb30283b76ab2' // its tag v1.0.21
 def ratchet = ['uvx', '--from', "git+https://github.com/JordanOlivet/ci-workflows@${ratchetCommit}", 'ratchet']
 // The source files the check covers.
 def sourcePathspecs = ['*.java', '*.groovy', '*.gradle', '*.glsl', '*.vert', '*.frag', '*.comp',
@@ -251,6 +251,12 @@ tasks.register('checkAdrNumbers', Exec) {
     commandLine(ratchet + ['adr', 'docs/adr'])
 }
 
+tasks.register('checkRoadmap', Exec) {
+    group = 'farfield'
+    description = 'No two subjects of docs/ROADMAP.md share an ID, and each plan item it links exists.'
+    commandLine(ratchet + ['roadmap', 'docs/ROADMAP.md'])
+}
+
 // Static analysis of the Python tools (ADR-188), its files in ruff.toml. Pinned: a newer ruff can
 // add rules that fail the check. The Java code's is Error Prone, in the compilations.
 tasks.register('checkPython', Exec) {
@@ -263,6 +269,6 @@ tasks.register('checkPython', Exec) {
 // api, core and the shared Minecraft-facing code; CI's build compiles the other nodes.
 tasks.register('projectCheck') {
     group = 'farfield'
-    description = "The project's check: static analysis, the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene."
-    dependsOn ':core:test', ':common:1.21.1:compileJava', 'checkPython', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace'
+    description = "The project's check: static analysis, the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene, the roadmap."
+    dependsOn ':core:test', ':common:1.21.1:compileJava', 'checkPython', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace', 'checkRoadmap'
 }
