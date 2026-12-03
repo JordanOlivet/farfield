@@ -22,14 +22,14 @@ FAR = 70
 
 
 def dist(e):
-    x0, y0, x1, y1 = map(int, e['box'].split(','))
+    _, y0, _, y1 = map(int, e['box'].split(','))
     cam = e['camera'].split()
     a = math.radians(float(cam[4])) - math.atan(1 - 2 * ((y0 + y1) / 2 + 0.5) / H)
     return (float(cam[1]) - SEA) / math.tan(a) if a > 0 else 9999
 
 
 def far_band(e):
-    x0, y0, x1, y1 = map(int, e['box'].split(','))
+    _, y0, _, y1 = map(int, e['box'].split(','))
     return y1 - y0 >= 3 and dist(e) > FAR
 
 
@@ -43,7 +43,7 @@ def lum(path, box):
 def split(d, bands):
     lighter = darker = unwritten = 0
     for e in bands:
-        name = '%06d-%s' % (e['frame'], e['kind'])
+        name = f"{e['frame']:06d}-{e['kind']}"
         before = os.path.join(d, name + '-lods-0.png')
         flagged = os.path.join(d, name + '-lods-1.png')
         if not (os.path.exists(before) and os.path.exists(flagged)):
@@ -55,11 +55,12 @@ def split(d, bands):
             lighter += 1
         else:
             darker += 1
-    return 'lighter %d, darker %d, not dumped %d' % (lighter, darker, unwritten)
+    return f'lighter {lighter}, darker {darker}, not dumped {unwritten}'
 
 
 for d in sys.argv[1:]:
-    events = [json.loads(line) for line in open(os.path.join(d, 'events.jsonl'))]
+    with open(os.path.join(d, 'events.jsonl')) as lines:
+        events = [json.loads(line) for line in lines]
     kinds = collections.Counter(e['kind'] for e in events)
     lods = [e for e in events if e['kind'].startswith('lods-')]
     bands = [e for e in lods if far_band(e)]
@@ -69,5 +70,6 @@ for d in sys.argv[1:]:
         light = split(d, bands)
     except ImportError:
         light = 'no Pillow'
-    print('%s: far bands %d (%s), LOD flashes %d, far %d, render-edge flashes %d, columns %d'
-          % (os.path.basename(d.rstrip('/\\')), len(bands), light, len(lods), len(far), ends, kinds['column']))
+    session = os.path.basename(d.rstrip('/\\'))
+    print(f"{session}: far bands {len(bands)} ({light}), LOD flashes {len(lods)}, far {len(far)}, "
+          f"render-edge flashes {ends}, columns {kinds['column']}")

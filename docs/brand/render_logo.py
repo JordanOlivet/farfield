@@ -7,6 +7,7 @@ content group), 4x supersampled then box-averaged; transparent outside.
 import re
 import sys
 import xml.etree.ElementTree as ET
+
 from PIL import Image, ImageDraw
 
 SRC, OUT, SIZE = sys.argv[1], sys.argv[2], int(sys.argv[3])

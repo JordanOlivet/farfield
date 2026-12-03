@@ -7,7 +7,7 @@ import re
 import sys
 import zipfile
 
-IMPORT = re.compile(r'^import\s+((?:net\.minecraft|com\.mojang)[\w.]*);', re.M)
+IMPORT = re.compile(r'^import\s+((?:net\.minecraft|com\.mojang)[\w.]*);', re.MULTILINE)
 
 
 def classes_in(target):
@@ -15,13 +15,13 @@ def classes_in(target):
     if os.path.isdir(target):
         for root, _, files in os.walk(target):
             for f in files:
-                if f.endswith('.java') or f.endswith('.class'):
+                if f.endswith(('.java', '.class')):
                     rel = os.path.relpath(os.path.join(root, f), target)
                     found.add(rel.replace(os.sep, '/').rsplit('.', 1)[0])
     else:
         with zipfile.ZipFile(target) as z:
             for name in z.namelist():
-                if name.endswith('.java') or name.endswith('.class'):
+                if name.endswith(('.java', '.class')):
                     found.add(name.rsplit('.', 1)[0])
     return found
 
