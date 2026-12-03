@@ -45,7 +45,9 @@ final class CpuUsage {
             t.setDaemon(true);
             return t;
         });
-        timer.scheduleAtFixedRate(() -> sample(threads), SAMPLE_SECONDS, SAMPLE_SECONDS, TimeUnit.SECONDS);
+        // sample() catches its own failures (logged at debug level): the future holds nothing to read.
+        var unused = timer.scheduleAtFixedRate(() -> sample(threads), SAMPLE_SECONDS, SAMPLE_SECONDS,
+                TimeUnit.SECONDS);
     }
 
     private static void sample(ThreadMXBean threads) {

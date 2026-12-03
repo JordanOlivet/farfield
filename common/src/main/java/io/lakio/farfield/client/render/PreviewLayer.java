@@ -101,7 +101,7 @@ final class PreviewLayer {
      * terrain drawn there is meshed from its current data (ADR-076); with the
      * time they were read.
      */
-    private final Map<Long, int[]> heldMasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, int[]> heldMasks = new ConcurrentHashMap<>();
     private final Map<Long, Long> heldSince = new ConcurrentHashMap<>();
     /** A held mask goes in after this long anyway: real terrain the selection does not draw there. */
     private static final long HOLD_NANOS = 2_000_000_000L;
