@@ -164,7 +164,7 @@ public final class LooksCache {
                 } else {
                     throw new EOFException("record type " + tag);
                 }
-                end = bytes.length - raw.available();
+                end = (long) bytes.length - raw.available();
             } catch (IOException e) {
                 // A record cut short or damaged: the file is whole up to the last good one.
                 cache.recordsDropped++;

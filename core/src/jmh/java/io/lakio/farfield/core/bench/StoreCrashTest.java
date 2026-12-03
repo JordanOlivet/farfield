@@ -93,7 +93,7 @@ public final class StoreCrashTest {
                 Path dir = root.resolve(kind + "-" + run);
                 StorageBenchmark.deleteTree(dir);
                 Files.createDirectories(dir);
-                long seed = 1000 + run;
+                long seed = 1000L + run;
                 long durable = killWriter(kind, dir, seed, 300 + (run * 137) % 1500);
                 long[] result = kind.equals("logstore") ? checkLogStore(dir, seed, durable) : checkLmdb(dir, seed, durable);
                 ok++;

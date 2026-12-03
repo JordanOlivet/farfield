@@ -79,7 +79,7 @@ class RangeAllocatorTest {
                     taken[(int) u] = false;
                 }
             } else {
-                long length = 1 + random.nextInt(200);
+                long length = 1L + random.nextInt(200);
                 long start = a.allocate(length);
                 if (start >= 0) {
                     for (long u = start; u < start + length; u++) {
