@@ -144,12 +144,10 @@ final class SandboxRegion extends WorldGenRegion {
                     || method.getName().indexOf('$') >= 0) {
                 continue;
             }
-            try {
-                SandboxRegion.class.getDeclaredMethod(method.getName(), method.getParameterTypes());
+            if (declares(SandboxRegion.class, method)) {
                 continue; // taken over
-            } catch (NoSuchMethodException e) {
-                // not taken over: a level method, or a mod's own?
             }
+            // Not taken over: a level method, or a mod's own?
             try {
                 WorldGenLevel.class.getMethod(method.getName(), method.getParameterTypes());
             } catch (NoSuchMethodException e) {
@@ -162,6 +160,15 @@ final class SandboxRegion extends WorldGenRegion {
             names.add(name.append(')').toString());
         }
         return names;
+    }
+
+    /** Whether {@code type} declares a method of that name and those parameters. */
+    private static boolean declares(Class<?> type, Method method) {
+        try {
+            return type.getDeclaredMethod(method.getName(), method.getParameterTypes()) != null;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     /** An empty chunk for the game's region to hold as its center: never read, the stand-in world answers. */

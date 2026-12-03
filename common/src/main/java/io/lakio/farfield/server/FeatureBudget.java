@@ -119,7 +119,7 @@ final class FeatureBudget {
         if (excluded.contains(key)) {
             dirty.set(true);
             // Back only well inside the rule.
-            costly = unseen || total / chunks * BACK_MARGIN >= COSTLY_NANOS
+            costly = unseen || (double) total / chunks * BACK_MARGIN >= COSTLY_NANOS
                     && blocks < KEPT_PER_MS * BACK_MARGIN * total / 1e6;
         }
         if (costly) {
