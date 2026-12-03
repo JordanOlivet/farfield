@@ -50,7 +50,8 @@ def touches(note, cx0, cx1, cz0, cz1):
 
 d = sys.argv[1]
 limit = int(sys.argv[2]) if len(sys.argv) > 2 else 8
-events = [json.loads(line) for line in open(d + '/events.jsonl')]
+with open(d + '/events.jsonl') as lines:
+    events = [json.loads(line) for line in lines]
 n = 0
 for e in events:
     if not e['kind'].startswith('lods-'):
@@ -66,7 +67,7 @@ for e in events:
     xs = sorted([a[0], b[0]])
     zs = sorted([a[1], b[1]])
     chunks = (int(xs[0]) >> 4, int(xs[1]) >> 4, int(zs[0]) >> 4, int(zs[1]) >> 4)
-    print(e['frame'], e['kind'], 'chunks x%d..%d z%d..%d' % chunks, 'camera z %.0f' % cam[2])
+    print(e['frame'], e['kind'], 'chunks x{}..{} z{}..{}'.format(*chunks), f'camera z {cam[2]:.0f}')
     for label, field in (('  in ', 'putIn'), ('  out', 'putInAfter')):
         notes = [x for x in e.get(field, '').split() if touches(x, *chunks)]
         other = [x for x in e.get(field, '').split() if x == 'select' or x.startswith('swap')]
