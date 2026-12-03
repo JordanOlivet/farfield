@@ -7,7 +7,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 ## v1.4.0
 
 - [~] R-1 Custom clouds behind the LODs (#9)
-  - [x] R-1.1 Create: Sky: fixed on its side in its 0.1.2
+  - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
   - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
   - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
