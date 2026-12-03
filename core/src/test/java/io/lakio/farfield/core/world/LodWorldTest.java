@@ -124,7 +124,9 @@ class LodWorldTest {
             from.ingest(chunk(from, 2, -1));
             from.flush(0);
             assertTrue(from.version(key) != version);
-            assertTrue(from.epoch() != 0 && from.epoch() == from.epoch());
+            long epoch = from.epoch();
+            assertTrue(epoch != 0);
+            assertEquals(epoch, from.epoch(), "the epoch is kept");
         }
     }
 
