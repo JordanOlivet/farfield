@@ -5,7 +5,7 @@ import io.lakio.farfield.client.FarfieldSettingsScreen;
 import io.lakio.farfield.client.FlightRecorder;
 import io.lakio.farfield.client.LodClient;
 import io.lakio.farfield.client.SettingsKey;
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -38,7 +38,7 @@ final class FarfieldForgeClient {
             Minecraft mc = Minecraft.getInstance();
             SettingsKey.tick(mc);
             // Streaming (ADR-068) before client mode, which it replaces.
-            StreamClient.tick(mc);
+            StreamSessions.tick(mc);
             LodClient.tick(mc);
             // Flight recording for replays (ADR-099).
             FlightRecorder.tick(mc);
@@ -55,7 +55,7 @@ final class FarfieldForgeClient {
             }
         });
         bus.addListener((GameShuttingDownEvent e) -> {
-            StreamClient.onClientStopping();
+            StreamSessions.onClientStopping();
             LodClient.onClientStopping();
         });
         bus.addListener((RegisterClientCommandsEvent e) -> FarfieldClientCommands.register(

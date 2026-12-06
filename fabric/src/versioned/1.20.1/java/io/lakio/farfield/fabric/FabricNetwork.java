@@ -1,6 +1,6 @@
 package io.lakio.farfield.fabric;
 
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import io.lakio.farfield.net.StreamPayload;
 import io.lakio.farfield.platform.services.INetwork;
 import io.lakio.farfield.server.StreamServer;
@@ -32,7 +32,7 @@ public final class FabricNetwork implements INetwork {
     static void registerClient() {
         ClientPlayNetworking.registerGlobalReceiver(StreamPayload.ID, (client, handler, buf, sender) -> {
             StreamPayload payload = StreamPayload.read(buf);
-            client.execute(() -> StreamClient.receive(payload.data()));
+            client.execute(() -> StreamSessions.receive(payload.data()));
         });
     }
 

@@ -1725,7 +1725,7 @@ public final class LodRenderer {
         if (world == null) {
             return;
         }
-        stream = StreamClient.of(world);
+        stream = io.lakio.farfield.client.StreamSessions.of(world);
         if (RenderSettings.forcedLevel() != wantedForcedLevel) {
             wantedForcedLevel = RenderSettings.forcedLevel(); // the level lock, a diagnostic: the next selection takes it
             selectionDirty = true;

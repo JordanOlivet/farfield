@@ -37,7 +37,7 @@ public final class FarfieldRehearsal {
         m.put("resident", r.resident());
         m.put("wantedInView", r.wantedInView());
         m.put("meshing", r.meshing());
-        m.put("streamPending", StreamClient.pending());
+        m.put("streamPending", StreamSessions.pending());
         m.put("holesOpen", r.holesOpen());
         m.put("frameProbe", FrameProbe.enabled());
         m.put("frameEvents", FrameProbe.events());
@@ -53,7 +53,7 @@ public final class FarfieldRehearsal {
         if (r.disabled() || !RenderSettings.enabled()) {
             return true;
         }
-        return r.drawing() && r.wantedInView() == 0 && r.meshing() == 0 && StreamClient.pending() == 0;
+        return r.drawing() && r.wantedInView() == 0 && r.meshing() == 0 && StreamSessions.pending() == 0;
     }
 
     public String run(List<String> words) {

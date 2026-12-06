@@ -1,6 +1,6 @@
 package io.lakio.farfield.neoforge;
 
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.net.StreamPayload;
 import io.lakio.farfield.platform.services.INetwork;
@@ -28,7 +28,7 @@ public final class NeoForgeNetwork implements INetwork {
         if (context.player() instanceof ServerPlayer player) {
             StreamServer.receive(player, payload.data());
         } else {
-            StreamClient.receive(payload.data());
+            StreamSessions.receive(payload.data());
         }
     }
 

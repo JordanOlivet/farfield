@@ -4,7 +4,7 @@ import io.lakio.farfield.client.FarfieldSettingsScreen;
 import io.lakio.farfield.client.FarfieldClientCommands;
 import io.lakio.farfield.client.FlightRecorder;
 import io.lakio.farfield.client.LodClient;
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import io.lakio.farfield.client.SettingsKey;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -34,7 +34,7 @@ final class FarfieldNeoForgeClient {
         //? if >=1.21.11 {
         /*modBus.addListener((net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent e) ->
                 e.register(io.lakio.farfield.net.StreamPayload.TYPE,
-                        (payload, context) -> io.lakio.farfield.client.StreamClient.receive(payload.data())));
+                        (payload, context) -> io.lakio.farfield.client.StreamSessions.receive(payload.data())));
         *///?}
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> SettingsKey.tick(Minecraft.getInstance()));
         // Client mode (ADR-022): LODs built from the chunks a remote server sends.
@@ -49,12 +49,12 @@ final class FarfieldNeoForgeClient {
             }
         });
         // Streaming (ADR-068): LODs from a server with Farfield; before client mode, which it replaces.
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> StreamClient.tick(Minecraft.getInstance()));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> StreamSessions.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> LodClient.tick(Minecraft.getInstance()));
         // Flight recording for replays (ADR-099).
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> FlightRecorder.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((GameShuttingDownEvent e) -> {
-            StreamClient.onClientStopping();
+            StreamSessions.onClientStopping();
             LodClient.onClientStopping();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> FarfieldClientCommands.register(
