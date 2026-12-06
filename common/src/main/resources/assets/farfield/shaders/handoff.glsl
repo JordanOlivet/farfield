@@ -45,9 +45,9 @@ bool vanillaDraws(ivec3 block) {
         return false; // not compiled yet: the game draws nothing there
     }
     if (u_sodiumRule) {
-        // Sodium's OcclusionCuller: nearest point of the section, grown by one
-        // block since Sodium 0.6 and as it is in Sodium 0.5 and its forks,
-        // within the render distance horizontally and vertically.
+        // Sodium's OcclusionCuller: nearest point of the section, grown by the
+        // blocks read from the loaded Sodium (ADR-189), within the render
+        // distance horizontally and vertically.
         float d = float(u_renderDistance * 16);
         ivec3 o = section * 16 - u_cameraBlock;
         vec3 n;
