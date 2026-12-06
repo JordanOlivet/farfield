@@ -4,12 +4,6 @@ All of Farfield's planned work, in order: one section per coming version, then "
 
 States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (with the reason).
 
-## v1.3.2
-
-- [x] R-11 The 1.20.1 Fabric jar without the unused `sodium:config_api_user` entrypoint (plan: plans/port-1.20.1.md, A.6)
-- [x] R-20 A list of dimensions where Farfield builds and draws nothing (`dimension_exclude`, server and client), a user's request
-- [x] R-21 No preview in a dimension whose noise fills with air (Zoni's Void Dimension): it drew islands the world never has, a user's report
-
 ## v1.4.0
 
 - [~] R-1 Custom clouds behind the LODs (#9)
@@ -43,6 +37,12 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 ## Released
 
 Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Releases, `docs/releases/` and the plans of `docs/plans/`.
+
+## v1.3.2 (2026-12-06, tag v1.3.2)
+
+- [x] R-11 The 1.20.1 Fabric jar without the unused `sodium:config_api_user` entrypoint (plan: plans/port-1.20.1.md, A.6)
+- [x] R-20 A list of dimensions where Farfield builds and draws nothing (`dimension_exclude`, server and client), a user's request
+- [x] R-21 No preview in a dimension whose noise fills with air (Zoni's Void Dimension): it drew islands the world never has, a user's report
 
 ## v1.3.1 (2026-12-06, tag v1.3.1)
 
