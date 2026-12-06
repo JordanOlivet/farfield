@@ -6,14 +6,9 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 ## v1.4.0
 
-- [~] R-1 Custom clouds behind the LODs (#9)
-  - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
-  - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
-  - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
-- [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
-- [ ] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader
 - [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
+- [ ] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 
 ## v1.5.0
 
@@ -21,6 +16,12 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 ## Not scheduled
 
+- [~] R-1 Custom clouds behind the LODs (#9)
+  - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
+  - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
+  - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
+- [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
+- [ ] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader
 - [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
 - [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows (plan: plans/milestone-2.md, C.2)
 - [ ] R-9 A cheap preview beyond 4,096 blocks (plan: plans/milestone-2.md, E.2)
@@ -28,7 +29,6 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
 - [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
-- [ ] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 
 ## Dropped
 

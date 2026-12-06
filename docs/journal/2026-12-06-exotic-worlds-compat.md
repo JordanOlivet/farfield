@@ -24,3 +24,11 @@ Fabric 1.21.1, Exotic Worlds 1.5.5 (Modrinth, its SHA-512 checked), Fabric Loade
 
 - Crossing the edge in flight.
 - NeoForge and the 26.x versions.
+
+## Decisions (2026-12-07)
+
+- D.1: the preview is turned off on a shaped world first; an entry in the mod's API may come later.
+- D.2: the client draws half the world's width on a looping axis.
+- D.4: no message to the mod's author for now; the user will ask them if the public API alone gets hard.
+- D.3 stays open: the user asked for it to be explained first.
+- R-23 goes to v1.4.0, on the user's word. The same day, the user moved R-1, R-2 and R-3 out of v1.4.0 into "Not scheduled", since they wait on other mods' authors and do not move.
