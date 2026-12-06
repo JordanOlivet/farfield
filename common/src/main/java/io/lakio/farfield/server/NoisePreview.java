@@ -21,23 +21,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.DensityFunction;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
-import net.minecraft.world.level.levelgen.NoiseSettings;
-import net.minecraft.world.level.levelgen.Noises;
-import net.minecraft.world.level.levelgen.synth.NormalNoise;
-import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -45,11 +34,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntBinaryOperator;
 
 /**
@@ -96,18 +82,14 @@ final class NoisePreview {
     private static final int REPORT_TICKS = 1200;
     private static final int MAX_IN_FLIGHT = 8;
     /** The LOD range: the renderer draws nothing farther. */
-    private static final double RANGE = PreviewPyramid.MAX_RANGE;
+    static final double RANGE = PreviewPyramid.MAX_RANGE;
     /** Chunks a side a biome's sample decorates (a chunk more around for what spills over). */
     private static final int SAMPLE_CHUNKS = 4;
     private static final long SNOW_SALT = 0x5DEECE66DL;
-    /** The biome profiles' file, beside the tiles (ADR-130). */
-    private static final String PROFILES_FILE = "profiles.bin";
-    /** The features the cost guard left out, beside the profiles (ADR-132). */
-    private static final String FEATURE_COSTS_FILE = "feature-costs.bin";
     private static final int TILE = PreviewTile.BLOCKS;
-    private static final int UNKNOWN = Integer.MIN_VALUE;
+    static final int UNKNOWN = Integer.MIN_VALUE;
     /** A rise of this many blocks between two samples (4 blocks apart) shows bare stone. */
-    private static final int CLIFF_RISE = 8;
+    static final int CLIFF_RISE = 8;
 
     /** Sized by the preview threads setting ({@link RenderSettings#previewThreads}), checked every update. */
     private final java.util.concurrent.ThreadPoolExecutor pool =
@@ -117,7 +99,7 @@ final class NoisePreview {
                 t.setPriority(Thread.MIN_PRIORITY);
                 return t;
             });
-    private final Map<ResourceKey<Level>, Optional<Dimension>> dimensions = new ConcurrentHashMap<>();
+    private final Map<ResourceKey<Level>, Optional<PreviewDimension>> dimensions = new ConcurrentHashMap<>();
     private volatile boolean stopped;
     private long ticks;
     /** Opened on the first update, once the server and its settings are there. */
@@ -129,252 +111,6 @@ final class NoisePreview {
     /** When the pipeline last took in new chunks; the preview keeps half its threads until {@link #YIELD_NANOS} after. */
     private long lastIngest;
     private static final long YIELD_NANOS = 5_000_000_000L;
-
-    /** What one dimension's preview needs, and its progress. */
-    private static final class Dimension {
-        final ResourceKey<Level> key;
-        final ServerLevel level;
-        final BiomeSource biomes;
-        final Climate.Sampler sampler;
-        final DensityFunction density;
-        /** The generator, for the spike's exact heights. */
-        final NoiseBasedChunkGenerator generator;
-        /** {@link #density} with vanilla's per-column caches, one per preview thread (ADR-057). */
-        final ThreadLocal<PointDensity> columnDensity;
-        /**
-         * {@link #sampler} with the same caches, shared by its six functions
-         * (ADR-057), for a multi-noise biome source; any other source gets
-         * {@link #sampler} itself (ADR-157).
-         */
-        final ThreadLocal<Climate.Sampler> columnSampler;
-        /**
-         * The surface search's densities (ADR-133): {@link #density} without
-         * its cave branches ({@link UncutDensity}), how many were cut, and the
-         * density without jaggedness vanilla's preliminary surface reads,
-         * each with the per-column caches.
-         */
-        final int cutBranches;
-        final ThreadLocal<PointDensity> columnUncut;
-        final ThreadLocal<PointDensity> columnInitial;
-        final NoiseSettings noise;
-        final int seaLevel;
-        final BlockState defaultBlock;
-        /** The sea's fluid, null when the dimension has none (the End). */
-        final BlockState fluid;
-        final boolean end;
-        final long seed;
-        final PreviewVillages villages;
-        /** Vanilla's frozen ocean icebergs ({@code SurfaceSystem.frozenOceanExtension}). */
-        final NormalNoise icebergPillar;
-        final NormalNoise icebergPillarRoof;
-        final NormalNoise icebergSurface;
-        final AtomicInteger villagesBuilt = new AtomicInteger();
-        /** Features that threw in the stand-in world since the last report (ADR-079). */
-        final AtomicInteger featureFailures = new AtomicInteger();
-        /** Light sources the features left in the tiles built since the last report (ADR-117). */
-        final AtomicInteger lightSources = new AtomicInteger();
-        /** Block columns the features dug (lakes) in the tiles built since the last report (ADR-118). */
-        final AtomicInteger dugColumns = new AtomicInteger();
-        /** Where the last tile's feature time went (the spike's report). */
-        volatile String lastFeatureTiming = "";
-        volatile LodWorld world;
-        /** Tiles stored or built, by key: their quarters built and complete ({@link PreviewTile#quarters()}). */
-        final Map<Long, Integer> done = new ConcurrentHashMap<>();
-        /** Coarse quarters (tile key | quarter << 62) built without the canopy of these biomes, waiting for their sample. */
-        final Map<Long, int[]> pending = new ConcurrentHashMap<>();
-        /** Biomes whose sample is queued or running, and the queue: {biome, x, z}. */
-        final Set<Integer> sampling = ConcurrentHashMap.newKeySet();
-        final java.util.concurrent.ConcurrentLinkedQueue<int[]> sampleQueue =
-                new java.util.concurrent.ConcurrentLinkedQueue<>();
-        final AtomicInteger samplesInFlight = new AtomicInteger();
-        /** Quarters in flight (queued or running) of the coarse levels and of level 0. */
-        final AtomicInteger coarseInFlight = new AtomicInteger();
-        final AtomicInteger fineInFlight = new AtomicInteger();
-        /** The features' cost guard (ADR-131), shared by every tile and sample of the dimension. */
-        final FeatureBudget budget = new FeatureBudget();
-        /** Coarse tiles built and biomes sampled since the last report. */
-        final AtomicInteger coarseBuilt = new AtomicInteger();
-        final AtomicInteger biomesSampled = new AtomicInteger();
-        private volatile PreviewProfiles profiles;
-        final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
-        final AtomicInteger built = new AtomicInteger();
-        final AtomicLong builtNanos = new AtomicLong();
-        /** Time of each {@link #STAGES} of the tiles built since the last report. */
-        final java.util.concurrent.atomic.AtomicLongArray stageNanos =
-                new java.util.concurrent.atomic.AtomicLongArray(STAGES.length);
-        int left = -1;
-        /** The farthest distance a player's preview was built to at the last schedule (E.3b), for the logs. */
-        volatile int range = PreviewPyramid.MAX_RANGE;
-        boolean reportedDone;
-        /** Fill line: where the first player was at the last update, when they joined or jumped (0: not timed). */
-        double lastX = Double.NaN;
-        double lastZ;
-        long fillStart;
-        String fillCause;
-        int fillTiles;
-        long nearDone;
-        long frontDone;
-        /** When the coarse disc was whole: no coarse quarter left to build (its canopy aside). */
-        long coarseDone;
-        /** When the coarsest level was whole (ADR-139): the first image to the drawn distance, or the border. */
-        long topDone;
-
-        Dimension(ServerLevel level, NoiseBasedChunkGenerator generator) {
-            key = level.dimension();
-            this.level = level;
-            RandomState state = level.getChunkSource().randomState();
-            biomes = generator.getBiomeSource();
-            this.generator = generator;
-            sampler = Mc.climateSampler(state);
-            net.minecraft.world.level.levelgen.NoiseRouter router = Mc.noiseRouter(state, generator);
-            density = router.finalDensity();
-            // The cached copy only where the climate is what the biome source reads (ADR-157): Fabric's End
-            // biome API asks the world's own sampler for the seed it set on it, and a copy has none.
-            columnSampler = biomes instanceof MultiNoiseBiomeSource
-                    ? ThreadLocal.withInitial(() -> ColumnDensity.climate(state, sampler))
-                    : ThreadLocal.withInitial(() -> sampler);
-            int[] cut = new int[1];
-            DensityFunction uncut = UncutDensity.of(density, cut);
-            cutBranches = cut[0];
-            // Up to 1.21.10 the density without jaggedness, searched for the preliminary surface;
-            // since, the router gives that surface's height itself (a 2D function).
-            //? if >=1.21.11 {
-            /*DensityFunction initial = router.preliminarySurfaceLevel();
-            *///?} else {
-            DensityFunction initial = router.initialDensityWithoutJaggedness();
-            //?}
-            // One set of caches per thread for the three: each computed the terrain's 2D functions on its
-            // own, three times per column of the surface search. The climate sampler keeps its own: it reads
-            // other columns (quart corners) in between, which would push the shared single entries out.
-            ThreadLocal<PointDensity[]> columns =
-                    ThreadLocal.withInitial(() -> ColumnDensity.points(state, density, uncut, initial));
-            columnDensity = ThreadLocal.withInitial(() -> columns.get()[0]);
-            columnUncut = ThreadLocal.withInitial(() -> columns.get()[1]);
-            columnInitial = ThreadLocal.withInitial(() -> columns.get()[2]);
-            NoiseGeneratorSettings settings = generator.generatorSettings().value();
-            noise = settings.noiseSettings();
-            seaLevel = generator.getSeaLevel();
-            defaultBlock = settings.defaultBlock();
-            fluid = settings.defaultFluid().isAir() ? null : settings.defaultFluid();
-            end = key == Level.END;
-            seed = level.getSeed();
-            villages = new PreviewVillages(level);
-            icebergPillar = state.getOrCreateNoise(Noises.ICEBERG_PILLAR);
-            icebergPillarRoof = state.getOrCreateNoise(Noises.ICEBERG_PILLAR_ROOF);
-            icebergSurface = state.getOrCreateNoise(Noises.ICEBERG_SURFACE);
-        }
-
-        /**
-         * The first free block above the iceberg vanilla's surface rule raises
-         * from the sea at column (x, z) of a frozen ocean, or {@link #UNKNOWN}
-         * without one ({@code SurfaceSystem.frozenOceanExtension}, without its
-         * random holes).
-         */
-        int iceberg(Biome biome, int x, int z) {
-            double d1 = Math.min(Math.abs(icebergSurface.getValue(x, 0.0, z) * 8.25),
-                    icebergPillar.getValue(x * 1.28, 0.0, z * 1.28) * 15.0);
-            if (d1 <= 1.8) {
-                return UNKNOWN;
-            }
-            double roof = Math.abs(icebergPillarRoof.getValue(x * 1.17, 0.0, z * 1.17) * 1.5);
-            double rise = Math.min(d1 * d1 * 1.2, Math.ceil(roof * 40.0) + 14.0);
-            if (Mc.meltsIcebergsSlightly(biome, new BlockPos(x, 63, z), seaLevel)) {
-                rise -= 2.0;
-            }
-            return rise > 2.0 ? (int) (seaLevel + rise) : UNKNOWN;
-        }
-
-        boolean solid(int x, int y, int z) {
-            return columnDensity.get().at(x, y, z) > 0;
-        }
-
-        Path profilesFile() {
-            return world.preview().dir().resolve(PROFILES_FILE);
-        }
-
-        Path featureCostsFile() {
-            return world.preview().dir().resolve(FEATURE_COSTS_FILE);
-        }
-
-        /**
-         * What the profiles were measured with: the features the settings
-         * leave out and the biomes the generator has. Another stamp drops them.
-         */
-        String profilesStamp() {
-            List<String> keys = new ArrayList<>();
-            for (Holder<Biome> b : biomes.possibleBiomes()) {
-                keys.add(BlockKeys.key(b));
-            }
-            java.util.Collections.sort(keys);
-            io.lakio.farfield.core.config.ServerConfig settings = StreamServer.settings();
-            return "exclude=" + settings.previewFeatureExclude() + ";features=" + settings.previewFeatures()
-                    + ";biomes=" + keys.size() + ":" + Integer.toHexString(String.join(",", keys).hashCode());
-        }
-
-        /** Saves the profiles when they changed; the key tables they refer to first. */
-        void saveProfiles() {
-            PreviewProfiles p = profiles;
-            if (p == null || world == null) {
-                return;
-            }
-            try {
-                world.preview().persistKeys();
-                String stamp = profilesStamp();
-                if (p.save(profilesFile(), stamp)) {
-                    Farfield.LOG.debug("Noise preview of {}: {} biome profiles saved", key.location(), p.size());
-                }
-                var registry = level.registryAccess().registryOrThrow(
-                        net.minecraft.core.registries.Registries.PLACED_FEATURE);
-                budget.save(featureCostsFile(), stamp, f -> {
-                    var id = registry.getKey(f);
-                    return id == null ? "" : id.toString();
-                });
-            } catch (IOException | RuntimeException e) {
-                Farfield.LOG.warn("Noise preview of {}: could not save {}", key.location(), PROFILES_FILE, e);
-            }
-        }
-
-        /** What the features grow in each biome, made once the dimension's world is known. */
-        PreviewProfiles profiles() {
-            PreviewProfiles p = profiles;
-            if (p == null) {
-                synchronized (this) {
-                    if (profiles == null) {
-                        LodWorld w = world;
-                        Map<Integer, Boolean> snowy = new ConcurrentHashMap<>();
-                        java.util.function.IntPredicate snow = id -> snowy.computeIfAbsent(id, k -> {
-                            String key = w.blockStates().key(k);
-                            BlockState state = key == null ? null : BlockKeys.state(key);
-                            return state != null && (state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK)
-                                    || state.is(Blocks.POWDER_SNOW));
-                        });
-                        PreviewProfiles made = new PreviewProfiles(snow,
-                                w.blockStates().id(BlockKeys.key(Blocks.SNOW_BLOCK.defaultBlockState())), CLIFF_RISE);
-                        int read = made.load(profilesFile(), profilesStamp());
-                        Farfield.LOG.info("Noise preview of {}: {}", key.location(), read > 0
-                                ? read + " biome profiles read from " + PROFILES_FILE
-                                : read == -1 ? PROFILES_FILE + " measured with other features or biomes, measured again"
-                                : read == -2 ? PROFILES_FILE + " did not read, measured again"
-                                : "no biome profiles yet, measured as tiles are built");
-                        profiles = made;
-                        int left = budget.load(featureCostsFile(), profilesStamp(), name -> {
-                            var registry = level.registryAccess().registryOrThrow(
-                                    net.minecraft.core.registries.Registries.PLACED_FEATURE);
-                            var id = net.minecraft.resources.ResourceLocation.tryParse(name);
-                            return id == null ? null : Mc.value(registry, id);
-                        });
-                        if (left != 0) {
-                            Farfield.LOG.info("Noise preview of {}: {}", key.location(), left > 0
-                                    ? left + " features left out for their cost read from " + FEATURE_COSTS_FILE
-                                    : FEATURE_COSTS_FILE + " of other settings or unreadable, measured again");
-                        }
-                    }
-                    p = profiles;
-                }
-            }
-            return p;
-        }
-    }
 
     /** @param importing an LOD import runs or waits: the pregeneration holds past its near area (ADR-124) */
     void tick(MinecraftServer server, LodPipeline pipeline, boolean importing) {
@@ -419,12 +155,13 @@ final class NoisePreview {
             if (players.isEmpty() && !pregenHere) {
                 continue;
             }
-            Optional<Dimension> d = dimensions.computeIfAbsent(level.dimension(), k -> open(level));
+            Optional<PreviewDimension> d = dimensions.computeIfAbsent(level.dimension(),
+                    k -> PreviewDimension.open(level));
             LodLevel lod = d.isEmpty() ? null : pipeline.level(level);
             if (lod == null) {
                 continue;
             }
-            Dimension dim = d.get();
+            PreviewDimension dim = d.get();
             dim.world = lod.world();
             schedule(dim, players, pregenHere);
             if (report) {
@@ -443,9 +180,9 @@ final class NoisePreview {
 
     /** Whether a tile of a dimension (by its key, any level) is built to its end; null when its preview is not open. */
     java.util.function.LongPredicate builtIn(String dimension) {
-        for (Optional<Dimension> d : dimensions.values()) {
+        for (Optional<PreviewDimension> d : dimensions.values()) {
             if (d.isPresent() && d.get().world != null && d.get().key.location().toString().equals(dimension)) {
-                Dimension dim = d.get();
+                PreviewDimension dim = d.get();
                 return tile -> built(dim, tile);
             }
         }
@@ -453,7 +190,7 @@ final class NoisePreview {
     }
 
     /** Whether a tile (by its key, any level) is stored with every quarter built and complete. */
-    private static boolean built(Dimension d, long key) {
+    private static boolean built(PreviewDimension d, long key) {
         return quarters(d, key) == PreviewTile.ALL_QUARTERS;
     }
 
@@ -474,13 +211,13 @@ final class NoisePreview {
      * Whether a quarter (its corner, its side in blocks) lies wholly outside
      * the world border (E.3d): nothing past it is ever generated or drawn.
      */
-    private static boolean outsideBorder(Dimension d, double x0, double z0, int side) {
+    private static boolean outsideBorder(PreviewDimension d, double x0, double z0, int side) {
         var border = d.level.getWorldBorder();
         return x0 >= border.getMaxX() || z0 >= border.getMaxZ() || x0 + side <= border.getMinX()
                 || z0 + side <= border.getMinZ();
     }
 
-    private static int quarters(Dimension d, long key) {
+    private static int quarters(PreviewDimension d, long key) {
         Integer quarters = d.done.get(key);
         if (quarters == null) {
             PreviewTile.Summary s = d.world.preview().summary(PreviewStore.level(key), PreviewStore.tileX(key),
@@ -491,21 +228,6 @@ final class NoisePreview {
             }
         }
         return quarters;
-    }
-
-    private static Optional<Dimension> open(ServerLevel level) {
-        if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
-                || level.dimensionType().hasCeiling()) {
-            Farfield.LOG.info("Noise preview of {}: not built (no noise generator, or a ceiling)",
-                    level.dimension().location());
-            return Optional.empty();
-        }
-        Farfield.LOG.info("Noise preview of {}: building the terrain not generated yet, to each player's draw"
-                + " distance (at most {} blocks)", level.dimension().location(), (int) RANGE);
-        Dimension d = new Dimension(level, generator);
-        Farfield.LOG.info("Noise preview of {}: surface searched on the density without {} cave branch{} (ADR-133)",
-                level.dimension().location(), d.cutBranches, d.cutBranches == 1 ? "" : "es");
-        return Optional.of(d);
     }
 
     /** Blocks a finer level's quarters wait behind the coarser front, per level (ADR-127). */
@@ -524,7 +246,7 @@ final class NoisePreview {
      * {@link #MAX_IN_FLIGHT} (or two per thread) at a time, the biomes'
      * samples given part of the threads first.
      */
-    private void schedule(Dimension d, List<ServerPlayer> players, boolean pregenHere) {
+    private void schedule(PreviewDimension d, List<ServerPlayer> players, boolean pregenHere) {
         int farthest = 0;
         List<long[]> candidates = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
@@ -642,17 +364,17 @@ final class NoisePreview {
     }
 
     /** Quarters and samples in flight. */
-    private static int inFlight(Dimension d) {
+    private static int inFlight(PreviewDimension d) {
         return d.coarseInFlight.get() + d.fineInFlight.get() + d.samplesInFlight.get();
     }
 
     /** What the coarse share holds in flight: coarse quarters and biome samples. */
-    private static int coarseUsed(Dimension d) {
+    private static int coarseUsed(PreviewDimension d) {
         return d.coarseInFlight.get() + d.samplesInFlight.get();
     }
 
     /** Submits a quarter of a tile (-1: its next) within its level's share; one quarter of a tile at a time. */
-    private void submit(Dimension d, long tile, int q, int fineCap, int coarseCap) {
+    private void submit(PreviewDimension d, long tile, int q, int fineCap, int coarseCap) {
         boolean fine = PreviewStore.level(tile) == 0;
         if (fine ? d.fineInFlight.get() >= fineCap : coarseUsed(d) >= coarseCap) {
             return;
@@ -669,7 +391,7 @@ final class NoisePreview {
      * after {@link #FILL_GIVE_UP_NANOS}). The view direction is the one of
      * each update: turning moves what counts as in front.
      */
-    private static void trackFill(Dimension d, ServerPlayer p, List<long[]> candidates) {
+    private static void trackFill(PreviewDimension d, ServerPlayer p, List<long[]> candidates) {
         long now = System.nanoTime();
         double jx = p.getX() - d.lastX;
         double jz = p.getZ() - d.lastZ;
@@ -712,7 +434,7 @@ final class NoisePreview {
         }
     }
 
-    private static void logFill(Dimension d, long now, String end) {
+    private static void logFill(PreviewDimension d, long now, String end) {
         if (RenderSettings.performanceLogs()) {
             Farfield.LOG.info("Noise preview fill after {}: {} quarters to build; coarsest level whole at {}, coarse"
                             + " disc whole at {}, within {} blocks done at {}, in front at {}, {} at {} s",
@@ -722,12 +444,12 @@ final class NoisePreview {
         d.fillStart = 0;
     }
 
-    private static String seconds(Dimension d, long t) {
+    private static String seconds(PreviewDimension d, long t) {
         return t == 0 ? "-" : String.format("%.1f s", (t - d.fillStart) / 1e9);
     }
 
     /** The steps of a tile build, timed for the report line. */
-    private static final String[] STAGES = {"heights", "cells", "biomes", "villages", "ground", "features", "write"};
+    static final String[] STAGES = {"heights", "cells", "biomes", "villages", "ground", "features", "write"};
     private static final int HEIGHTS = 0;
     private static final int CELLS = 1;
     private static final int BIOMES = 2;
@@ -736,7 +458,7 @@ final class NoisePreview {
     private static final int FEATURES = 5;
     private static final int WRITE = 6;
 
-    private void report(Dimension d) {
+    private void report(PreviewDimension d) {
         d.saveProfiles();
         int built = d.built.getAndSet(0);
         long nanos = d.builtNanos.getAndSet(0);
@@ -772,11 +494,12 @@ final class NoisePreview {
      * failed, or null when the dimension has no preview.
      */
     long[] buildNow(ServerLevel level, LodWorld world, int tileX, int tileZ) {
-        Optional<Dimension> found = dimensions.computeIfAbsent(level.dimension(), k -> open(level));
+        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
+                k -> PreviewDimension.open(level));
         if (found.isEmpty()) {
             return null;
         }
-        Dimension d = found.get();
+        PreviewDimension d = found.get();
         d.world = world;
         for (int i = 0; i < STAGES.length; i++) {
             d.stageNanos.set(i, 0);
@@ -821,11 +544,12 @@ final class NoisePreview {
      */
     boolean coarseSpike(ServerLevel level, LodWorld world, int tileLevel, int x, int z,
                         java.util.function.Consumer<String> report) throws IOException {
-        Optional<Dimension> found = dimensions.computeIfAbsent(level.dimension(), k -> open(level));
+        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
+                k -> PreviewDimension.open(level));
         if (found.isEmpty()) {
             return false;
         }
-        Dimension d = found.get();
+        PreviewDimension d = found.get();
         d.world = world;
         int size = PreviewStore.blocks(tileLevel);
         int tileX = Math.floorDiv(x, size);
@@ -932,11 +656,12 @@ final class NoisePreview {
      * False when the dimension has no preview.
      */
     boolean heightsSpike(ServerLevel level, int x, int z, java.util.function.Consumer<String> report) {
-        Optional<Dimension> found = dimensions.computeIfAbsent(level.dimension(), k -> open(level));
+        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
+                k -> PreviewDimension.open(level));
         if (found.isEmpty()) {
             return false;
         }
-        Dimension d = found.get();
+        PreviewDimension d = found.get();
         report.accept("cave branches cut from the density: " + d.cutBranches
                 + (d.cutBranches == 0 ? " (none found: the estimate's search runs on the full density)" : "")
                 + "; " + UncutDensity.seen);
@@ -1023,7 +748,7 @@ final class NoisePreview {
      * centered on (x, z), row by row into {@code out}, by search {@code s} of
      * {@link #SPIKE_SEARCHES}.
      */
-    private static void heightsGrid(Dimension d, int x, int z, int spacing, int s, int[] out) {
+    private static void heightsGrid(PreviewDimension d, int x, int z, int spacing, int s, int[] out) {
         int n = PreviewTile.SAMPLES;
         int x0 = x - spacing * (n / 2);
         int z0 = z - spacing * (n / 2);
@@ -1071,7 +796,7 @@ final class NoisePreview {
      * jaggedness (its islands less 0.703125) never exceeds it; from the
      * bottom of the world, every End column came out empty (ADR-158).
      */
-    private static int preliminary(Dimension d, int x, int z, int hint) {
+    private static int preliminary(PreviewDimension d, int x, int z, int hint) {
         PointDensity f = d.columnInitial.get();
         //? if >=1.21.11 {
         /*// The router's own preliminary surface: its search stops at the world's floor (-64 in the
@@ -1084,7 +809,7 @@ final class NoisePreview {
     }
 
     /** {@link #preliminary} from the density without jaggedness, as vanilla up to 1.21.10. */
-    private static int preliminaryFromDensity(Dimension d, PointDensity f, int x, int z, int hint) {
+    private static int preliminaryFromDensity(PreviewDimension d, PointDensity f, int x, int z, int hint) {
         int minY = d.noise.minY();
         int step = d.noise.getCellHeight();
         int top = minY + d.noise.height();
@@ -1120,7 +845,7 @@ final class NoisePreview {
      * floating ground (ADR-159). {@code surface} itself where there is no
      * ground.
      */
-    private static int underside(Dimension d, int x, int z, int surface) {
+    private static int underside(PreviewDimension d, int x, int z, int surface) {
         int minY = d.noise.minY();
         if (surface <= minY) {
             return surface;
@@ -1157,7 +882,7 @@ final class NoisePreview {
      * the surface) the search goes on down on the full density, then climbs
      * on it again, below the first result.
      */
-    private static int surfaceFromEstimate(Dimension d, PointDensity density, boolean check, int x, int z,
+    private static int surfaceFromEstimate(PreviewDimension d, PointDensity density, boolean check, int x, int z,
                                            int estimate) {
         int minY = d.noise.minY();
         int step = d.noise.getCellHeight();
@@ -1215,7 +940,7 @@ final class NoisePreview {
         return f.at(x, y, z) > 0;
     }
 
-    /** {@link #bisect(Dimension, int, int, int, int)} on another density. */
+    /** {@link #bisect(PreviewDimension, int, int, int, int)} on another density. */
     private static int bisect(PointDensity f, int x, int z, int lo, int hi) {
         while (hi - lo > 1) {
             int mid = (lo + hi) >>> 1;
@@ -1237,14 +962,14 @@ final class NoisePreview {
     }
 
     /** Adds the time since {@code from} to a stage; returns now. */
-    private static long stage(Dimension d, int stage, long from) {
+    private static long stage(PreviewDimension d, int stage, long from) {
         long now = System.nanoTime();
         d.stageNanos.addAndGet(stage, now - from);
         return now;
     }
 
     /** Builds and stores a quarter of a tile (by its key, any level), the next its tile needs when {@code q} is -1. */
-    private void build(Dimension d, long key, int q) {
+    private void build(PreviewDimension d, long key, int q) {
         int level = PreviewStore.level(key);
         int tileX = PreviewStore.tileX(key);
         int tileZ = PreviewStore.tileZ(key);
@@ -1274,7 +999,7 @@ final class NoisePreview {
     }
 
     /** The first quarter of a tile to build: not built, or coarse and incomplete with its biomes measured now; -1 for none. */
-    private static int nextQuarter(Dimension d, long key) {
+    private static int nextQuarter(PreviewDimension d, long key) {
         int quarters = quarters(d, key);
         for (int q = 0; q < 4; q++) {
             if ((quarters >> q & 1) == 0 || (quarters >> (q + 4) & 1) == 0 && ready(d, key, q)) {
@@ -1285,7 +1010,7 @@ final class NoisePreview {
     }
 
     /** Whether an incomplete coarse quarter may be built again: none of its biomes waits for a sample. */
-    private static boolean ready(Dimension d, long key, int q) {
+    private static boolean ready(PreviewDimension d, long key, int q) {
         int[] biomes = d.pending.get(key | (long) q << 62);
         if (biomes == null) {
             return true;
@@ -1324,7 +1049,7 @@ final class NoisePreview {
      * samples of the quarters in {@code built} are kept. False when the
      * preview stopped meanwhile.
      */
-    private boolean heights(Dimension d, PreviewTile tile, int x0, int z0, int spacing, int i0, int i1, int k0,
+    private boolean heights(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, int i0, int i1, int k0,
                             int k1, int built) {
         int rowEstimate = UNKNOWN;
         for (int k = k0; k <= k1; k++) {
@@ -1354,7 +1079,7 @@ final class NoisePreview {
     }
 
     /** The surface at (x, z) by {@link #surfaceFromEstimate}, with the estimate searched from the top. */
-    private static int surfaceAt(Dimension d, int x, int z) {
+    private static int surfaceAt(PreviewDimension d, int x, int z) {
         return surfaceFromEstimate(d, d.columnUncut.get(), true, x, z, preliminary(d, x, z, UNKNOWN));
     }
 
@@ -1366,7 +1091,7 @@ final class NoisePreview {
      * icebergs, the frozen sea; then the tile's ground, sea and ice. Returns
      * the cells icebergs took.
      */
-    private static boolean[] cells(Dimension d, PreviewTile tile, int x0, int z0, int spacing, Materials m,
+    private static boolean[] cells(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, Materials m,
                                    Holder<Biome>[] chunkBiomes, boolean[] icebergs, Holder<Biome>[] seaBiomes,
                                    PreviewProfiles profiles, CoarseGround rules, int c0x, int c1x, int c0z, int c1z,
                                    int built) {
@@ -1436,7 +1161,7 @@ final class NoisePreview {
      * {@code base} (a fresh tile) instead of the stored one when given.
      * Returns the tile's quarters, or -1 when the preview stopped meanwhile.
      */
-    private int buildFine(Dimension d, int tileX, int tileZ, int q, PreviewTile base, FeatureCosts costs, long start)
+    private int buildFine(PreviewDimension d, int tileX, int tileZ, int q, PreviewTile base, FeatureCosts costs, long start)
             throws IOException {
         LodWorld world = d.world;
         d.profiles(); // read with the features the cost guard left out, before any feature runs
@@ -1521,12 +1246,12 @@ final class NoisePreview {
      * quarter stays incomplete, built again once it is measured. Returns the
      * tile's quarters, or -1 when the preview stopped meanwhile.
      */
-    private int buildCoarse(Dimension d, int level, int tileX, int tileZ, int q, long start) throws IOException {
+    private int buildCoarse(PreviewDimension d, int level, int tileX, int tileZ, int q, long start) throws IOException {
         return buildCoarse(d, level, tileX, tileZ, q, start, null);
     }
 
-    /** Like {@link #buildCoarse(Dimension, int, int, int, int, long)}, on {@code base} (unstored) when given. */
-    private int buildCoarse(Dimension d, int level, int tileX, int tileZ, int q, long start, PreviewTile base)
+    /** Like {@link #buildCoarse(PreviewDimension, int, int, int, int, long)}, on {@code base} (unstored) when given. */
+    private int buildCoarse(PreviewDimension d, int level, int tileX, int tileZ, int q, long start, PreviewTile base)
             throws IOException {
         LodWorld world = d.world;
         PreviewTile tile = base != null ? base : world.preview().load(level, tileX, tileZ);
@@ -1589,7 +1314,7 @@ final class NoisePreview {
      * do not know yet (once or twice a biome, where its first coarse chunk
      * lies); returns the biomes still waiting for one.
      */
-    private static int[] queueSamples(Dimension d, PreviewTile tile, int x0, int z0, int level, int ch0x, int ch0z,
+    private static int[] queueSamples(PreviewDimension d, PreviewTile tile, int x0, int z0, int level, int ch0x, int ch0z,
                                       int chunks) {
         PreviewProfiles profiles = d.profiles();
         Set<Integer> seen = new HashSet<>();
@@ -1613,7 +1338,7 @@ final class NoisePreview {
     }
 
     /** Runs one queued biome sample ({@link #sample}); then the biome waits no more. */
-    private void runSample(Dimension d, int[] request) {
+    private void runSample(PreviewDimension d, int[] request) {
         try {
             sample(d, request[1], request[2], new Materials(d.world, d));
             d.biomesSampled.incrementAndGet();
@@ -1634,7 +1359,7 @@ final class NoisePreview {
      * the surface rules' ground, and measures what grew there into the
      * profiles, each chunk under its own biome.
      */
-    private void sample(Dimension d, int bx, int bz, Materials m) {
+    private void sample(PreviewDimension d, int bx, int bz, Materials m) {
         int tileX = Math.floorDiv(bx, TILE);
         int tileZ = Math.floorDiv(bz, TILE);
         int x0 = tileX * TILE;
@@ -1687,7 +1412,7 @@ final class NoisePreview {
      * under the canopy holds, and its snow where another hash falls under
      * the snowy share.
      */
-    private static void profileCover(Dimension d, PreviewTile tile, int x0, int z0, Materials m,
+    private static void profileCover(PreviewDimension d, PreviewTile tile, int x0, int z0, Materials m,
                                      boolean[] icebergCells, int ch0x, int ch0z, int chunks) {
         PreviewProfiles profiles = d.profiles();
         Map<Integer, PreviewProfiles.Canopy> canopies = new java.util.HashMap<>();
@@ -1750,7 +1475,7 @@ final class NoisePreview {
      * icebergs vanilla's surface rule builds there; returns which samples
      * rose, {@code k * SAMPLES + i}.
      */
-    private static boolean[] icebergs(Dimension d, PreviewTile tile, int x0, int z0, int spacing,
+    private static boolean[] icebergs(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing,
                                       Holder<Biome>[] seaBiomes, int i0, int i1, int k0, int k1, int built) {
         boolean[] raised = new boolean[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
         if (d.fluid == null || !d.fluid.is(Blocks.WATER)) {
@@ -1781,7 +1506,7 @@ final class NoisePreview {
      * The biome at the sea's top at sample (i, k) of a tile, {@code spacing}
      * blocks apart, computed once: a sample and the cell it starts share it.
      */
-    private static Holder<Biome> seaBiome(Dimension d, Holder<Biome>[] seaBiomes, int x0, int z0, int i, int k,
+    private static Holder<Biome> seaBiome(PreviewDimension d, Holder<Biome>[] seaBiomes, int x0, int z0, int i, int k,
                                           int spacing) {
         int index = k * PreviewTile.SAMPLES + i;
         Holder<Biome> biome = seaBiomes[index];
@@ -1811,7 +1536,7 @@ final class NoisePreview {
      * it (no trees grow in them). The tile's heights stand for the ground
      * within [hx0, hx1] x [hz0, hz1], the ones just computed.
      */
-    private static List<PreviewVillages.Village> villages(Dimension d, PreviewTile tile, int x0, int z0, Materials m,
+    private static List<PreviewVillages.Village> villages(PreviewDimension d, PreviewTile tile, int x0, int z0, Materials m,
                                                           int bx0, int bz0, int bx1, int bz1, int hx0, int hz0,
                                                           int hx1, int hz1) {
         int reach = PreviewVillages.RADIUS + 16;
@@ -1852,7 +1577,7 @@ final class NoisePreview {
      * returned; null for the other chunks.
      */
     @SuppressWarnings("unchecked")
-    private static Holder<Biome>[] biomes(Dimension d, PreviewTile tile, int x0, int z0, int level, LodWorld world,
+    private static Holder<Biome>[] biomes(PreviewDimension d, PreviewTile tile, int x0, int z0, int level, LodWorld world,
                                           int cx0, int cx1, int cz0, int cz1) {
         Holder<Biome>[] out = new Holder[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
         for (int cz = Math.max(0, cz0); cz < Math.min(PreviewTile.CHUNKS, cz1); cz++) {
@@ -1877,7 +1602,7 @@ final class NoisePreview {
      * The tiles' search until ADR-133, which replaced it (it falls into
      * caves); kept as the heights spike's reference.
      */
-    private static int surface(Dimension d, int x, int z, int seed) {
+    private static int surface(PreviewDimension d, int x, int z, int seed) {
         int minY = d.noise.minY();
         int top = minY + d.noise.height() - 1;
         int step = d.noise.getCellHeight();
@@ -1913,7 +1638,7 @@ final class NoisePreview {
     }
 
     /** With {@code lo} solid and {@code hi} free: the first free block above the solid run, between them. */
-    private static int bisect(Dimension d, int x, int z, int lo, int hi) {
+    private static int bisect(PreviewDimension d, int x, int z, int lo, int hi) {
         while (hi - lo > 1) {
             int mid = (lo + hi) >>> 1;
             if (d.solid(x, mid, z)) {
@@ -1928,7 +1653,7 @@ final class NoisePreview {
     /** Material ids of one world for the surface guesses; {@link #surface} sets {@link #top} and {@link #filler}. */
     private static final class Materials {
         final LodWorld world;
-        final Dimension d;
+        final PreviewDimension d;
         final int below;
         final int water;
         final int grass;
@@ -1949,7 +1674,7 @@ final class NoisePreview {
         int top;
         int filler;
 
-        Materials(LodWorld world, Dimension d) {
+        Materials(LodWorld world, PreviewDimension d) {
             this.world = world;
             this.d = d;
             below = id(d.defaultBlock);
@@ -2069,8 +1794,8 @@ final class NoisePreview {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        for (Optional<Dimension> d : dimensions.values()) {
-            d.ifPresent(Dimension::saveProfiles);
+        for (Optional<PreviewDimension> d : dimensions.values()) {
+            d.ifPresent(PreviewDimension::saveProfiles);
         }
     }
 }
