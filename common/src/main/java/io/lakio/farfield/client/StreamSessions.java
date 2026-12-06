@@ -1,6 +1,7 @@
 package io.lakio.farfield.client;
 
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.core.world.RemoteWorldId;
 import io.lakio.farfield.lod.RenderSettings;
@@ -12,6 +13,8 @@ import net.minecraft.world.level.Level;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * The client's current stream session ({@link StreamClient}, ADR-068): one
@@ -29,15 +32,48 @@ public final class StreamSessions {
      */
     private static volatile boolean stopping;
 
+    /**
+     * The dimensions the server's dimension_exclude lists (R-20, ADR-190),
+     * learnt from its refusals on {@link #excludedOn}: no session there, so
+     * no client-mode building either, and nothing drawn.
+     */
+    private static final Set<ResourceKey<Level>> EXCLUDED_BY_SERVER = new HashSet<>();
+    private static Object excludedOn;
+
     private StreamSessions() {
     }
 
     /** A message from the server, for the current session; dropped without one. */
     public static void receive(byte[] message) {
         StreamClient c = instance;
-        if (c != null) {
+        if (c != null && !excludedByServer(c, message)) {
             c.receive(message);
         }
+    }
+
+    /**
+     * Whether {@code message} is the server's refusal of a dimension it
+     * leaves alone; remembered when it names the session's own dimension,
+     * dropped when it names one the player already left.
+     */
+    private static boolean excludedByServer(StreamClient c, byte[] message) {
+        if (StreamProtocol.type(message) != StreamProtocol.WELCOME) {
+            return false;
+        }
+        StreamProtocol.Welcome welcome;
+        try {
+            welcome = StreamProtocol.Welcome.decode(message);
+        } catch (RuntimeException e) {
+            return false; // the session reads it again, and logs what is wrong with it
+        }
+        if (!welcome.excluded()) {
+            return false;
+        }
+        if (welcome.dimension().equals(c.dimension.location().toString()) && EXCLUDED_BY_SERVER.add(c.dimension)) {
+            Farfield.LOG.info("LOD streaming: the server leaves {} alone (its dimension_exclude): no LODs built or"
+                    + " drawn there", welcome.dimension());
+        }
+        return true;
     }
 
     /**
@@ -50,8 +86,13 @@ public final class StreamSessions {
             return;
         }
         ClientLevel level = mc.level;
+        if (mc.getConnection() != excludedOn) {
+            EXCLUDED_BY_SERVER.clear(); // another server, or none: its list is not this one's
+            excludedOn = mc.getConnection();
+        }
         boolean remote = level != null && !mc.hasSingleplayerServer() && mc.getConnection() != null
-                && Services.NETWORK.serverStreams() && !RenderSettings.excludesDimension(level.dimension());
+                && Services.NETWORK.serverStreams() && !RenderSettings.excludesDimension(level.dimension())
+                && !EXCLUDED_BY_SERVER.contains(level.dimension());
         StreamClient c = instance;
         if (c != null && (!remote || c.dimension != level.dimension())) {
             instance = null;

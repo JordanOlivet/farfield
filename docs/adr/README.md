@@ -80,7 +80,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [067](067-license.md) | License: LGPL-3.0-only | 2026-10-25 | active |
 | [068](068-server-streaming-of-lods-and-the-noise-preview.md) | Server streaming of LODs and the noise preview | 2026-10-25 | active, amended by 070, 073, 074, 075 |
 | [069](069-vanilla-columns-drawn-whole-at-the-hand-off.md) | Vanilla columns drawn whole at the hand-off | 2026-10-25 | active |
-| [070](070-streamed-mirrors-translate-the-servers-ids.md) | Streamed mirrors translate the server's ids; other versions declined | 2026-10-27 | active |
+| [070](070-streamed-mirrors-translate-the-servers-ids.md) | Streamed mirrors translate the server's ids; other versions declined | 2026-10-27 | active, amended by 190 |
 | [071](071-coarse-water-lights-the-faces-in-it-by-depth.md) | Coarse water lights the faces in it by depth | 2026-10-27 | active, amended by 072 |
 | [072](072-the-noise-previews-water-lit-by-depth-too.md) | The noise preview's water lit by depth too | 2026-10-27 | active |
 | [073](073-the-surface-filter-hides-the-finest-level-only-seen-from.md) | The surface filter hides the finest level only, seen from around | 2026-10-27 | active |
@@ -200,3 +200,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [187](187-no-layout-formatter.md) | No layout formatter: a white space hygiene check | 2026-12-03 | active |
 | [188](188-static-analysis.md) | Static analysis: Error Prone and ruff, a short list of rules | 2026-12-03 | active |
 | [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
+| [190](190-the-server-dictates-dimensions-left-alone.md) | The server dictates the dimensions left alone: a refusal that names the dimension | 2026-12-06 | active |

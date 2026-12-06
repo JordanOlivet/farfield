@@ -197,4 +197,20 @@ class StreamProtocolTest {
         // No limit.
         assertTrue(new Bandwidth(0, t).tryTake(1 << 30, null, t));
     }
+
+    @Test
+    void anExclusionNamesItsDimensionAndAPlainRefusalNamesNone() {
+        // The server's dimension_exclude (R-20): a refusal that names the dimension, read by a client
+        // of any version as a refusal (session -1), and by this one as "draw nothing there".
+        StreamProtocol.Welcome excluded = StreamProtocol.Welcome.decode(
+                StreamProtocol.Welcome.excluded("mymod:mining").encode());
+        assertEquals(-1, excluded.session());
+        assertEquals("mymod:mining", excluded.dimension());
+        assertTrue(excluded.excluded());
+
+        assertFalse(StreamProtocol.Welcome.decode(StreamProtocol.Welcome.declined(0).encode()).excluded());
+        assertFalse(StreamProtocol.Welcome.decode(
+                StreamProtocol.Welcome.declined(StreamProtocol.VERSION).encode()).excluded());
+        assertFalse(new StreamProtocol.Welcome(7, "minecraft:the_nether", -5L, 4096, 6460, 127).excluded());
+    }
 }

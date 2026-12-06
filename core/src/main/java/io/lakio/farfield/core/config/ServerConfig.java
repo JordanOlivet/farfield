@@ -186,9 +186,8 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
             out.write("# Farfield server settings: streaming LODs to players who have Farfield.\n");
             out.write("# Dimensions where Farfield does nothing (no LODs, no import, no preview, nothing sent to\n");
             out.write("# players), by id, separated by commas; * matches anything. Single player reads it too.\n");
-            out.write("# What was built before stays on disk. Players' clients still build LODs of the chunks\n");
-            out.write("# they receive there, unless their farfield-client.properties lists it too.\n");
-            out.write("# Examples: mymod:mining  othermod:*\n");
+            out.write("# Players' clients (Farfield 1.3.2 and later) build and draw nothing there either.\n");
+            out.write("# What was built before stays on disk. Examples: mymod:mining  othermod:*\n");
             out.write(DIMENSION_EXCLUDE + "=" + dimensionExclude + "\n");
             out.write("# Send LODs to players' clients (true), or let each client build its own (false).\n");
             out.write(STREAMING + "=" + streaming + "\n");

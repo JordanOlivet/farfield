@@ -8,7 +8,7 @@ category: minecraft-modding
 
 A client joined to a server with Farfield draws the server's LODs, mirrored locally, and never builds its own. Keep these invariants when touching the streaming path.
 
-1. **Gate on the join, not the session.** `StreamSessions.streaming(mc)` is true from the join on, before the stream session opens, so client mode never starts. It is false in single player and on a server without the channel (`Services.NETWORK.serverStreams()`), or once the server declined.
+1. **Gate on the join, not the session.** `StreamSessions.streaming(mc)` is true from the join on, before the stream session opens, so client mode never starts. It is false in single player and on a server without the channel (`Services.NETWORK.serverStreams()`), or once the server declined. A refusal that names its dimension (`Welcome.excluded`, the server's `dimension_exclude`, ADR-190) is not a decline: `StreamSessions` remembers the dimension for the connection and opens no session there, so `streaming` stays true, client mode never starts, and nothing is drawn. Prove it from the client log: `the server leaves <dim> alone (its dimension_exclude)`.
 2. **Tick order: stream first.** On both loaders `StreamSessions.tick` is registered before `LodClient.tick`. Reversing it lets client mode build for one tick.
 3. **Provider precedence.** `LodWorldProvider` returns, in order: the integrated server's store (single player, LAN host), the streamed mirror, then the client's own store.
 4. **Mirror first, cache second.** The renderer asks the stream for a section it lacks (`needsFetch`, `want`). A stale local copy stays drawn meanwhile. `sectionExists` reads the server's region index, not the local cache.
