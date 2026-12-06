@@ -16,4 +16,12 @@ A player reported unwanted generation in a modded dimension and asked for a list
 
 ## Verified
 
+- `projectCheck` on each of the two commits (BUILD SUCCESSFUL), and `build` of every loader and Minecraft version on the tip.
+- The bug, seen on the NeoForge 1.21.1 dev server without the fix (the `feat/dimension-exclude` branch, the mod's jar in the run dir's `mods`, the log lists `Void Dimension 1.0 (void_dimension)`): `farfield pregen start 0 0 256 void_dimension:void_dimension` logged `Noise preview of void_dimension:void_dimension: building the terrain not generated yet`, then tiles of level 3 and up.
+- The fix, on the same dev server with this branch and the same command: `Noise preview of void_dimension:void_dimension: not built (its noise lays air where its terrain would be)`, and no tile.
+
 ## Not verified
+
+- No unit test: the condition reads Minecraft's `BlockState`, which `core` cannot reach; the dev server's log above stands in for it.
+- The Overworld's preview after the fix was not opened in that run (no player, `preview_spawn_radius=0`); its default block is stone, so the new condition does not apply to it.
+- The player's own install: their answer is awaited.
