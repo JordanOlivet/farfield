@@ -295,6 +295,13 @@ final class PreviewDimension {
                     level.dimension().location());
             return Optional.empty();
         }
+        // A void dimension made from the noise generator: where its density is solid the game lays
+        // its default block, air, so the terrain the preview would draw from that density never exists.
+        if (generator.generatorSettings().value().defaultBlock().isAir()) {
+            Farfield.LOG.info("Noise preview of {}: not built (its noise lays air where its terrain would be)",
+                    level.dimension().location());
+            return Optional.empty();
+        }
         Farfield.LOG.info("Noise preview of {}: building the terrain not generated yet, to each player's draw"
                 + " distance (at most {} blocks)", level.dimension().location(), (int) NoisePreview.RANGE);
         PreviewDimension d = new PreviewDimension(level, generator);
