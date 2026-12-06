@@ -3,7 +3,7 @@ package io.lakio.farfield.fabric;
 import io.lakio.farfield.client.FarfieldClientCommands;
 import io.lakio.farfield.client.FlightRecorder;
 import io.lakio.farfield.client.LodClient;
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import io.lakio.farfield.client.SettingsKey;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -27,12 +27,12 @@ public final class FarfieldFabricClient implements ClientModInitializer {
         ClientChunkEvents.CHUNK_UNLOAD.register(LodClient::onChunkUnload);
         // Streaming (ADR-068): LODs from a server with Farfield; before client mode, which it replaces.
         FabricNetwork.registerClient();
-        ClientTickEvents.END_CLIENT_TICK.register(StreamClient::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(StreamSessions::tick);
         ClientTickEvents.END_CLIENT_TICK.register(LodClient::tick);
         // Flight recording for replays (ADR-099).
         ClientTickEvents.END_CLIENT_TICK.register(FlightRecorder::tick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
-            StreamClient.onClientStopping();
+            StreamSessions.onClientStopping();
             LodClient.onClientStopping();
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->

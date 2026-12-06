@@ -26,7 +26,7 @@ public final class LodClient {
 
     private static LodClient instance;
 
-    /** The game is closing: no pipeline starts again (see {@code StreamClient.stopping}). */
+    /** The game is closing: no pipeline starts again (see {@code StreamSessions.stopping}). */
     private static volatile boolean stopping;
 
     private final LodPipeline pipeline;
@@ -154,7 +154,7 @@ public final class LodClient {
         }
         // A server with Farfield sends its LODs (ADR-068): nothing to build here.
         boolean remote = level != null && !mc.hasSingleplayerServer() && mc.getConnection() != null
-                && !StreamClient.streaming(mc);
+                && !StreamSessions.streaming(mc);
         LodClient c = instance;
         if (!remote) {
             if (c != null) {

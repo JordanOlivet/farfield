@@ -11,7 +11,6 @@ import io.lakio.farfield.core.stream.FetchWindow;
 import io.lakio.farfield.core.stream.KeyTranslation;
 import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.core.world.LodWorld;
-import io.lakio.farfield.core.world.RemoteWorldId;
 import io.lakio.farfield.lod.BlockKeys;
 import io.lakio.farfield.lod.RenderSettings;
 import io.lakio.farfield.platform.Services;
@@ -21,7 +20,6 @@ import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
@@ -83,22 +81,13 @@ public final class StreamClient {
      */
     private static final int WINDOW_MAX = 4 * StreamProtocol.Fetch.MAX_KEYS;
 
-    private static StreamClient instance;
-
-    /**
-     * The game is closing: no session opens again. Forge 47 announces the
-     * shutdown before the last client tick, which would reopen the session
-     * and a mirror nothing closes.
-     */
-    private static volatile boolean stopping;
-
-    private final ResourceKey<Level> dimension;
+    final ResourceKey<Level> dimension;
     private final Path dir;
-    private LodWorld mirror;
+    LodWorld mirror;
     private long cachedEpoch;
     /** -1 until the server welcomes the session; the server declined when {@link #declined}. */
     private int session = -1;
-    private boolean declined;
+    boolean declined;
     private int radius;
     /** Key counts the server announced at welcome: the mirror is drawn once its tables hold them. */
     private int blockStatesExpected = Integer.MAX_VALUE;
@@ -190,7 +179,7 @@ public final class StreamClient {
     private double hintSent = -1;
     private int distanceSent = -1;
 
-    private StreamClient(ResourceKey<Level> dimension, Path dir) {
+    StreamClient(ResourceKey<Level> dimension, Path dir) {
         this.dimension = dimension;
         this.dir = dir;
         remote.defaultReturnValue(-1);
@@ -199,105 +188,23 @@ public final class StreamClient {
         outdatedSince.defaultReturnValue(-1);
     }
 
-    // ---------------------------------------------------------------- lifecycle (client tick)
+    // ---------------------------------------------------------------- lifecycle
 
-    /**
-     * End of every client tick: opens the session of the current dimension on
-     * a server that streams, closes it when the player leaves or changes
-     * dimension, and sends the wanted requests.
-     */
-    public static void tick(Minecraft mc) {
-        if (stopping) {
-            return;
-        }
-        ClientLevel level = mc.level;
-        boolean remote = level != null && !mc.hasSingleplayerServer() && mc.getConnection() != null
-                && Services.NETWORK.serverStreams();
-        StreamClient c = instance;
-        if (c != null && (!remote || c.dimension != level.dimension())) {
-            instance = null;
-            c.close();
-            c = null;
-        }
-        if (!remote) {
-            return;
-        }
-        if (c == null) {
-            c = open(mc, level);
-            instance = c;
-            if (c == null) {
-                return;
-            }
-        }
-        c.update(mc);
-    }
-
-    /**
-     * Whether this client's LODs come from the server (no client-mode
-     * building): the server has the channel and did not decline. True from
-     * the join on, before the session opens, so client mode never starts.
-     */
-    public static boolean streaming(Minecraft mc) {
-        StreamClient c = instance;
-        return !mc.hasSingleplayerServer() && mc.getConnection() != null && Services.NETWORK.serverStreams()
-                && (c == null || !c.declined);
-    }
-
-    /**
-     * The mirror the renderer draws for {@code dimension}, or null when it
-     * does not stream; only once the server welcomed the session, which may
-     * empty the mirror first (another store).
-     */
-    public static LodWorld world(ResourceKey<Level> dimension) {
-        StreamClient c = instance;
-        return c != null && c.ready() && c.dimension == dimension ? c.mirror : null;
+    /** Sections and tiles asked of the server or waiting to be. */
+    int pending() {
+        return wishes.size() + inFlight.size() + tilesInFlight.size();
     }
 
     /**
      * Welcomed, and the mirror holds every key the server had then: the
      * sections drawn can all be translated.
      */
-    private boolean ready() {
+    boolean ready() {
         return !declined && session >= 0 && blockKeys.size() >= blockStatesExpected
                 && biomeKeys.size() >= biomesExpected;
     }
 
-    /** The client streaming {@code world} (its mirror), or null. */
-    public static StreamClient of(LodWorld world) {
-        StreamClient c = instance;
-        return c != null && world != null && c.mirror == world && c.ready() ? c : null;
-    }
-
-    /** Sections and tiles asked of the server or waiting to be (agent inbox, ADR-095); 0 when not streaming. */
-    public static int pending() {
-        StreamClient c = instance;
-        return c == null ? 0 : c.wishes.size() + c.inFlight.size() + c.tilesInFlight.size();
-    }
-
-    /** The game is closing. */
-    public static void onClientStopping() {
-        stopping = true;
-        StreamClient c = instance;
-        instance = null;
-        if (c != null) {
-            c.close();
-        }
-    }
-
-    private static StreamClient open(Minecraft mc, ClientLevel level) {
-        Path dir = LodWorldProvider.remoteStore(mc, level).getParent().resolve("stream")
-                .resolve(RemoteWorldId.dimensionFolder(level.dimension().location().toString()));
-        StreamClient c = new StreamClient(level.dimension(), dir);
-        try {
-            c.openMirror();
-        } catch (IOException | RuntimeException e) {
-            Farfield.LOG.error("LOD streaming: cannot open the mirror in {}", dir, e);
-            return null;
-        }
-        return c;
-    }
-
-    private void openMirror() throws IOException {
+    void openMirror() throws IOException {
         mirror = LodWorld.openMirror(dir, BlockKeys.RESOLVER);
         if (mirror.keysConverted() > 0) {
             Farfield.LOG.info("LOD stream mirror: {} region files converted to the keys of ADR-138, once",
@@ -428,7 +335,7 @@ public final class StreamClient {
         cachedEpoch = epoch;
     }
 
-    private void close() {
+    void close() {
         writer.shutdown();
         try {
             if (!writer.awaitTermination(30, TimeUnit.SECONDS)) {
@@ -460,7 +367,7 @@ public final class StreamClient {
         }
     }
 
-    private void update(Minecraft mc) {
+    void update(Minecraft mc) {
         long now = System.nanoTime();
         if (session < 0 && !declined && now - helloSent > HELLO_RETRY_NANOS) {
             if (hellos >= HELLO_ATTEMPTS) {
@@ -762,24 +669,20 @@ public final class StreamClient {
 
     // ---------------------------------------------------------------- receiving (client thread)
 
-    /** A message from the server. */
-    public static void receive(byte[] message) {
-        StreamClient c = instance;
-        if (c == null) {
-            return;
-        }
+    /** A message from the server, for this session. */
+    void receive(byte[] message) {
         try {
-            c.received += message.length;
+            received += message.length;
             switch (StreamProtocol.type(message)) {
-                case StreamProtocol.WELCOME -> c.welcome(StreamProtocol.Welcome.decode(message));
-                case StreamProtocol.KEYS -> c.keys(StreamProtocol.Keys.decode(message));
-                case StreamProtocol.INDEX -> c.index(StreamProtocol.Index.decode(message));
-                case StreamProtocol.SECTION -> c.section(StreamProtocol.Section.decode(message));
-                case StreamProtocol.UNCHANGED, StreamProtocol.ABSENT -> c.answer(StreamProtocol.Answer.decode(message));
-                case StreamProtocol.TILE -> c.tile(StreamProtocol.Tile.decode(message));
+                case StreamProtocol.WELCOME -> welcome(StreamProtocol.Welcome.decode(message));
+                case StreamProtocol.KEYS -> keys(StreamProtocol.Keys.decode(message));
+                case StreamProtocol.INDEX -> index(StreamProtocol.Index.decode(message));
+                case StreamProtocol.SECTION -> section(StreamProtocol.Section.decode(message));
+                case StreamProtocol.UNCHANGED, StreamProtocol.ABSENT -> answer(StreamProtocol.Answer.decode(message));
+                case StreamProtocol.TILE -> tile(StreamProtocol.Tile.decode(message));
                 case StreamProtocol.TILE_ABSENT, StreamProtocol.TILE_UNCHANGED, StreamProtocol.TILE_CHANGED ->
-                        c.tileAnswer(StreamProtocol.Answer.decode(message));
-                case StreamProtocol.CHANGED -> c.changed(StreamProtocol.Changed.decode(message));
+                        tileAnswer(StreamProtocol.Answer.decode(message));
+                case StreamProtocol.CHANGED -> changed(StreamProtocol.Changed.decode(message));
                 default -> {
                 }
             }

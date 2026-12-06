@@ -31,7 +31,7 @@ public final class LodWorldProvider {
         if (mc.hasSingleplayerServer()) {
             return LodServer.world(level.dimension());
         }
-        LodWorld streamed = StreamClient.world(level.dimension());
+        LodWorld streamed = StreamSessions.world(level.dimension());
         return streamed != null ? streamed : LodClient.world(level.dimension());
     }
 

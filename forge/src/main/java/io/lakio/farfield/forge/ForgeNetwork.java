@@ -1,6 +1,6 @@
 package io.lakio.farfield.forge;
 
-import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.StreamSessions;
 import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.net.StreamPayload;
 import io.lakio.farfield.platform.services.INetwork;
@@ -82,7 +82,7 @@ public final class ForgeNetwork implements INetwork {
             FriendlyByteBuf buf = event.getPayload();
             if (buf != null) {
                 StreamPayload payload = StreamPayload.read(buf);
-                context.enqueueWork(() -> StreamClient.receive(payload.data()));
+                context.enqueueWork(() -> StreamSessions.receive(payload.data()));
             }
             context.setPacketHandled(true);
         });
