@@ -119,44 +119,11 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
 
     /**
      * Whether the preview leaves out the placed feature {@code id}
-     * ({@code namespace:path}): {@link #previewFeatureExclude} lists patterns
-     * separated by commas or spaces, {@code *} matching any run of
-     * characters ({@code biomesoplenty:*}, {@code *:patch_*}, {@code *rock*}).
+     * ({@code namespace:path}): {@link #previewFeatureExclude} lists
+     * patterns as {@link IdPatterns} reads them.
      */
     public boolean excludesFeature(String id) {
-        if (previewFeatureExclude.isEmpty()) {
-            return false;
-        }
-        for (String pattern : previewFeatureExclude.split("[,\\s]+")) {
-            if (!pattern.isEmpty() && matches(pattern, id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** A glob with {@code *} only, matched whole. */
-    static boolean matches(String pattern, String text) {
-        String[] parts = pattern.split("\\*", -1);
-        int at = 0;
-        for (int i = 0; i < parts.length; i++) {
-            String part = parts[i];
-            if (i == 0) {
-                if (!text.startsWith(part)) {
-                    return false;
-                }
-                at = part.length();
-            } else if (i == parts.length - 1) {
-                return text.length() - part.length() >= at && text.endsWith(part);
-            } else {
-                int found = text.indexOf(part, at);
-                if (found < 0) {
-                    return false;
-                }
-                at = found + part.length();
-            }
-        }
-        return at == text.length();
+        return IdPatterns.matchesAny(previewFeatureExclude, id);
     }
 
     /** The threads {@link #threads} stands for on a machine with {@code processors}. */
