@@ -6,13 +6,13 @@ package io.lakio.farfield.core.config;
  * ({@code biomesoplenty:*}, {@code *:patch_*}, {@code *rock*}), each matched
  * against the whole id.
  */
-final class IdPatterns {
+public final class IdPatterns {
 
     private IdPatterns() {
     }
 
     /** Whether one pattern of {@code patterns} matches {@code id} whole; false for an empty list. */
-    static boolean matchesAny(String patterns, String id) {
+    public static boolean matchesAny(String patterns, String id) {
         if (patterns.isEmpty()) {
             return false;
         }

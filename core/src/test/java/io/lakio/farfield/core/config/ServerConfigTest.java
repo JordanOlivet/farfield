@@ -83,4 +83,21 @@ class ServerConfigTest {
         org.junit.jupiter.api.Assertions.assertFalse(config.excludesFeature("terralith:forest/trees"));
         org.junit.jupiter.api.Assertions.assertFalse(ServerConfig.DEFAULTS.excludesFeature("minecraft:trees_plains"));
     }
+
+    @Test
+    void dimensionExclusionsMatchIdsWithStarsAndRoundTrip() throws IOException {
+        Path file = dir.resolve("farfield-server.properties");
+        Files.writeString(file, "streaming=true\n");
+        assertEquals("", ServerConfig.read(file).dimensionExclude(), "no dimension left out by default");
+        org.junit.jupiter.api.Assertions.assertFalse(ServerConfig.DEFAULTS.excludesDimension("minecraft:overworld"));
+        Files.writeString(file, "dimension_exclude= mymod:mining, othermod:*\n");
+        ServerConfig config = ServerConfig.read(file);
+        org.junit.jupiter.api.Assertions.assertTrue(config.excludesDimension("mymod:mining"));
+        org.junit.jupiter.api.Assertions.assertTrue(config.excludesDimension("othermod:sky_islands"));
+        org.junit.jupiter.api.Assertions.assertFalse(config.excludesDimension("mymod:mining_2"));
+        org.junit.jupiter.api.Assertions.assertFalse(config.excludesDimension("minecraft:the_nether"));
+        config.write(file);
+        assertEquals(config, ServerConfig.read(file));
+        assertEquals("mymod:mining, othermod:*", ServerConfig.read(file).dimensionExclude());
+    }
 }

@@ -3,6 +3,7 @@ package io.lakio.farfield.client;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.core.world.RemoteWorldId;
+import io.lakio.farfield.lod.RenderSettings;
 import io.lakio.farfield.platform.Services;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -50,7 +51,7 @@ public final class StreamSessions {
         }
         ClientLevel level = mc.level;
         boolean remote = level != null && !mc.hasSingleplayerServer() && mc.getConnection() != null
-                && Services.NETWORK.serverStreams();
+                && Services.NETWORK.serverStreams() && !RenderSettings.excludesDimension(level.dimension());
         StreamClient c = instance;
         if (c != null && (!remote || c.dimension != level.dimension())) {
             instance = null;

@@ -28,6 +28,9 @@ public final class LodWorldProvider {
 
     /** The LOD world to draw for {@code level}, or null. */
     public static LodWorld current(Minecraft mc, ClientLevel level) {
+        if (io.lakio.farfield.lod.RenderSettings.excludesDimension(level.dimension())) {
+            return null;
+        }
         if (mc.hasSingleplayerServer()) {
             return LodServer.world(level.dimension());
         }

@@ -23,14 +23,16 @@ import java.util.Properties;
  * a bit each), and in single player the distance within which the preview
  * grows the world's own features (a dedicated server's own setting there),
  * and whether the LODs' depth is written into the game's own for other mods'
- * effects (ADR-181).
+ * effects (ADR-181), and the dimensions where this client builds and
+ * draws no LOD ({@link #excludesDimension}, roadmap R-20).
  * Missing or invalid keys take their default, out-of-range values are
  * clamped, so a hand-edited file never stops the game.
  */
 public record RenderConfig(boolean enabled, float voxelPixels, int textureDistance, boolean levelColors,
                            int fogDistance, int thickFogDistance, boolean noisePreview, int meshThreads,
                            int previewThreads, boolean performanceLogs, boolean previewLight,
-                           int previewFeatures, boolean fog, int previewFeaturesDistance, int modDepth) {
+                           int previewFeatures, boolean fog, int previewFeaturesDistance, int modDepth,
+                           String dimensionExclude) {
 
     /** Bits of {@link #previewFeatures}: the preview's trees, plants, and its other features and villages. */
     public static final int FEATURE_TREES = 1;
@@ -108,6 +110,7 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
     static final String FOG = "fog";
     static final String PREVIEW_FEATURES_DISTANCE = "preview_features_distance";
     static final String MOD_DEPTH = "depth_for_mods";
+    static final String DIMENSION_EXCLUDE = "dimension_exclude";
     /** Before ADR-034: true meant thick fog pushed back to the LOD horizon. Read only. */
     static final String EXTEND_DIMENSION_FOG = "extend_dimension_fog";
     private static final String ALL = "all";
@@ -131,6 +134,26 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
         previewFeatures &= ALL_FEATURES;
         previewFeaturesDistance = Math.max(0, Math.min(ServerConfig.MAX_FEATURES_DISTANCE, previewFeaturesDistance));
         modDepth = modDepth == MOD_DEPTH_ON || modDepth == MOD_DEPTH_OFF ? modDepth : MOD_DEPTH_AUTO;
+        dimensionExclude = dimensionExclude == null ? "" : dimensionExclude.trim();
+    }
+
+    /** The settings with no dimension left out. */
+    public RenderConfig(boolean enabled, float voxelPixels, int textureDistance, boolean levelColors,
+                        int fogDistance, int thickFogDistance, boolean noisePreview, int meshThreads,
+                        int previewThreads, boolean performanceLogs, boolean previewLight, int previewFeatures,
+                        boolean fog, int previewFeaturesDistance, int modDepth) {
+        this(enabled, voxelPixels, textureDistance, levelColors, fogDistance, thickFogDistance, noisePreview,
+                meshThreads, previewThreads, performanceLogs, previewLight, previewFeatures, fog,
+                previewFeaturesDistance, modDepth, "");
+    }
+
+    /**
+     * Whether this client builds and draws no LOD in the dimension {@code id}
+     * ({@code namespace:path}), and asks a server for none there. Its
+     * {@link #dimensionExclude} lists patterns as {@link IdPatterns} reads them.
+     */
+    public boolean excludesDimension(String id) {
+        return IdPatterns.matchesAny(dimensionExclude, id);
     }
 
     /** The settings with the depth for other mods on automatic. */
@@ -289,7 +312,8 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
                         | (bool(p, PREVIEW_OTHERS, true) ? FEATURE_OTHERS : 0),
                 bool(p, FOG, DEFAULTS.fog),
                 intValue(p, PREVIEW_FEATURES_DISTANCE, DEFAULTS.previewFeaturesDistance),
-                parseModDepth(p));
+                parseModDepth(p),
+                p.getProperty(DIMENSION_EXCLUDE, DEFAULTS.dimensionExclude));
     }
 
     /** Writes the file through a temporary file, so a crash mid-write keeps the previous one. */
@@ -301,6 +325,10 @@ public record RenderConfig(boolean enabled, float voxelPixels, int textureDistan
             out.write("# Farfield client settings, also set in game: Mods > Farfield > Config.\n");
             out.write("# LOD drawing on or off.\n");
             out.write(ENABLED + "=" + enabled + "\n");
+            out.write("# Dimensions where this client builds and draws no LOD and asks the server for none,\n");
+            out.write("# by id, separated by commas; * matches anything. In single player the world's own\n");
+            out.write("# building is left out by farfield-server.properties. Examples: mymod:mining  othermod:*\n");
+            out.write(DIMENSION_EXCLUDE + "=" + dimensionExclude + "\n");
             out.write("# Largest size of an LOD voxel on screen before the finer level takes over,\n");
             out.write("# " + fmt(MIN_VOXEL_PIXELS) + " to " + fmt(MAX_VOXEL_PIXELS)
                     + ": lower is finer and costs more memory and GPU time. Default " + fmt(DEFAULT_VOXEL_PIXELS) + ".\n");
