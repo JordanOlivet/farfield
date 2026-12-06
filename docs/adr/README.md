@@ -21,7 +21,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [008](008-data-model.md) | Data model | 2026-10-14 | active, amended by 055, 137 |
 | [009](009-storage.md) | Storage | 2026-10-14 | active |
 | [010](010-visual-target.md) | Visual target | 2026-10-14 | active, amended by 061 |
-| [011](011-hand-off-with-vanilla-terrain.md) | Hand-off with vanilla terrain | 2026-10-14 | active, amended by 033, 034, 052 |
+| [011](011-hand-off-with-vanilla-terrain.md) | Hand-off with vanilla terrain | 2026-10-14 | active, amended by 033, 034, 052, 189 |
 | [012](012-shader-packs.md) | Shader packs | 2026-10-14 | active |
 | [013](013-multiplayer-and-network.md) | Multiplayer and network | 2026-10-14 | active |
 | [014](014-language-and-toolchain.md) | Language and toolchain | 2026-10-14 | active |
@@ -199,3 +199,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [186](186-the-check.md) | The check: the engine's tests, a file size ratchet, the ADR numbers | 2026-12-02 | active, amended by 187, 188 |
 | [187](187-no-layout-formatter.md) | No layout formatter: a white space hygiene check | 2026-12-03 | active |
 | [188](188-static-analysis.md) | Static analysis: Error Prone and ruff, a short list of rules | 2026-12-03 | active |
+| [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
