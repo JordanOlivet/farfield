@@ -31,3 +31,7 @@ Client commands live under `/farfieldclient`, never under `/farfield`: a server 
 6. Test in `ServerConfigTest`: the default on a file without the key, the round trip (`assertEquals(config, ServerConfig.read(file))`), an out-of-range value clamped, and one non-default value read back.
 
 Make the multi-line edit with a Python script that asserts each anchor before writing (see `bash-heredoc-edit-scripts`), then run `./gradlew.bat :core:test --no-daemon`. If the key changes behavior, grep its accessor in `common/` and log the effect on the success branch.
+
+A server key is also documented in the Modrinth listing (`docs/listing/description.md`, the "For server owners" section) in the same change: a key missing there is invisible to server owners. Say in its line when single player reads it too, since the integrated server loads the same `farfield-server.properties`.
+
+A key holding a list of ids (comma or space separated, `*` as a wildcard, like `preview_feature_exclude` or `dimension_exclude`) matches through `IdPatterns` in `core`. Do not copy the matching into a second class; a client key of the same shape reuses it as well.

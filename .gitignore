@@ -35,6 +35,7 @@ Thumbs.db
 # autoharness usage counters change every session
 .claude/skills/**/.ledger.jsonl
 .claude/skills/**/.sidecar.json
+.claude/skills/**/.ledger.jsonl.lock
 # autoharness evidence: raw session excerpts behind each ledger entry, read on this machine only (ADR-182)
 .claude/skills/**/references/evidence-*.md
 __pycache__/
