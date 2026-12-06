@@ -12,7 +12,6 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
 - [ ] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader
-- [x] R-19 No black chunks at the vanilla edge with Sodium 0.6: Sodium's section grow read from the loaded Sodium (ADR-189)
 
 ## Not scheduled
 
@@ -35,3 +34,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 ## Released
 
 Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Releases, `docs/releases/` and the plans of `docs/plans/`.
+
+## v1.3.1 (2026-12-06, tag v1.3.1)
+
+- [x] R-19 No black chunks at the vanilla edge with Sodium 0.6: Sodium's section grow read from the loaded Sodium (ADR-189)
