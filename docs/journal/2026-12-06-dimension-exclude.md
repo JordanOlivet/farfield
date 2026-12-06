@@ -43,4 +43,15 @@ The diff was reviewed by an agent without this session's context. What it found,
 
 ## Verified
 
+- Unit: `ServerConfigTest` and `RenderConfigTest` `dimensionExclusionsMatchIdsWithStarsAndRoundTrip`, and `StreamProtocolTest.anExclusionNamesItsDimensionAndAPlainRefusalNamesNone`. Each was seen failing on a planted bug (`excludesDimension` answering false in both configs: 2 tests of 2 failed; `Welcome.excluded()` answering false: 1 of 11 failed), then passing once it was removed.
+- `projectCheck` on each commit of the branch; `build` of every loader and Minecraft version on the code tip.
+- NeoForge 1.21.1 dev server, `dimension_exclude=minecraft:the_nether`: `Dimensions left alone (dimension_exclude): minecraft:the_nether` at start; `farfield pregen start 0 0 256 minecraft:the_nether` answered `minecraft:the_nether is listed in dimension_exclude (farfield-server.properties): Farfield does nothing there.`; a `forceload` there logged `LODs of minecraft:the_nether (server): none, its dimension is left alone (dimension_exclude)`.
+- The same server with a Fabric 1.21.1 dev client (`-PquickPlayServer`, minimized window): the Overworld streamed (`LOD streaming to Dev: minecraft:overworld (session 1, new store)`, 409 sections drawn). Teleported to the Nether, the server logged `Noise preview of minecraft:the_nether: not built (listed in dimension_exclude)` and `LOD streaming: Dev is in minecraft:the_nether, listed in dimension_exclude: nothing built or drawn there`; the client `LOD streaming: the server leaves minecraft:the_nether alone (its dimension_exclude): no LODs built or drawn there`, and in the minute there no `Client mode` line, no client LOD store, no `sections drawn` line. Back in the Overworld, `session 2, same store` and 391 sections drawn again.
+
 ## Not verified
+
+- The client's own `dimension_exclude` (in `farfield-client.properties`) on a server: not run; its gates are the ones the server's exclusion now uses (`StreamSessions.tick`), plus `LodClient`'s storage and `LodWorldProvider.current`.
+- Single player with the Nether listed: not run; the integrated server goes through the same `LodServer` and `PreviewDimension` paths as the dedicated one.
+- A 1.3.1 client on a server that lists a dimension: by design it reads a plain refusal and builds its own LODs there (ADR-190).
+- The hot path: `LodWorldProvider.current` asks the per-dimension cache once a frame; not measured.
+- The player's own install: their answer is awaited.
