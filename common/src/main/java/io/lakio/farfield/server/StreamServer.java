@@ -228,9 +228,8 @@ public final class StreamServer {
     public static void receive(ServerPlayer player, byte[] message) {
         StreamServer s = instance;
         if (s == null) {
-            if (off && StreamProtocol.type(message) == StreamProtocol.HELLO) {
-                // Session -1: not streamed here.
-                Services.NETWORK.sendToPlayer(player, StreamProtocol.Welcome.declined(0).encode());
+            if (off) {
+                StreamDeclines.streamingOff(player, message);
             }
             return;
         }
@@ -250,13 +249,7 @@ public final class StreamServer {
     }
 
     private void hello(ServerPlayer sp, byte[] message) {
-        int version = StreamProtocol.Hello.version(message);
-        if (version != StreamProtocol.VERSION) {
-            // Declined, so its client builds its own LODs instead of waiting for a welcome; the rest
-            // of the hello is not read, its shape may be another.
-            Farfield.LOG.info("LOD streaming: {} speaks protocol {}, this server {}: not streamed",
-                    Mc.playerName(sp), version, StreamProtocol.VERSION);
-            Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(StreamProtocol.VERSION).encode());
+        if (StreamDeclines.declines(sp, message)) {
             return;
         }
         StreamProtocol.Hello hello = StreamProtocol.Hello.decode(message);
