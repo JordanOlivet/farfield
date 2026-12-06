@@ -33,6 +33,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
+- [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
 
 ## Dropped
 
