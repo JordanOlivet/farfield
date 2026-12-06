@@ -9,6 +9,11 @@ dependencies {
     // zstd in pure Java for the LOD store (ADR-021): no natives to ship.
     implementation "io.airlift:aircompressor:${aircompressor_version}"
 
+    // Reads Sodium's distance test from its bytecode (ADR-189). Every loader ships ASM for
+    // its mixins, so the mod jar does not carry it; the tests build classes with it.
+    compileOnly "org.ow2.asm:asm-tree:${asm_version}"
+    testImplementation "org.ow2.asm:asm-tree:${asm_version}"
+
     // Reference implementation of the LZ4 block stream that region files use
     // (compression type 4), to check our own decoder against it. Tests only.
     testImplementation "org.lz4:lz4-java:${lz4_java_version}"
