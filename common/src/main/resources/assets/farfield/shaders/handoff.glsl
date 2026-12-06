@@ -5,7 +5,7 @@
 
 uniform int u_renderDistance;  // the game's render distance in chunks
 uniform bool u_sodiumRule;     // Sodium (or a fork) draws the terrain, else vanilla
-uniform int u_sodiumGrow;      // blocks Sodium grows a section by in its distance test (0 or 1)
+uniform int u_sodiumGrow;      // blocks Sodium grows a section by in its distance test (ADR-189)
 uniform ivec3 u_gridMin;       // section coordinates of the compiled-sections grid's corner
 uniform ivec2 u_gridSize;      // its width (x and z) and height, in sections
 
