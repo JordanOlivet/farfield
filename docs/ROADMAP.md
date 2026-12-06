@@ -34,6 +34,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
 - [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
+- [ ] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 
 ## Dropped
 
