@@ -30,11 +30,11 @@ Validated by the user, who first asked whether the rule could be taken from Sodi
 ## Verified
 
 - `SodiumSectionGrowTest`, 9 tests, on classes built with ASM: each seen failing on a planted bug, in three runs (the BIPUSH case, the helper's name check and the unread default: 5 failed; the LDC case and a `<=` bound: 2 failed; no length check and no agreement check: 2 failed), then passing. A test with a label between the constant and the add could not fail (an unused label is not written in the class), so the label skip it covered was removed: a label there reads as unread and falls back.
-- The reader with a stub logger, outside the game, on the extracted jars: Embeddium 0.3.31, Sodium 0.5.13 and Embeddium 1.0.15 give 0, Sodium 0.6.13 (three jars) 0, 0.8.4 and 0.8.13 (two jars) 1, 0.9.2 gives 1 with ASM 9.8, 9.9.1, 9.10.1 and 9.11, and the fallback with ASM 9.7.1 (`Unsupported class file major version 69`, caught); no Sodium gives the fallback.
-- `projectCheck` clean; `gradlew build` green, 12 jars.
+- The reader with a stub logger, outside the game, on the extracted jars: Embeddium 0.3.31, Sodium 0.5.13 and Embeddium 1.0.15 give 0, Sodium 0.6.13 (three jars) 0, Sodium 0.7.0 and 0.7.3 (Fabric 1.21.8 and 1.21.10, from Modrinth, for completeness: Farfield does not support those Minecraft versions) 1, 0.8.4 and 0.8.13 (two jars) 1, 0.9.2 gives 1 with ASM 9.8, 9.9.1, 9.10.1 and 9.11, and the fallback with ASM 9.7.1 (`Unsupported class file major version 69`, caught); no Sodium gives the fallback.
+- `projectCheck` clean; `gradlew build` green, 12 jars; CI green on PR #21.
+- The user, in the pack with this branch's Fabric 1.21.1 jar, at the reported spot: the black chunks are gone ("ça fix bien").
 
 ## Not verified
 
-- The log line in a running client, and the user's view at the same spot (474 130 123, looking south-east, render distance 4).
-- Sodium 0.7: no jar read.
+- The log line read by us in a running client: the user's test stands for it.
 - Embeddium 1.0's distance filter replaced by another mod through its event: only its default is followed.
