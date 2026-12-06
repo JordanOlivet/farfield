@@ -53,5 +53,6 @@ The diff was reviewed by an agent without this session's context. What it found,
 - The client's own `dimension_exclude` (in `farfield-client.properties`) on a server: not run; its gates are the ones the server's exclusion now uses (`StreamSessions.tick`), plus `LodClient`'s storage and `LodWorldProvider.current`.
 - Single player with the Nether listed: not run; the integrated server goes through the same `LodServer` and `PreviewDimension` paths as the dedicated one.
 - A 1.3.1 client on a server that lists a dimension: by design it reads a plain refusal and builds its own LODs there (ADR-190).
+- A server with `streaming=false` and a listed dimension: not run. A second review found that client mode, still running from the dimension left, can store the chunks that arrive before the server's answer, on the first entry only; client mode now asks the remembered list before it opens a store or draws, and the residue is written in ADR-190's limits with the alternative rejected (waiting for the answer drops chunks and leaves holes).
 - The hot path: `LodWorldProvider.current` asks the per-dimension cache once a frame; not measured.
 - The player's own install: their answer is awaited.

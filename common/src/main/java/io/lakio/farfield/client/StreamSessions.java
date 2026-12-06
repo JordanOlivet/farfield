@@ -92,7 +92,7 @@ public final class StreamSessions {
         }
         boolean remote = level != null && !mc.hasSingleplayerServer() && mc.getConnection() != null
                 && Services.NETWORK.serverStreams() && !RenderSettings.excludesDimension(level.dimension())
-                && !EXCLUDED_BY_SERVER.contains(level.dimension());
+                && !excludedByServer(level.dimension());
         StreamClient c = instance;
         if (c != null && (!remote || c.dimension != level.dimension())) {
             instance = null;
@@ -110,6 +110,16 @@ public final class StreamSessions {
             }
         }
         c.update(mc);
+    }
+
+    /**
+     * Whether the server's dimension_exclude lists {@code dimension}, as its
+     * refusal said on this connection (ADR-190). Client mode asks too: after
+     * a refusal of another kind (streaming off) it runs, and must still
+     * leave this dimension alone.
+     */
+    public static boolean excludedByServer(ResourceKey<Level> dimension) {
+        return EXCLUDED_BY_SERVER.contains(dimension);
     }
 
     /**
