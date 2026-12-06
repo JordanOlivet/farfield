@@ -8,8 +8,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * The hellos {@link StreamServer} declines at once, so the client builds its
- * own LODs from the chunks it receives instead of waiting for a welcome.
+ * The hellos {@link StreamServer} refuses at once instead of letting the
+ * client wait for a welcome: a plain refusal, after which the client builds
+ * its own LODs from the chunks it receives, or one that names a dimension
+ * the server leaves alone, where it builds and draws nothing (ADR-190).
  * Game thread.
  */
 final class StreamDeclines {
@@ -17,7 +19,7 @@ final class StreamDeclines {
     private StreamDeclines() {
     }
 
-    /** Declines a hello while this server's streaming is off (session -1: not streamed here). */
+    /** Refuses a hello while this server's streaming is off (session -1: not streamed here). */
     static void streamingOff(ServerPlayer sp, byte[] message) {
         if (StreamProtocol.type(message) == StreamProtocol.HELLO && !excluded(sp)) {
             Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(0).encode());
