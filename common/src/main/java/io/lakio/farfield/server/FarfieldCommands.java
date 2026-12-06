@@ -126,6 +126,16 @@ public final class FarfieldCommands {
         return p;
     }
 
+    /** Refuses a pregeneration in a dimension that farfield-server.properties leaves alone (R-20). */
+    private static boolean excludedOrFail(CommandSourceStack source, net.minecraft.server.level.ServerLevel level) {
+        if (!LodServer.excluded(level)) {
+            return false;
+        }
+        source.sendFailure(Component.literal(level.dimension().location()
+                + " is listed in dimension_exclude (farfield-server.properties): Farfield does nothing there."));
+        return true;
+    }
+
     private static int pregenStart(CommandContext<CommandSourceStack> c,
                                    net.minecraft.server.level.ServerLevel level) {
         CommandSourceStack source = c.getSource();
@@ -134,6 +144,9 @@ public final class FarfieldCommands {
             return 0;
         }
         net.minecraft.server.level.ServerLevel in = level != null ? level : source.getLevel();
+        if (excludedOrFail(source, in)) {
+            return 0;
+        }
         String line = p.start(null, in.dimension().location().toString(), IntegerArgumentType.getInteger(c, "x"),
                 IntegerArgumentType.getInteger(c, "z"), IntegerArgumentType.getInteger(c, "radius"));
         source.sendSuccess(() -> Component.literal(line), true);
@@ -144,7 +157,7 @@ public final class FarfieldCommands {
     private static int pregenSpawn(CommandContext<CommandSourceStack> c, int radius) {
         CommandSourceStack source = c.getSource();
         PreviewPregen p = pregenOrFail(source);
-        if (p == null) {
+        if (p == null || excludedOrFail(source, source.getServer().overworld())) {
             return 0;
         }
         int r = radius >= 0 ? radius : StreamServer.settings().previewSpawnRadius() > 0
@@ -439,6 +452,9 @@ public final class FarfieldCommands {
         LodServer server = LodServer.get();
         if (server == null) {
             source.sendFailure(Component.literal("Farfield is not running on this server."));
+            return 0;
+        }
+        if (excludedOrFail(source, source.getLevel())) {
             return 0;
         }
         boolean started = server.startImport(source.getLevel(), threads,

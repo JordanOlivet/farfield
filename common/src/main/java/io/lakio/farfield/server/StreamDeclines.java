@@ -4,6 +4,7 @@ import io.lakio.farfield.compat.Mc;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.platform.Services;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -34,6 +35,17 @@ final class StreamDeclines {
             Farfield.LOG.info("LOD streaming: {} speaks protocol {}, this server {}: not streamed",
                     Mc.playerName(sp), version, StreamProtocol.VERSION);
             Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(StreamProtocol.VERSION).encode());
+            return true;
+        }
+        // A dimension listed in dimension_exclude (R-20): unanswered, the client would ask six times,
+        // a minute, then blame another version. A hello of the dimension the player left is not
+        // declined: the caller drops it.
+        ServerLevel level = (ServerLevel) sp.level();
+        if (LodServer.excluded(level)
+                && level.dimension().location().toString().equals(StreamProtocol.Hello.decode(hello).dimension())) {
+            Farfield.LOG.info("LOD streaming: {} is in {}, listed in dimension_exclude: not streamed",
+                    Mc.playerName(sp), level.dimension().location());
+            Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(0).encode());
             return true;
         }
         return false;

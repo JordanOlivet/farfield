@@ -191,4 +191,19 @@ class RenderConfigTest {
                         RenderConfig.DEFAULT_FOG_DISTANCE, RenderConfig.DEFAULT_THICK_FOG_DISTANCE),
                 RenderConfig.read(file));
     }
+
+    @Test
+    void dimensionExclusionsMatchIdsWithStarsAndRoundTrip() throws IOException {
+        Path file = dir.resolve("farfield-client.properties");
+        Files.writeString(file, "lod_rendering=true\n", StandardCharsets.UTF_8);
+        assertEquals("", RenderConfig.read(file).dimensionExclude(), "no dimension left out by default");
+        assertFalse(RenderConfig.DEFAULTS.excludesDimension("minecraft:overworld"));
+        Files.writeString(file, "dimension_exclude=mymod:mining othermod:*\n", StandardCharsets.UTF_8);
+        RenderConfig config = RenderConfig.read(file);
+        assertTrue(config.excludesDimension("mymod:mining"));
+        assertTrue(config.excludesDimension("othermod:sky_islands"));
+        assertFalse(config.excludesDimension("minecraft:the_end"));
+        config.write(file);
+        assertEquals(config, RenderConfig.read(file));
+    }
 }

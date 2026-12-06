@@ -69,7 +69,18 @@ public final class LodServer {
     private LodServer(boolean preview) {
         this.preview = preview && NoisePreview.supported() ? new NoisePreview() : null;
         this.pipeline = new LodPipeline("server", level -> level instanceof ServerLevel,
-                level -> storeFolder((ServerLevel) level), LevelChunk::isLightCorrect);
+                level -> excluded((ServerLevel) level) ? null : storeFolder((ServerLevel) level),
+                LevelChunk::isLightCorrect);
+        // A pattern with a typo matches nothing and says nothing: the list itself proves what was read.
+        String exclude = StreamServer.settings().dimensionExclude();
+        if (!exclude.isEmpty()) {
+            Farfield.LOG.info("Dimensions left alone (dimension_exclude): {}", exclude);
+        }
+    }
+
+    /** Whether farfield-server.properties leaves this dimension alone ({@code dimension_exclude}, R-20). */
+    static boolean excluded(ServerLevel level) {
+        return StreamServer.settings().excludesDimension(level.dimension().location().toString());
     }
 
     private static Path dimensionFolder(ServerLevel level) {

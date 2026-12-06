@@ -289,6 +289,11 @@ final class PreviewDimension {
     }
 
     static Optional<PreviewDimension> open(ServerLevel level) {
+        if (LodServer.excluded(level)) {
+            Farfield.LOG.info("Noise preview of {}: not built (listed in dimension_exclude)",
+                    level.dimension().location());
+            return Optional.empty();
+        }
         if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
                 || level.dimensionType().hasCeiling()) {
             Farfield.LOG.info("Noise preview of {}: not built (no noise generator, or a ceiling)",

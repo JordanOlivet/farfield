@@ -85,6 +85,8 @@ public final class LodPipeline {
      */
     private static final Map<Path, CompletableFuture<Void>> CLOSING = new ConcurrentHashMap<>();
     private final Map<Level, LodLevel> levels = new ConcurrentHashMap<>();
+    /** Dimensions whose storage answered none: asked once, not at each chunk. */
+    private final java.util.Set<ResourceKey<Level>> leftAlone = ConcurrentHashMap.newKeySet();
     private final ExecutorService workers;
     private final ScheduledExecutorService maintenance;
     /** Maintenance period, and how long a section stays untouched before it is written. */
@@ -224,7 +226,7 @@ public final class LodPipeline {
     /** The LOD state of a level, opened on first use; null if the level is not handled or cannot open. */
     public LodLevel level(Level level) {
         LodLevel lod = levels.get(level);
-        if (lod != null || stopping || !accepts.test(level)) {
+        if (lod != null || stopping || !accepts.test(level) || leftAlone.contains(level.dimension())) {
             return lod;
         }
         synchronized (levels) {
@@ -232,6 +234,9 @@ public final class LodPipeline {
             if (lod == null) {
                 Path dir = storage.apply(level);
                 if (dir == null) {
+                    leftAlone.add(level.dimension());
+                    Farfield.LOG.info("LODs of {} ({}): none, its dimension is left alone (dimension_exclude)",
+                            level.dimension().location(), name);
                     return null;
                 }
                 CompletableFuture<Void> previous = CLOSING.get(dir);

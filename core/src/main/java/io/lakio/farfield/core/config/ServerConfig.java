@@ -29,14 +29,16 @@ import java.util.Properties;
  * build the pregeneration while nobody is online ({@link #AUTO}: the
  * preview's threads setting), and the threads that build the preview
  * around players ({@link #AUTO}: the preview's own setting, one per three
- * processors on a dedicated server, ADR-129).
+ * processors on a dedicated server, ADR-129), and the dimensions where
+ * Farfield does nothing ({@link #excludesDimension}, roadmap R-20).
  * Defaults from Neo-Voxy, whose streaming worked at these values. Missing
  * or invalid keys take their default.
  */
 public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, int totalKBps, int threads,
                            boolean fullData, boolean preview, boolean previewFeatures, String previewFeatureExclude,
                            int previewSpawnRadius, boolean pregenPausesForPlayers, boolean importOnStart,
-                           int previewFeaturesDistance, int pregenThreads, int previewThreads) {
+                           int previewFeaturesDistance, int pregenThreads, int previewThreads,
+                           String dimensionExclude) {
 
     public static final int AUTO = 0;
     public static final int MAX_RADIUS = 30_000_000;
@@ -53,7 +55,7 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
     public static final int DEFAULT_FEATURES_DISTANCE = 1250;
 
     public static final ServerConfig DEFAULTS = new ServerConfig(true, 4096, 1024, 10240, AUTO, false, true, true, "",
-            4096, true, true, DEFAULT_FEATURES_DISTANCE, AUTO, AUTO);
+            4096, true, true, DEFAULT_FEATURES_DISTANCE, AUTO, AUTO, "");
 
     static final String STREAMING = "streaming";
     static final String RADIUS = "streaming_radius";
@@ -70,6 +72,7 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
     static final String PREVIEW_FEATURES_DISTANCE = "preview_features_distance";
     static final String PREGEN_THREADS = "pregen_threads";
     static final String PREVIEW_THREADS = "preview_threads";
+    static final String DIMENSION_EXCLUDE = "dimension_exclude";
 
     public ServerConfig {
         radiusBlocks = Math.max(0, Math.min(MAX_RADIUS, radiusBlocks));
@@ -81,6 +84,17 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
         previewFeaturesDistance = Math.max(0, Math.min(MAX_FEATURES_DISTANCE, previewFeaturesDistance));
         pregenThreads = Math.max(AUTO, Math.min(16, pregenThreads));
         previewThreads = Math.max(AUTO, Math.min(16, previewThreads));
+        dimensionExclude = dimensionExclude == null ? "" : dimensionExclude.trim();
+    }
+
+    /** The settings before R-20: no dimension left out. */
+    public ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, int totalKBps, int threads,
+                        boolean fullData, boolean preview, boolean previewFeatures, String previewFeatureExclude,
+                        int previewSpawnRadius, boolean pregenPausesForPlayers, boolean importOnStart,
+                        int previewFeaturesDistance, int pregenThreads, int previewThreads) {
+        this(streaming, radiusBlocks, playerKBps, totalKBps, threads, fullData, preview, previewFeatures,
+                previewFeatureExclude, previewSpawnRadius, pregenPausesForPlayers, importOnStart,
+                previewFeaturesDistance, pregenThreads, previewThreads, "");
     }
 
     /** The settings before ADR-129: the preview's threads from the preview's own setting. */
@@ -126,6 +140,15 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
         return IdPatterns.matchesAny(previewFeatureExclude, id);
     }
 
+    /**
+     * Whether Farfield leaves the dimension {@code id} ({@code namespace:path})
+     * alone: no LOD store, no import, no preview, nothing streamed. Its
+     * {@link #dimensionExclude} lists patterns as {@link IdPatterns} reads them.
+     */
+    public boolean excludesDimension(String id) {
+        return IdPatterns.matchesAny(dimensionExclude, id);
+    }
+
     /** The threads {@link #threads} stands for on a machine with {@code processors}. */
     public int effectiveThreads(int processors) {
         return threads == AUTO ? Math.max(1, Math.min(4, processors / 2)) : threads;
@@ -150,7 +173,8 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
                 bool(p, IMPORT_ON_START, DEFAULTS.importOnStart),
                 integer(p, PREVIEW_FEATURES_DISTANCE, DEFAULTS.previewFeaturesDistance),
                 threads(p, PREGEN_THREADS),
-                threads(p, PREVIEW_THREADS));
+                threads(p, PREVIEW_THREADS),
+                p.getProperty(DIMENSION_EXCLUDE, DEFAULTS.dimensionExclude));
     }
 
     /** Writes the file through a temporary file. */
@@ -160,6 +184,12 @@ public record ServerConfig(boolean streaming, int radiusBlocks, int playerKBps, 
         Path tmp = dir.resolve(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
             out.write("# Farfield server settings: streaming LODs to players who have Farfield.\n");
+            out.write("# Dimensions where Farfield does nothing (no LODs, no import, no preview, nothing sent to\n");
+            out.write("# players), by id, separated by commas; * matches anything. Single player reads it too.\n");
+            out.write("# What was built before stays on disk. Players' clients still build LODs of the chunks\n");
+            out.write("# they receive there, unless their farfield-client.properties lists it too.\n");
+            out.write("# Examples: mymod:mining  othermod:*\n");
+            out.write(DIMENSION_EXCLUDE + "=" + dimensionExclude + "\n");
             out.write("# Send LODs to players' clients (true), or let each client build its own (false).\n");
             out.write(STREAMING + "=" + streaming + "\n");
             out.write("# Distance in blocks around a player within which it may ask for LODs. Default "

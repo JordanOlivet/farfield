@@ -83,7 +83,7 @@ final class PreviewPregen {
         }
         PreviewPregen p = new PreviewPregen(file, config.pregenPausesForPlayers(), tasks);
         int radius = config.previewSpawnRadius();
-        if (server.isDedicatedServer() && radius > 0) {
+        if (server.isDedicatedServer() && radius > 0 && !LodServer.excluded(server.overworld())) {
             BlockPos spawn = Mc.spawnPos(server.overworld());
             PregenTasks.Task old = tasks.get(PregenTasks.SPAWN);
             boolean same = old != null && old.centerX() == spawn.getX() && old.centerZ() == spawn.getZ()
@@ -95,7 +95,10 @@ final class PreviewPregen {
             }
         }
         for (PregenTasks.Task t : tasks.tasks()) {
-            if (t.open()) {
+            if (t.open() && excluded(t)) {
+                Farfield.LOG.info("Noise preview pregen {}: left alone, {} is listed in dimension_exclude", t.id(),
+                        t.dimension());
+            } else if (t.open()) {
                 Farfield.LOG.info("Noise preview pregen {}: {} tiles within {} blocks of {}, {} in {}, {}", t.id(),
                         p.order(t).length, t.radius(), t.centerX(), t.centerZ(), t.dimension(),
                         t.state().name().toLowerCase(Locale.ROOT));
@@ -175,12 +178,20 @@ final class PreviewPregen {
 
     /** Whether a task is running (held by players or not). */
     boolean running() {
-        return tasks.tasks().stream().anyMatch(t -> t.state() == PregenTasks.State.RUNNING);
+        return tasks.tasks().stream().anyMatch(t -> t.state() == PregenTasks.State.RUNNING && !excluded(t));
     }
 
-    /** Running, and not held by players (or forced by an operator). */
+    /** Running, not held by players (or forced by an operator), and not in a dimension left alone. */
     private boolean runs(PregenTasks.Task t) {
-        return t.state() == PregenTasks.State.RUNNING && (!held || forced.contains(t.id()));
+        return t.state() == PregenTasks.State.RUNNING && (!held || forced.contains(t.id())) && !excluded(t);
+    }
+
+    /**
+     * A task of a dimension listed in dimension_exclude (R-20) keeps its state
+     * and waits: it runs again once the dimension leaves the list.
+     */
+    private static boolean excluded(PregenTasks.Task t) {
+        return StreamServer.settings().excludesDimension(t.dimension());
     }
 
     /** Whether an operator forced a task of this dimension while players hold the others. */
@@ -321,7 +332,9 @@ final class PreviewPregen {
                 }
             }
             String state = t.state().name().toLowerCase(Locale.ROOT);
-            if (t.state() == PregenTasks.State.RUNNING && held) {
+            if (t.state() == PregenTasks.State.RUNNING && excluded(t)) {
+                state = "waiting: its dimension is listed in dimension_exclude";
+            } else if (t.state() == PregenTasks.State.RUNNING && held) {
                 state = forced.contains(t.id()) ? "running, forced by hand" : "waiting: players online";
             } else if (t.state() == PregenTasks.State.RUNNING && waitsForImport(t)) {
                 state = "near area built, waiting for the LOD import";

@@ -3,10 +3,14 @@ package io.lakio.farfield.lod;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.platform.Services;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * LOD drawing settings, set in the settings screen or by command:
@@ -63,6 +67,9 @@ public final class RenderSettings {
     private static volatile int previewFeaturesDistance = RenderConfig.DEFAULTS.previewFeaturesDistance();
     private static volatile boolean performanceLogs = RenderConfig.DEFAULTS.performanceLogs();
     private static volatile int modDepth = RenderConfig.DEFAULTS.modDepth();
+    private static volatile String dimensionExclude = RenderConfig.DEFAULTS.dimensionExclude();
+    /** The answers of {@link #excludesDimension}: the renderer asks every frame. */
+    private static final Map<ResourceKey<Level>, Boolean> EXCLUDED = new ConcurrentHashMap<>();
     /** Dedicated servers and dev runs, which have no client settings: {@code -Dfarfield.perfLogs=true}. */
     private static final boolean PERFORMANCE_LOGS_PROPERTY = Boolean.getBoolean("farfield.perfLogs");
 
@@ -341,6 +348,21 @@ public final class RenderSettings {
                 ? value : RenderConfig.MOD_DEPTH_AUTO;
     }
 
+    /**
+     * Whether this client builds and draws no LOD in {@code dimension} and asks
+     * the server for none there ({@code dimension_exclude}, roadmap R-20).
+     */
+    public static boolean excludesDimension(ResourceKey<Level> dimension) {
+        return EXCLUDED.computeIfAbsent(dimension, d -> {
+            boolean excluded = io.lakio.farfield.core.config.IdPatterns.matchesAny(dimensionExclude,
+                    d.location().toString());
+            if (excluded) {
+                Farfield.LOG.info("LODs of {} on this client: none, listed in dimension_exclude", d.location());
+            }
+            return excluded;
+        });
+    }
+
     /** Physical client only: reads the saved settings, or keeps the defaults. */
     public static void load() {
         if (!Services.PLATFORM.isClient()) {
@@ -364,6 +386,8 @@ public final class RenderSettings {
             previewFeatures = config.previewFeatures();
             previewFeaturesDistance = config.previewFeaturesDistance();
             modDepth = config.modDepth();
+            dimensionExclude = config.dimensionExclude();
+            EXCLUDED.clear();
             Farfield.LOG.info(Files.exists(file) ? "LOD settings loaded from {}: {}" : "No {} yet, LOD settings at their defaults: {}",
                     file.getFileName(), config);
         } catch (IOException | RuntimeException e) {
@@ -379,7 +403,7 @@ public final class RenderSettings {
         Path file = file();
         RenderConfig config = new RenderConfig(enabled, voxelPixels, textureDistance, debugLevels, fogDistance,
                 thickFogDistance, noisePreview, meshThreads, previewThreads, performanceLogs, previewLight,
-                previewFeatures, fog, previewFeaturesDistance, modDepth);
+                previewFeatures, fog, previewFeaturesDistance, modDepth, dimensionExclude);
         try {
             config.write(file);
             Farfield.LOG.info("LOD settings saved to {}: {}", file.getFileName(), config);

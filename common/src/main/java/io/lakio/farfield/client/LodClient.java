@@ -37,7 +37,8 @@ public final class LodClient {
         // update queue, a few ticks after the chunk; vanilla never marks a
         // client chunk's light correct.
         this.pipeline = new LodPipeline("client", l -> l instanceof ClientLevel,
-                l -> LodWorldProvider.remoteStore(mc, (ClientLevel) l),
+                l -> io.lakio.farfield.lod.RenderSettings.excludesDimension(l.dimension()) ? null
+                        : LodWorldProvider.remoteStore(mc, (ClientLevel) l),
                 chunk -> ((io.lakio.farfield.mixin.client.ClientLevelAccessor) chunk.getLevel())
                         .farfield$lightUpdateQueue().isEmpty());
     }
