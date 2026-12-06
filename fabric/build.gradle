@@ -37,7 +37,9 @@ dependencies {
     add(mod('compileOnly'), "com.terraformersmc:modmenu:${modmenu_version}")
     // Shader packs (ADR-113): compiled against, never bundled.
     add(mod('compileOnly'), "maven.modrinth:iris:${iris_fabric_version}") { transitive = false }
-    // Sodium's video settings pages (Sodium 0.8 on): compiled against, never bundled.
+    // Sodium's video settings pages (Sodium 0.8 on): compiled against, never bundled. Without it
+    // (1.20.1) the class is left out (common's excluded.txt), and the entrypoint that names it is
+    // taken out of the jar's fabric.mod.json below.
     if (project.hasProperty('sodium_api_version')) {
         add(mod('compileOnly'), "net.caffeinemc:sodium-fabric-api:${sodium_api_version}") { transitive = false }
     }
@@ -175,4 +177,23 @@ registerFreshWorld('runPackClient', packRunDir)
 // Dev servers read console commands (scripted checks pipe them in).
 tasks.matching { it.name == 'runServer' }.configureEach {
     standardInput = System.in
+}
+
+// Sodium's config API entrypoint (its video settings pages) only where the API is compiled
+// against: the class it names is left out elsewhere, and a jar should not name a class it
+// lacks (R-11).
+if (!project.hasProperty('sodium_api_version')) {
+    // Read now: a task action must not reach the project (configuration cache).
+    def mcVersion = minecraft_version
+    tasks.named('processResources') {
+        doLast {
+            def file = new File(destinationDir, 'fabric.mod.json')
+            def json = new groovy.json.JsonSlurper().parse(file, 'UTF-8')
+            if (json.entrypoints.remove('sodium:config_api_user') == null) {
+                throw new GradleException("fabric.mod.json names no sodium:config_api_user entrypoint to take out")
+            }
+            file.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)) + '\n', 'UTF-8')
+            logger.info("fabric.mod.json for ${mcVersion}: no sodium:config_api_user entrypoint")
+        }
+    }
 }
