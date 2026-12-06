@@ -152,6 +152,21 @@ public final class StreamProtocol {
             return new Welcome(-1, "", 0, serverVersion, 0, 0);
         }
 
+        /**
+         * A refusal that names its dimension: the server's dimension_exclude
+         * lists it, and the client builds and draws nothing there (R-20,
+         * ADR-190). A client older than this reads a plain refusal and builds
+         * its own LODs.
+         */
+        public static Welcome excluded(String dimension) {
+            return new Welcome(-1, dimension, 0, 0, 0, 0);
+        }
+
+        /** Whether this is {@link #excluded}: a refusal, of a named dimension. */
+        public boolean excluded() {
+            return session < 0 && !dimension.isEmpty();
+        }
+
         public byte[] encode() {
             ByteWriter out = start(WELCOME);
             out.writeVarInt(session);

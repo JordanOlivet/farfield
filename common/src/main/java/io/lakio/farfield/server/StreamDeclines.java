@@ -19,7 +19,7 @@ final class StreamDeclines {
 
     /** Declines a hello while this server's streaming is off (session -1: not streamed here). */
     static void streamingOff(ServerPlayer sp, byte[] message) {
-        if (StreamProtocol.type(message) == StreamProtocol.HELLO) {
+        if (StreamProtocol.type(message) == StreamProtocol.HELLO && !excluded(sp)) {
             Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(0).encode());
         }
     }
@@ -30,6 +30,9 @@ final class StreamDeclines {
      * be another.
      */
     static boolean declines(ServerPlayer sp, byte[] hello) {
+        if (excluded(sp)) {
+            return true;
+        }
         int version = StreamProtocol.Hello.version(hello);
         if (version != StreamProtocol.VERSION) {
             Farfield.LOG.info("LOD streaming: {} speaks protocol {}, this server {}: not streamed",
@@ -37,17 +40,26 @@ final class StreamDeclines {
             Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(StreamProtocol.VERSION).encode());
             return true;
         }
-        // A dimension listed in dimension_exclude (R-20): unanswered, the client would ask six times,
-        // a minute, then blame another version. A hello of the dimension the player left is not
-        // declined: the caller drops it.
-        ServerLevel level = (ServerLevel) sp.level();
-        if (LodServer.excluded(level)
-                && level.dimension().location().toString().equals(StreamProtocol.Hello.decode(hello).dimension())) {
-            Farfield.LOG.info("LOD streaming: {} is in {}, listed in dimension_exclude: not streamed",
-                    Mc.playerName(sp), level.dimension().location());
-            Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.declined(0).encode());
-            return true;
-        }
         return false;
+    }
+
+    /**
+     * Refuses, naming it, the dimension the player is in when the server's
+     * dimension_exclude lists it (R-20, ADR-190): the client then builds and
+     * draws nothing there, whatever its own settings. Read before the
+     * protocol version, since the refusal reads the same in every version.
+     * The refusal names the player's dimension, not the hello's: a client
+     * drops one of a dimension it already left.
+     */
+    private static boolean excluded(ServerPlayer sp) {
+        ServerLevel level = (ServerLevel) sp.level();
+        if (!LodServer.excluded(level)) {
+            return false;
+        }
+        String dimension = level.dimension().location().toString();
+        Farfield.LOG.info("LOD streaming: {} is in {}, listed in dimension_exclude: nothing built or drawn there",
+                Mc.playerName(sp), dimension);
+        Services.NETWORK.sendToPlayer(sp, StreamProtocol.Welcome.excluded(dimension).encode());
+        return true;
     }
 }
