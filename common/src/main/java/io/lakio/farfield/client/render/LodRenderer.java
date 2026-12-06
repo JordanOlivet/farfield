@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.client.LodWorldProvider;
 import io.lakio.farfield.client.StreamClient;
+import io.lakio.farfield.client.sodium.SodiumDistanceRule;
 import io.lakio.farfield.core.storage.LooksCache;
 import io.lakio.farfield.platform.Services;
 import io.lakio.farfield.core.LodKey;
@@ -460,7 +461,7 @@ public final class LodRenderer {
     /** Sodium or a fork draws the terrain: its section rule decides where LODs give way. */
     private boolean sodiumRule;
 
-    /** Blocks Sodium grows a section by in its distance test: 1, or 0 for Sodium 0.5 and its forks. */
+    /** Blocks Sodium grows a section by in its distance test, read from the loaded Sodium (ADR-189). */
     private int sodiumGrow = 1;
     private static boolean pushedFog;
     private static boolean followVanillaFog;
@@ -1449,11 +1450,11 @@ public final class LodRenderer {
                 || classExists("org.embeddedt.embeddium.impl.Embeddium")
                 || classExists("me.jellysquid.mods.sodium.client.SodiumClientMod");
         columnShortcut = classExists("net.caffeinemc.mods.sodium.client.SodiumClientMod");
-        // Sodium 0.5 and its forks of that line (Embeddium 0.3, both in the me.jellysquid package) test a
-        // section's distance on its own box; Sodium 0.6 and later grow it by one block (read in 0.5.13,
-        // Embeddium 0.3.31 and Sodium 0.8.13).
-        sodiumGrow = classExists("me.jellysquid.mods.sodium.client.SodiumClientMod")
-                && !classExists("net.caffeinemc.mods.sodium.client.SodiumClientMod") ? 0 : 1;
+        // The grow changed between Sodium versions (0 up to 0.6, 1 from 0.8): read from the one loaded,
+        // ADR-189. The fallback, with a warning, is the newest versions' grow.
+        if (sodiumRule) {
+            sodiumGrow = SodiumDistanceRule.sectionGrow(1);
+        }
         Farfield.LOG.info("LOD hand-off follows the {} section rule{}", sodiumRule ? "Sodium" : "vanilla",
                 sodiumRule ? " (sections grown by " + sodiumGrow + " block in its distance test)" : "");
         packLink = createPackLink();
@@ -5095,11 +5096,10 @@ public final class LodRenderer {
 
     /**
      * Sodium's nearest point of a section, on one axis, relative to the
-     * camera: the section grown by {@code grow} blocks, 1 since Sodium 0.6
-     * and 0 in Sodium 0.5 and its forks ({@link #sodiumGrow}). Growing a
-     * section Sodium 0.5 tests as it is brought its diagonal corner up to
-     * 1.4 blocks nearer: a section just past the render distance counted
-     * as drawn by the game, and its LOD was not drawn either.
+     * camera: the section grown by {@code grow} blocks ({@link #sodiumGrow}).
+     * Growing a section that Sodium tests as it is brings its diagonal corner
+     * up to 1.4 blocks nearer: a section just past the render distance counts
+     * as drawn by the game, and its LOD is not drawn either.
      */
     private static double nearest(int offset, double cameraFrac, int grow) {
         int lo = offset - grow;
