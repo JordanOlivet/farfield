@@ -8,6 +8,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 - [ ] R-11 The 1.20.1 Fabric jar without the unused `sodium:config_api_user` entrypoint (plan: plans/port-1.20.1.md, A.6)
 - [~] R-20 A list of dimensions where Farfield builds and draws nothing (`dimension_exclude`, server and client), a user's request
+- [~] R-21 No preview in a dimension whose noise fills with air (Zoni's Void Dimension): it drew islands the world never has, a user's report
 
 ## v1.4.0
 
