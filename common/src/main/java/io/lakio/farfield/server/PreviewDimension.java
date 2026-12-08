@@ -288,7 +288,7 @@ final class PreviewDimension {
         return p;
     }
 
-    /** Why {@code level} gets no preview, as the end of a sentence; null when it gets one. */
+    /** Why {@code level} gets no preview, in a few words for a log line or a reply; null when it gets one. */
     static String refusal(ServerLevel level) {
         if (LodServer.excluded(level)) {
             return "listed in dimension_exclude";

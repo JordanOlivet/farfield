@@ -9,6 +9,7 @@ import io.lakio.farfield.core.preview.PreviewPyramid;
 import io.lakio.farfield.core.preview.PreviewStore;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -52,6 +53,7 @@ final class PreviewPregen {
      */
     static final int NEAR_WHILE_IMPORTING = 1024;
 
+    private final MinecraftServer server;
     private final Path file;
     private final boolean pausesForPlayers;
     private final PregenTasks tasks;
@@ -62,16 +64,25 @@ final class PreviewPregen {
     private final Map<String, Long> started = new HashMap<>();
     /** Tasks an operator started or resumed while players held them: they run anyway, this session. */
     private final Set<String> forced = new java.util.HashSet<>();
+    /**
+     * Why no preview is built in a dimension, by its id; empty where one is.
+     * Fixed for a session: the generator and the settings are read once.
+     */
+    private final Map<String, String> noPreview = new HashMap<>();
     private boolean held;
     private boolean importing;
 
-    private PreviewPregen(Path file, boolean pausesForPlayers, PregenTasks tasks) {
+    private PreviewPregen(MinecraftServer server, Path file, boolean pausesForPlayers, PregenTasks tasks) {
+        this.server = server;
         this.file = file;
         this.pausesForPlayers = pausesForPlayers;
         this.tasks = tasks;
     }
 
-    /** Reads the saved tasks; on a dedicated server, adds or widens the spawn's task. */
+    /**
+     * Reads the saved tasks; on a dedicated server whose Overworld gets a
+     * preview, adds or widens the spawn's task.
+     */
     static PreviewPregen open(MinecraftServer server, ServerConfig config) {
         Path file = server.getWorldPath(LevelResource.ROOT).resolve(FILE);
         PregenTasks tasks;
@@ -81,15 +92,16 @@ final class PreviewPregen {
             Farfield.LOG.warn("Noise preview pregen: cannot read {}, no task resumed", file, e);
             tasks = new PregenTasks();
         }
-        PreviewPregen p = new PreviewPregen(file, config.pregenPausesForPlayers(), tasks);
+        PreviewPregen p = new PreviewPregen(server, file, config.pregenPausesForPlayers(), tasks);
         int radius = config.previewSpawnRadius();
-        String refusal = PreviewDimension.refusal(server.overworld());
-        if (server.isDedicatedServer() && radius > 0 && refusal != null) {
-            Farfield.LOG.info("Noise preview pregen spawn: no task, no preview is built in minecraft:overworld ({})",
+        String refusal = server.isDedicatedServer() && radius > 0 ? PreviewDimension.refusal(server.overworld()) : null;
+        PregenTasks.Task old = tasks.get(PregenTasks.SPAWN);
+        if (refusal != null && (old == null || !old.open())) {
+            // A saved task says so below, as every waiting one does.
+            Farfield.LOG.info("Noise preview pregen spawn: not added, no preview is built in minecraft:overworld ({})",
                     refusal);
-        } else if (server.isDedicatedServer() && radius > 0) {
+        } else if (refusal == null && server.isDedicatedServer() && radius > 0) {
             BlockPos spawn = Mc.spawnPos(server.overworld());
-            PregenTasks.Task old = tasks.get(PregenTasks.SPAWN);
             boolean same = old != null && old.centerX() == spawn.getX() && old.centerZ() == spawn.getZ()
                     && old.radius() >= radius;
             // An operator's cancel holds while the setting stays; a wider radius or a moved spawn runs again.
@@ -99,9 +111,9 @@ final class PreviewPregen {
             }
         }
         for (PregenTasks.Task t : tasks.tasks()) {
-            if (t.open() && excluded(t)) {
-                Farfield.LOG.info("Noise preview pregen {}: left alone, {} is listed in dimension_exclude", t.id(),
-                        t.dimension());
+            String waits = t.open() ? p.waits(t) : null;
+            if (waits != null) {
+                Farfield.LOG.info("Noise preview pregen {}: waiting, {}", t.id(), waits);
             } else if (t.open()) {
                 Farfield.LOG.info("Noise preview pregen {}: {} tiles within {} blocks of {}, {} in {}, {}", t.id(),
                         p.order(t).length, t.radius(), t.centerX(), t.centerZ(), t.dimension(),
@@ -182,20 +194,37 @@ final class PreviewPregen {
 
     /** Whether a task is running (held by players or not). */
     boolean running() {
-        return tasks.tasks().stream().anyMatch(t -> t.state() == PregenTasks.State.RUNNING && !excluded(t));
+        return tasks.tasks().stream().anyMatch(t -> t.state() == PregenTasks.State.RUNNING && waits(t) == null);
     }
 
-    /** Running, not held by players (or forced by an operator), and not in a dimension left alone. */
+    /** Running, not held by players (or forced by an operator), and in a dimension whose preview is built. */
     private boolean runs(PregenTasks.Task t) {
-        return t.state() == PregenTasks.State.RUNNING && (!held || forced.contains(t.id())) && !excluded(t);
+        return t.state() == PregenTasks.State.RUNNING && (!held || forced.contains(t.id())) && waits(t) == null;
     }
 
     /**
-     * A task of a dimension listed in dimension_exclude (R-20) keeps its state
-     * and waits: it runs again once the dimension leaves the list.
+     * Why a task waits whatever its state, or null: no preview is built in
+     * its dimension (listed in dimension_exclude, R-20; a ceiling; no noise
+     * generator), or the world has no such dimension any more. It keeps its
+     * state and runs again once the reason is gone; counted as running, it
+     * would build nothing for ever and keep an empty server awake (ADR-172).
      */
-    private static boolean excluded(PregenTasks.Task t) {
-        return StreamServer.settings().excludesDimension(t.dimension());
+    private String waits(PregenTasks.Task t) {
+        String why = noPreview.get(t.dimension());
+        if (why == null) {
+            for (ServerLevel level : server.getAllLevels()) {
+                if (level.dimension().location().toString().equals(t.dimension())) {
+                    String refusal = PreviewDimension.refusal(level);
+                    why = refusal == null ? "" : "no preview is built in " + t.dimension() + " (" + refusal + ")";
+                    noPreview.put(t.dimension(), why);
+                }
+            }
+        }
+        if (why == null) {
+            // Not kept: a mod may add the dimension while the server runs.
+            return "the world has no dimension " + t.dimension();
+        }
+        return why.isEmpty() ? null : why;
     }
 
     /** Whether an operator forced a task of this dimension while players hold the others. */
@@ -336,8 +365,9 @@ final class PreviewPregen {
                 }
             }
             String state = t.state().name().toLowerCase(Locale.ROOT);
-            if (t.state() == PregenTasks.State.RUNNING && excluded(t)) {
-                state = "waiting: its dimension is listed in dimension_exclude";
+            String waits = t.state() == PregenTasks.State.RUNNING ? waits(t) : null;
+            if (waits != null) {
+                state = "waiting: " + waits;
             } else if (t.state() == PregenTasks.State.RUNNING && held) {
                 state = forced.contains(t.id()) ? "running, forced by hand" : "waiting: players online";
             } else if (t.state() == PregenTasks.State.RUNNING && waitsForImport(t)) {
