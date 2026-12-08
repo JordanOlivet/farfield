@@ -36,9 +36,9 @@ Fabric 1.21.1, Exotic Worlds 1.5.5, a dev server with a `torus_small` world (X a
 - [x] B.2 Server pushes (ADR-075) (seen in a client run, 2026-12-08: the terrain generated during the flight across the edge was pushed and drawn): a pushed section is stored in the mirror at its place in the world; the renderer hears of its copies around the camera, the nearest one and those one lap from it.
 - [~] B.3 Server checks (written, unit tested; remains: a run near the edge of a world wider than the stream radius, the small torus being narrower than it): the radius check on requests and the "where the client draws its level" test measure the shortest distance around the world, not the raw one.
 - [x] B.4 Crossing the edge (flown both ways in a client run, 2026-12-08): the game's frame runs on past the edge, so the renderer's sections stay as they are; were the game to move the player by a whole width, the sections would be meshed again from the mirror, with no fetch.
-- [~] B.5 The draw distance on a shaped world, as D.2 decides (the selection stops at half the narrowest loop, seen in a client run; remains: the user's word on the terrain's end, which no fog softens).
-- [ ] C.1 Preview, as D.1 decides; its spawn pregen and the tiles around players stay inside the world.
-- [ ] C.2 Client mode (a server without Farfield): chunks received in the client's frame are folded before they are stored.
+- [x] B.5 The draw distance on a shaped world, as D.2 decides (the selection stops at half the narrowest loop, seen in a client run; no fog at that end, the user's choice of 2026-12-08).
+- [x] C.1 Preview, as D.1 decides: not built on a world that wraps around, so no spawn pregen and no tiles either (seen in single player, 2026-12-08).
+- [x] C.2 Client mode (a server without Farfield): chunks received in the client's frame are folded before they are stored (seen in a client mode run, 2026-12-08).
 - [ ] E.1 Tests: unit tests of A.2 in `core`; a dev run on Fabric 1.21.1 with a flight across the edge (both sides drawn, no reload at the crossing), then one run on each of the eight pairs.
 - [ ] E.2 Docs: an ADR for the frame and folding rule, the compat line of the listing, the reply on #20.
 

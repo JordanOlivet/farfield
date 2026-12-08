@@ -75,3 +75,15 @@ The worktree's Fabric 1.21.1 dev server and dev client with the mod's 1.5.5 (Fab
 - After the run: the mod's jar removed from both run dirs, the server's `tail` stopped, no game JVM left.
 
 Not verified: B.3 on a world wider than the stream radius; NeoForge; the 26.x versions; single player; client mode (C.2).
+
+## C (2026-12-08)
+
+- The user chose no fog at the end of the view (B.5): the terrain stops at half the world's loop.
+- C.1: `PreviewDimension.open` builds no preview where the world wraps around, as D.1 decided; one line says why. With no preview of that dimension there is no spawn pregen and no tile to stream either.
+- C.2: a client building its own LODs (a server without Farfield's streaming) gets the chunks in the game's frame, past the edge too; `ChunkSnapshot.fill` folds the chunk's position before the store takes it. The world's bounds and the mod's lap shift are whole chunks, so the fold is one of blocks divided by 16.
+
+Two runs on the worktree's Fabric 1.21.1 with the mod's 1.5.5, back to back, each with a flight east from x 400 to 1,699, more than a lap of the 1,024-block world:
+
+- Single player on a copy of the small torus world, the client's preview on. The log: `Noise preview of minecraft:overworld: not built (the world wraps around, torus, ...: its terrain does not follow the plain noise the preview reads)`, then the renderer's `wraps around` line. At x 1,699 the view is real terrain only, continuous across the edge, no preview. 911 sections drawn.
+- Client mode: the dev server with `streaming=false`. The client: `the server does not stream; building the LODs from its chunks`, its store's `the world wraps around` line, `Client mode: building the LODs of minecraft:overworld`; 1,834 chunks ingested. Its store holds level-0 regions -1 and 0 only on both axes, the world's own (a region is 1,024 blocks at level 0): the chunks from x 1,024 to 1,830 of the game's frame went in folded. At x 1,699 the view shows the same land as in single player at that place.
+- No error, no mixin failure in either run. After the runs: the client and server settings put back (`noise_preview=false`, `streaming=true`), the mod's jar removed from both run dirs, the copied world removed, the server's `tail` stopped. The one game JVM left was the user's own CurseForge instance.
