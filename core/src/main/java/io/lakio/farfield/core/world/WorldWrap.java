@@ -1,0 +1,220 @@
+package io.lakio.farfield.core.world;
+
+import io.lakio.farfield.core.lod.LodSection;
+
+/**
+ * A world that wraps around on X, on Z or on both (a cylinder or a torus,
+ * as the mod Exotic Worlds shapes them, roadmap R-23): walking off one edge
+ * comes back from the other. Each looping axis has a range of blocks, the
+ * world itself; any position outside it is a copy of one inside, its
+ * folded position.
+ *
+ * <p>A world that loops on Z may also move along X at each lap: the block
+ * at {@code (x, z + widthZ)} is the block at {@code (x + lapShiftX, z)}.
+ *
+ * <p>Positions are packed in a {@code long}, X in the high half and Z in
+ * the low one ({@link #pack}, {@link #x}, {@link #z}), so the methods
+ * allocate nothing. Immutable.
+ */
+public final class WorldWrap {
+
+    /** What {@link #foldSection} and {@link #nearestSectionCopy} answer for a section that is not one whole section once moved. */
+    public static final long NOT_WHOLE = Long.MIN_VALUE;
+
+    private final boolean loopsX;
+    private final int minX;
+    private final int widthX;
+    private final boolean loopsZ;
+    private final int minZ;
+    private final int widthZ;
+    private final int lapShiftX;
+
+    private WorldWrap(boolean loopsX, int minX, int widthX, boolean loopsZ, int minZ, int widthZ, int lapShiftX) {
+        if (!loopsX && !loopsZ) {
+            throw new IllegalArgumentException("a world wrap loops on X, on Z or on both");
+        }
+        if ((loopsX && widthX <= 0) || (loopsZ && widthZ <= 0)) {
+            throw new IllegalArgumentException("a looping axis needs a width above 0: " + widthX + ", " + widthZ);
+        }
+        this.loopsX = loopsX;
+        this.minX = minX;
+        this.widthX = widthX;
+        this.loopsZ = loopsZ;
+        this.minZ = minZ;
+        this.widthZ = widthZ;
+        this.lapShiftX = loopsZ ? lapShiftX : 0;
+    }
+
+    /**
+     * A world with the given looping axes. The bounds of an axis that does
+     * not loop are ignored, and so is the lap shift when Z does not loop.
+     *
+     * @param minX       the first block of the world along X
+     * @param widthX     its width along X, in blocks
+     * @param lapShiftX  how far X moves at each lap along Z, in blocks
+     */
+    public static WorldWrap of(boolean loopsX, int minX, int widthX, boolean loopsZ, int minZ, int widthZ,
+            int lapShiftX) {
+        return new WorldWrap(loopsX, minX, widthX, loopsZ, minZ, widthZ, lapShiftX);
+    }
+
+    public boolean loopsX() {
+        return loopsX;
+    }
+
+    public boolean loopsZ() {
+        return loopsZ;
+    }
+
+    public int widthX() {
+        return widthX;
+    }
+
+    public int widthZ() {
+        return widthZ;
+    }
+
+    public static long pack(int x, int z) {
+        return (long) x << 32 | (z & 0xFFFFFFFFL);
+    }
+
+    public static int x(long packed) {
+        return (int) (packed >> 32);
+    }
+
+    public static int z(long packed) {
+        return (int) packed;
+    }
+
+    /** The position inside the world of the block at {@code (x, z)}. */
+    public long fold(int x, int z) {
+        long fx = x;
+        long fz = z;
+        if (loopsZ) {
+            long laps = Math.floorDiv(fz - minZ, (long) widthZ);
+            fz -= laps * widthZ;
+            fx += laps * lapShiftX;
+        }
+        if (loopsX) {
+            fx = minX + Math.floorMod(fx - minX, (long) widthX);
+        }
+        return pack((int) fx, (int) fz);
+    }
+
+    /**
+     * The copy of the block at {@code (x, z)} nearest the block at
+     * {@code (refX, refZ)}: where a player standing at the reference sees
+     * that place.
+     */
+    public long nearestCopy(int x, int z, int refX, int refZ) {
+        if (!loopsZ) {
+            return pack((int) nearestX(x, refX), z);
+        }
+        long laps = Math.floorDiv((long) refZ - z + widthZ / 2, (long) widthZ);
+        long bestX = 0;
+        long bestZ = 0;
+        long bestDistance = Long.MAX_VALUE;
+        // With a lap shift, one lap more or less along Z can bring X nearer.
+        for (long k = laps - 1; k <= laps + 1; k++) {
+            long cz = z + k * widthZ;
+            long cx = nearestX(x - k * lapShiftX, refX);
+            long dx = cx - refX;
+            long dz = cz - refZ;
+            long distance = dx * dx + dz * dz;
+            if (distance < bestDistance || (distance == bestDistance && k == laps)) {
+                bestDistance = distance;
+                bestX = cx;
+                bestZ = cz;
+            }
+        }
+        return pack((int) bestX, (int) bestZ);
+    }
+
+    /** The squared distance in blocks, on X and Z, from the reference to the nearest copy of the block. */
+    public long distanceSquared(int x, int z, int refX, int refZ) {
+        long copy = nearestCopy(x, z, refX, refZ);
+        long dx = (long) x(copy) - refX;
+        long dz = (long) z(copy) - refZ;
+        return dx * dx + dz * dz;
+    }
+
+    /**
+     * The section of a detail level holding the folded copy of the section
+     * {@code (sectionX, sectionZ)}, packed as {@link #pack}, or {@link
+     * #NOT_WHOLE} when it is not one whole section once moved: it crosses an
+     * edge of the world, or the move is not a whole number of sections (a
+     * width or a lap shift that is not a multiple of the section's span).
+     * Those sections are not drawn past the edge (plan exotic-worlds, D.3).
+     */
+    public long foldSection(int level, int sectionX, int sectionZ) {
+        long span = span(level);
+        long x0 = sectionX * span;
+        long z0 = sectionZ * span;
+        long fx = x0;
+        long fz = z0;
+        if (loopsZ) {
+            long laps = Math.floorDiv(fz - minZ, (long) widthZ);
+            if (laps != Math.floorDiv(fz + span - 1 - minZ, (long) widthZ)) {
+                return NOT_WHOLE;
+            }
+            fz -= laps * widthZ;
+            fx += laps * lapShiftX;
+        }
+        if (loopsX) {
+            long laps = Math.floorDiv(fx - minX, (long) widthX);
+            if (laps != Math.floorDiv(fx + span - 1 - minX, (long) widthX)) {
+                return NOT_WHOLE;
+            }
+            fx -= laps * widthX;
+        }
+        return movedSection(sectionX, sectionZ, fx - x0, fz - z0, span);
+    }
+
+    /**
+     * The copy of the section {@code (sectionX, sectionZ)} nearest the block
+     * at {@code (refX, refZ)}, packed as {@link #pack}, or {@link
+     * #NOT_WHOLE} when that copy is not on the section grid.
+     */
+    public long nearestSectionCopy(int level, int sectionX, int sectionZ, int refX, int refZ) {
+        long span = span(level);
+        long half = span / 2;
+        long cx = sectionX * span + half;
+        long cz = sectionZ * span + half;
+        long copy = nearestCopy((int) cx, (int) cz, refX, refZ);
+        return movedSection(sectionX, sectionZ, x(copy) - cx, z(copy) - cz, span);
+    }
+
+    private long nearestX(long x, long refX) {
+        if (!loopsX) {
+            return x;
+        }
+        long laps = Math.floorDiv(refX - x + widthX / 2, (long) widthX);
+        return x + laps * widthX;
+    }
+
+    private static long span(int level) {
+        return (long) LodSection.SIZE << level;
+    }
+
+    private static long movedSection(int sectionX, int sectionZ, long dx, long dz, long span) {
+        if (dx % span != 0 || dz % span != 0) {
+            return NOT_WHOLE;
+        }
+        return pack((int) (sectionX + dx / span), (int) (sectionZ + dz / span));
+    }
+
+    @Override
+    public String toString() {
+        StringBuilder text = new StringBuilder(loopsX && loopsZ ? "torus" : "cylinder");
+        if (loopsX) {
+            text.append(", X from ").append(minX).append(" over ").append(widthX).append(" blocks");
+        }
+        if (loopsZ) {
+            text.append(", Z from ").append(minZ).append(" over ").append(widthZ).append(" blocks");
+        }
+        if (lapShiftX != 0) {
+            text.append(", X moves ").append(lapShiftX).append(" blocks a lap along Z");
+        }
+        return text.toString();
+    }
+}
