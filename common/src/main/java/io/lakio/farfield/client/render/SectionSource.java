@@ -5,6 +5,8 @@ import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.world.LodWorld;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import net.minecraft.world.level.Level;
 
 import java.io.IOException;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -15,6 +17,12 @@ import java.util.function.LongConsumer;
  * What the renderer reads of the LOD store and learns of its writes: the
  * decoded sections its mesher threads share, the sections written since the
  * last frame, and the selection's cache of which sections the store holds.
+ *
+ * <p>The renderer's keys are the game's; the store, the mirror and the stream
+ * hold each section at its position inside the world. In a world that wraps
+ * around (roadmap R-23) the two differ past the world's edge, and this is
+ * where one becomes the other ({@link SectionFrame}): every key given here
+ * is the renderer's, and so is every key it gives back.
  */
 final class SectionSource {
 
@@ -23,7 +31,11 @@ final class SectionSource {
 
     /** Decoded sections for the mesher threads; the store's writes invalidate them. */
     private final SectionCache cache = new SectionCache();
+    /** Written sections, as the store's keys. */
     private final ConcurrentLinkedQueue<Long> rewritten = new ConcurrentLinkedQueue<>();
+    /** The renderer's keys of the written section being given out. Render thread. */
+    private final LongArrayList copies = new LongArrayList();
+    private volatile SectionFrame frame = SectionFrame.PLAIN;
     /**
      * The real sections' existence cache belongs to the selection's thread
      * (ADR-147): the render thread queues the sections the store wrote, and a
@@ -41,7 +53,7 @@ final class SectionSource {
 
     /** A stored section, decoded once while the cache keeps it; null when not stored. Mesher threads. */
     LodSection read(LodWorld world, long key) throws IOException {
-        return cache.read(world, key);
+        return cache.read(world, frame.fold(key));
     }
 
     /** Reads served from the cache, and all reads, since the last call. */
@@ -49,27 +61,47 @@ final class SectionSource {
         return cache.takeCounts();
     }
 
-    /** A new world: nothing of the previous one is kept. Render thread. */
-    void forget() {
+    /** A new world, in {@code level} (null for none): nothing of the previous one is kept. Render thread. */
+    void attach(Level level) {
+        frame = level == null ? SectionFrame.PLAIN : SectionFrame.of(level);
+        copies.clear();
         clearExistence.set(true); // the selection's cache (ADR-147)
         existenceOps.clear();
         cache.clear();
         rewritten.clear();
     }
 
-    /** The next section the store wrote, or null; the selection's cache learns it (ADR-147). Render thread. */
-    Long pollWritten() {
-        Long key = rewritten.poll();
-        if (key != null) {
-            existenceOps.add(key);
+    /**
+     * The next section the store wrote, or null: each of its copies around the
+     * camera in turn. The selection's cache learns it (ADR-147). Render thread.
+     */
+    Long pollWritten(double camX, double camZ) {
+        while (copies.isEmpty()) {
+            Long written = rewritten.poll();
+            if (written == null) {
+                return null;
+            }
+            frame.copies(written, camX, camZ, copies::add);
         }
+        Long key = copies.removeLong(copies.size() - 1);
+        existenceOps.add(key);
         return key;
+    }
+
+    /** The store's and the stream's key of a section, {@link SectionFrame#NONE} when they hold none for it. */
+    long fold(long key) {
+        return frame.fold(key);
+    }
+
+    /** The draw distance in blocks a world allows: each of its places is drawn once. */
+    double reach(double distance) {
+        return frame.reach(distance);
     }
 
     /** Whether the store holds a real section, read directly (debug lines). Render thread. */
     boolean storeHas(LodWorld world, long key) {
         try {
-            return world != null && world.exists(key);
+            return world != null && world.exists(frame.fold(key));
         } catch (IOException e) {
             return false;
         }
@@ -97,7 +129,7 @@ final class SectionSource {
         }
         boolean exists;
         try {
-            exists = world.exists(key);
+            exists = world.exists(frame.fold(key));
         } catch (IOException e) {
             exists = false;
         }
@@ -122,12 +154,17 @@ final class SectionSource {
 
         @Override
         public boolean exists(long key) {
-            return stream != null ? stream.exists(key) : SectionSource.this.exists(world, key);
+            return stream != null ? stream.exists(frame.fold(key)) : SectionSource.this.exists(world, key);
         }
 
         @Override
         public boolean pending(long key) {
-            return stream != null && stream.indexPending(key);
+            return stream != null && stream.indexPending(frame.fold(key));
+        }
+
+        @Override
+        public boolean crossing(long key) {
+            return frame.crossing(key);
         }
     }
 }

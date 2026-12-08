@@ -32,7 +32,7 @@ final class LookProbe {
     }
 
     /** The line for the chat; the details go to the log. Client thread. */
-    static String report(Minecraft mc, LodWorld w, StreamClient stream, LodRenderer renderer) {
+    static String report(Minecraft mc, LodWorld w, StreamClient stream, SectionSource source, LodRenderer renderer) {
         if (w == null || mc.level == null) {
             return "No LOD world is attached.";
         }
@@ -75,7 +75,7 @@ final class LookProbe {
                     long key = LodKey.pack(level, x >> (5 + level), y >> (5 + level), z >> (5 + level));
                     LodSection s = sections.get(key);
                     if (s == null && !absent.contains(key)) {
-                        s = w.exists(key) ? w.read(key) : null;
+                        s = w.exists(source.fold(key)) ? w.read(source.fold(key)) : null;
                         if (s == null) {
                             absent.add(key);
                         } else {
@@ -130,7 +130,7 @@ final class LookProbe {
             }
             log.append("\n  level ").append(level).append(' ').append(LodKey.x(key)).append(',').append(LodKey.y(key))
                     .append(',').append(LodKey.z(key)).append(": ").append(voxel)
-                    .append("; stream: ").append(stream != null ? stream.describe(key) : "none (single player)")
+                    .append("; stream: ").append(stream != null ? stream.describe(source.fold(key)) : "none (single player)")
                     .append("; renderer: ").append(renderer.rendererState(key))
                     .append("; preview section: ").append(renderer.rendererState(PreviewLayer.toPreview(key)));
         }
