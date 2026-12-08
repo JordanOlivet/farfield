@@ -288,33 +288,37 @@ final class PreviewDimension {
         return p;
     }
 
-    static Optional<PreviewDimension> open(ServerLevel level) {
+    /** Why {@code level} gets no preview, as the end of a sentence; null when it gets one. */
+    static String refusal(ServerLevel level) {
         if (LodServer.excluded(level)) {
-            Farfield.LOG.info("Noise preview of {}: not built (listed in dimension_exclude)",
-                    level.dimension().location());
-            return Optional.empty();
+            return "listed in dimension_exclude";
         }
         if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
                 || level.dimensionType().hasCeiling()) {
-            Farfield.LOG.info("Noise preview of {}: not built (no noise generator, or a ceiling)",
-                    level.dimension().location());
-            return Optional.empty();
+            return "no noise generator, or a ceiling";
         }
         // A world that wraps around (Exotic Worlds, roadmap R-23, decision D.1): the mod folds its noise
         // only around the game's own generation, so the preview would draw terrain the world never has.
         io.lakio.farfield.core.world.WorldWrap wrap = io.lakio.farfield.compat.ExoticWorlds.wrapOf(level);
         if (wrap != null) {
-            Farfield.LOG.info("Noise preview of {}: not built (the world wraps around, {}: its terrain does not"
-                    + " follow the plain noise the preview reads)", level.dimension().location(), wrap);
-            return Optional.empty();
+            return "the world wraps around, " + wrap
+                    + ": its terrain does not follow the plain noise the preview reads";
         }
         // A void dimension made from the noise generator: where its density is solid the game lays
         // its default block, air, so the terrain the preview would draw from that density never exists.
         if (generator.generatorSettings().value().defaultBlock().isAir()) {
-            Farfield.LOG.info("Noise preview of {}: not built (its noise lays air where its terrain would be)",
-                    level.dimension().location());
+            return "its noise lays air where its terrain would be";
+        }
+        return null;
+    }
+
+    static Optional<PreviewDimension> open(ServerLevel level) {
+        String refusal = refusal(level);
+        if (refusal != null) {
+            Farfield.LOG.info("Noise preview of {}: not built ({})", level.dimension().location(), refusal);
             return Optional.empty();
         }
+        NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         Farfield.LOG.info("Noise preview of {}: building the terrain not generated yet, to each player's draw"
                 + " distance (at most {} blocks)", level.dimension().location(), (int) NoisePreview.RANGE);
         PreviewDimension d = new PreviewDimension(level, generator);
