@@ -30,7 +30,7 @@ Fabric 1.21.1, Exotic Worlds 1.5.5, a dev server with a `torus_small` world (X a
 
 ## Steps
 
-- [~] A.1 Detection (written and compiled, `compat/ExoticWorlds` and the `LOD store of ...: the world wraps around` line; remains: the line seen in a dev run with the mod): a `compat` class reads the mod's shape by reflection through its public API, server and client, with nothing loaded when the mod is absent; one `info` line names the shape of each dimension it applies to.
+- [x] A.1 Detection (`compat/ExoticWorlds`; the `LOD store of ...: the world wraps around` line seen for the three dimensions of a small torus world on a Fabric 1.21.1 dev server, 2026-12-08): a `compat` class reads the mod's shape by reflection through its public API, server and client, with nothing loaded when the mod is absent; one `info` line names the shape of each dimension it applies to.
 - [x] A.2 The folding arithmetic in `core` (`core/world/WorldWrap`, 11 tests, each seen failing once, 2026-12-08): fold a block, a chunk and a section key into the world, nearest copy from a reference, shortest delta, the X shift of a toroidal world, and which sections cross the edge.
 - [ ] B.1 Client requests: the client folds a region or section position before asking the server, and stores the answer under the position in its own frame.
 - [ ] B.2 Server pushes (ADR-075): a section pushed to a client is moved to the copy nearest that client's player. The client does it on receipt, against its own player's position, so the server stays in the world's own frame and needs no frame of each client.
