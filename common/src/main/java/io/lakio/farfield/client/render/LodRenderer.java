@@ -1001,7 +1001,7 @@ public final class LodRenderer {
      * can be reported by pointing at it. Returns the line for the chat.
      */
     public static String describeLook() {
-        return LookProbe.report(Minecraft.getInstance(), INSTANCE.world, INSTANCE.stream, INSTANCE);
+        return LookProbe.report(Minecraft.getInstance(), INSTANCE.world, INSTANCE.stream, INSTANCE.source, INSTANCE);
     }
 
     String rendererState(long key) {
@@ -1651,7 +1651,7 @@ public final class LodRenderer {
             nextRest = 0;
             selectionDirty = true; // a resting real section may be asked now (ADR-156)
         }
-        double distance = selectionDistance();
+        double distance = source.reach(selectionDistance());
         if (distance != lastSelectionDistance) {
             lastSelectionDistance = distance;
             selectionDirty = true;
@@ -2269,7 +2269,7 @@ public final class LodRenderer {
             // A drawn copy older than the server's: fetched with the meshes this selection wants, not
             // after the whole background queue; the preview already hides itself for the newer data,
             // so the old copy can leave a hole where the new chunks are (ADR-074).
-            if (stream != null && !PreviewLayer.isPreview(key) && stream.needsFetch(key)) {
+            if (stream != null && !PreviewLayer.isPreview(key) && stream.needsFetch(source.fold(key))) {
                 markStale(key, MeshJobs.SERVER_NEWER);
                 applyOutdated++;
             }
@@ -2800,14 +2800,14 @@ public final class LodRenderer {
             if (requested.contains(key)) {
                 continue; // a stale section in flight stays stale: its data changed after the job read it
             }
-            if (stream != null && stream.needsFetch(key)) {
+            if (stream != null && stream.needsFetch(source.fold(key))) {
                 // From the server first; an older copy in the mirror is drawn meanwhile.
-                stream.want(key);
-                if (!stream.hasLocal(key) || resident.containsKey(key)) {
+                stream.want(source.fold(key));
+                if (!stream.hasLocal(source.fold(key)) || resident.containsKey(key)) {
                     continue;
                 }
             }
-            if (stream != null && stream.storing(key)) {
+            if (stream != null && stream.storing(source.fold(key))) {
                 // Its version is held, its data not stored yet: a mesh now reads the old data, then
                 // waits stale for a second one, the preview held over it (ADR-086). Asked once stored.
                 waitingStore.add(key);
@@ -2958,7 +2958,7 @@ public final class LodRenderer {
             for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
                 long key = LodKey.pack(level, x, y, z);
                 long preview = PreviewLayer.toPreview(key);
-                boolean exists = stream != null ? stream.exists(key) : source.storeHas(world, key);
+                boolean exists = stream != null ? stream.exists(source.fold(key)) : source.storeHas(world, key);
                 if (!exists && !resident.containsKey(key) && !resident.containsKey(preview) && !drawn.contains(preview)) {
                     continue;
                 }
@@ -2970,7 +2970,7 @@ public final class LodRenderer {
                     appendState(out, preview, level, chunkX, chunkZ);
                 }
                 if (stream != null && exists) {
-                    out.append("; ").append(stream.describe(key));
+                    out.append("; ").append(stream.describe(source.fold(key)));
                 }
                 out.append(']');
             }
@@ -3403,7 +3403,7 @@ public final class LodRenderer {
             previewPartial.clear();
         }
         provisional.clear();
-        source.forget();
+        source.attach(next == null ? null : Minecraft.getInstance().level);
         drawList.clear();
         wanted.clear();
         wantOrder.clear();
@@ -3792,7 +3792,7 @@ public final class LodRenderer {
             // Polled, not taken from the write's notice: that comes before the writer counts it done.
             LongIterator waiting = waitingStore.iterator();
             while (waiting.hasNext()) {
-                if (stream == null || !stream.storing(waiting.nextLong())) {
+                if (stream == null || !stream.storing(source.fold(waiting.nextLong()))) {
                     waiting.remove();
                     selectionDirty = true;
                 }
@@ -3800,7 +3800,7 @@ public final class LodRenderer {
         }
         Long key;
         long restNow = System.nanoTime();
-        while ((key = source.pollWritten()) != null) {
+        while ((key = source.pollWritten(lastCamX, lastCamZ)) != null) {
             selectionDirty = true;
             if (resident.containsKey(key.longValue())) {
                 markStale(key.longValue(), MeshJobs.REAL_WRITTEN);
