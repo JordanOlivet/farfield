@@ -89,6 +89,7 @@ public final class StreamClient {
     private int session = -1;
     boolean declined;
     private int radius;
+    private io.lakio.farfield.core.world.WorldWrap wrap; // the world's loop (R-23), null if endless: regions are in its frame
     /** Key counts the server announced at welcome: the mirror is drawn once its tables hold them. */
     private int blockStatesExpected = Integer.MAX_VALUE;
     private int biomesExpected = Integer.MAX_VALUE;
@@ -662,9 +663,7 @@ public final class StreamClient {
         long size = (long) LodSection.SIZE << LodKey.level(region) << SectionStore.REGION_SHIFT;
         double x0 = (double) LodKey.x(region) * size;
         double z0 = (double) LodKey.z(region) * size;
-        double dx = Math.max(0, Math.max(x0 - player.getX(), player.getX() - (x0 + size)));
-        double dz = Math.max(0, Math.max(z0 - player.getZ(), player.getZ() - (z0 + size)));
-        return dx * dx + dz * dz <= (double) radius * radius;
+        return io.lakio.farfield.core.world.WorldWrap.boxDistanceSquared(wrap, x0, z0, size, player.getX(), player.getZ()) <= (double) radius * radius;
     }
 
     // ---------------------------------------------------------------- receiving (client thread)
@@ -712,6 +711,7 @@ public final class StreamClient {
         hellos = 0;
         hintSent = -1;
         radius = welcome.radiusBlocks();
+        wrap = io.lakio.farfield.compat.ExoticWorlds.wrapOf(Minecraft.getInstance().level);
         blockStatesExpected = welcome.blockStates();
         biomesExpected = welcome.biomes();
         indexLock.writeLock().lock();
