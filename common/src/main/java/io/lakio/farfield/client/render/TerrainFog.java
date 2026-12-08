@@ -2,6 +2,7 @@ package io.lakio.farfield.client.render;
 
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.config.RenderConfig;
+import io.lakio.farfield.core.render.FogHandOff;
 import io.lakio.farfield.lod.RenderSettings;
 import net.minecraft.client.Camera;
 import net.minecraft.world.effect.MobEffects;
@@ -58,9 +59,6 @@ public final class TerrainFog {
     private TerrainFog() {
     }
 
-    /** A mod's fog ending at least this far, as a share of the far plane, is the edge's fog. */
-    private static final float EDGE_FOG = 0.9F;
-
     private static final int MOVED_OUT = 1;
     private static final int MOD_THICK = 2;
     private static final int THICK_KEPT = 4;
@@ -71,15 +69,15 @@ public final class TerrainFog {
 
     /** One line for each outcome met in a session: a hand-off that logs nothing cannot be checked. */
     private static void log(boolean pushOut, boolean modThick, boolean thick, boolean fluid, boolean effect,
-                            boolean thickAsked, float start, float end, float farPlane) {
+                            boolean thickAsked, float start, float end, float farPlane, float movedStart,
+                            float movedEnd) {
         int outcome = pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
         }
         logged |= outcome;
         Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
-                pushOut ? "moved out to the LOD fog distance, " + LodRenderer.pushedFogStart() + " to "
-                        + LodRenderer.pushedFogEnd() + " blocks"
+                pushOut ? "moved out to the LOD fog distance, " + movedStart + " to " + movedEnd + " blocks"
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
                         : fluid ? "kept in a fluid and taken by the LODs"
@@ -104,18 +102,19 @@ public final class TerrainFog {
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
         // The game's own normal fog, or a mod's: by the edge of the terrain, or closer (its own thick air).
         boolean open = !fluid && !shouldCreateFog && !effect;
-        boolean normal = open && end >= farPlaneDistance * EDGE_FOG && end <= farPlaneDistance;
-        boolean modThick = open && end < farPlaneDistance * EDGE_FOG;
+        boolean normal = open && FogHandOff.isEdgeFog(end, farPlaneDistance);
+        boolean modThick = open && end < farPlaneDistance && !normal;
         int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
                 && LodRenderer.drawsBeyondVanilla();
         if (pushOut) {
-            LodRenderer.pushFog(distance, farPlaneDistance, normal);
-            RenderSystem.setShaderFogStart(LodRenderer.pushedFogStart());
-            RenderSystem.setShaderFogEnd(LodRenderer.pushedFogEnd());
+            double reach = LodRenderer.fogReach();
+            RenderSystem.setShaderFogStart(FogHandOff.movedStart(distance, reach, farPlaneDistance, normal));
+            RenderSystem.setShaderFogEnd(FogHandOff.movedEnd(distance, reach, farPlaneDistance));
         }
         LodRenderer.setFogState(pushOut, fluid || modThick || (thick && !pushOut), shouldCreateFog);
-        log(pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance);
+        log(pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance,
+                RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
     }
     //?}
 
@@ -139,21 +138,22 @@ public final class TerrainFog {
                 && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick) < THICK_END;
         // A mod shortened the ambience fog: by the edge of the terrain it is the edge's fog, closer its own thick air.
         boolean shortened = open && !thick && end < THICK_END;
-        boolean modThick = shortened && !(end >= farPlane * EDGE_FOG && end <= farPlane);
+        boolean modThick = shortened && !FogHandOff.isEdgeFog(end, farPlane);
         boolean normal = open && !thick && !modThick;
         int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
                 && LodRenderer.drawsBeyondVanilla();
         if (pushOut) {
-            LodRenderer.pushFog(distance, farPlane, normal);
-            data.environmentalStart = LodRenderer.pushedFogStart();
-            data.environmentalEnd = LodRenderer.pushedFogEnd();
+            double reach = LodRenderer.fogReach();
+            data.environmentalStart = FogHandOff.movedStart(distance, reach, farPlane, normal);
+            data.environmentalEnd = FogHandOff.movedEnd(distance, reach, farPlane);
             data.renderDistanceStart = data.environmentalStart;
             data.renderDistanceEnd = data.environmentalEnd;
         }
         LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
-        log(pushOut, modThick, thick, fluid, effect, false, start, end, farPlane);
+        log(pushOut, modThick, thick, fluid, effect, false, start, end, farPlane, data.environmentalStart,
+                data.environmentalEnd);
     }
     *///?}
 }

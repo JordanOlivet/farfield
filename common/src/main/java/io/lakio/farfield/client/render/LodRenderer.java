@@ -12,7 +12,6 @@ import io.lakio.farfield.client.sodium.SodiumDistanceRule;
 import io.lakio.farfield.core.storage.LooksCache;
 import io.lakio.farfield.platform.Services;
 import io.lakio.farfield.core.LodKey;
-import io.lakio.farfield.core.config.PushedFog;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
@@ -461,13 +460,6 @@ public final class LodRenderer {
     private static boolean pushedFog;
     private static boolean followVanillaFog;
     private static boolean thickFogDimension;
-    /**
-     * Fog distance meaning no fog: beyond anything drawn, the LODs' farthest
-     * extent included (ADR-143). It was 10 million blocks: past 16 million
-     * drawn, the hidden fog began nearer than the shown one (60 % of the
-     * distance), and hiding the fog showed more of it.
-     */
-    private static final float NO_FOG = (float) (MAX_DISTANCE * 8);
     private double lastSelectionDistance = -1;
     /**
      * The farthest drawn LOD geometry from the camera at the last selection,
@@ -1118,29 +1110,10 @@ public final class LodRenderer {
     }
 
     /**
-     * Moves the game's terrain fog out to a fog distance ({@link PushedFog}).
-     * {@link RenderConfig#FOG_OFF}: no fog.
+     * How far the world lets a view reach, in blocks; the fog ends there too (ADR-191).
      */
-    public static void pushFog(int distance, float farPlane, boolean normal) {
-        if (distance == RenderConfig.FOG_OFF) {
-            pushedFogStart = NO_FOG;
-            pushedFogEnd = NO_FOG * 2;
-            return;
-        }
-        pushedFogEnd = PushedFog.end(distance, INSTANCE.source.reach(), farPlane);
-        pushedFogStart = PushedFog.start(pushedFogEnd, farPlane, normal);
-    }
-
-    /** The fog {@link #pushFog} made, which the fog mixin gives the game; no allocation per frame. */
-    private static float pushedFogStart;
-    private static float pushedFogEnd;
-
-    public static float pushedFogStart() {
-        return pushedFogStart;
-    }
-
-    public static float pushedFogEnd() {
-        return pushedFogEnd;
+    public static double fogReach() {
+        return INSTANCE.source.reach();
     }
 
     /**
