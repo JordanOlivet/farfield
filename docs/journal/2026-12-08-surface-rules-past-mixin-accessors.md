@@ -1,0 +1,55 @@
+# The surface rules found past another mod's accessors
+
+A player asked on the CurseForge page (2026-12-06) for compatibility with "Antarchy dimensions". Antarchy (CurseForge and Modrinth, All Rights Reserved; NeoForge and Fabric for 1.21.1, 26.1 and 26.3, Forge for 1.20.1) adds three dimensions. The check of the mod beside Farfield found two defects of Farfield's own, fixed on their own branches: this one, and the pregeneration tasks of a dimension without preview (`2026-12-08-pregen-waits-without-preview.md`).
+
+## Found
+
+The mod's 2.5.2 jars were read for their data only, and run as they are in dev runs (NeoForge 1.21.1, its six required mods beside it).
+
+- Its dimensions: `antarchy:elythia` has a noise generator and no ceiling (640 blocks high from -64, a sea at 100, its own density function types and biome source); `antarchy:thoraxis` (512 high from -256, the Nether's effects) and `antarchy:cavaryn` (208 high from 0) have a ceiling.
+- Dev server, 2026-12-07: both mods load, no error from Farfield. The three dimensions get their real LODs (`LOD store of antarchy:thoraxis (server) closed: 376 chunks ingested`, 174 for Cavaryn, 170 for Elythia). The preview is built in Elythia; Thoraxis and Cavaryn log `not built (no noise generator, or a ceiling)`.
+- Dev client, 2026-12-08, one run: in Elythia the preview draws to the horizon (304 sections drawn, no open hole 20 s after the teleport, 0.25 ms a frame on the render thread). In Thoraxis and Cavaryn 28 to 45 sections are drawn and 2,888 of the 2,920 chunk columns within 32 chunks hold nothing: only what was visited has LODs, as in the Nether. That is most likely what the player reports, and it is the preview under a ceiling (issue #3), not this subject.
+- **The defect of this subject.** With Antarchy loaded, every dimension, the Overworld included, logged `Noise preview: the surface rules cannot be evaluated column by column (context updates false false, badlands true); the stand-in chunks lay the ground`, and Elythia `the coarse tiles' ground is guessed`. Antarchy declares invokers of the surface rules context's two updates; Mixin adds a method of the same shape to that class for each, so the lookup by shape (ADR-134) found two of each and gave up. Any mod that declares such an invoker does the same.
+- What tells an added method: Mixin leaves the accessor's own annotation on the method it generates, and its merge mark on every method it merges, both kept at run time (read in the Mixin jars of the Gradle cache, Fabric's fork 0.15 to 0.17 and 0.8.5). The synthetic flag does not: the recent versions set it on static accessors only.
+- Elythia's heights (`farfield spike heights`, two places): 0.25 % and 1.2 % of the level-0 samples are more than 8 blocks off the generator's height, against 0.4 % in the Overworld of the same run; a wrong sample is further off there (up to 200 blocks). No pit shows in the 854 x 480 captures. Left as it is.
+- Elythia's coarse tiles cost 4 to 5 s of heights a quarter around its origin (0.15 to 0.6 ms a sample from level 2 up, 0.02 ms in the Overworld), 0.65 s around 5000, -3000. The cost is in the mod's own density functions. Not looked at.
+
+## Done
+
+- Extraction, no behavior changed: the three loops of `SurfaceColumns.resolve` go through `OwnMethods.only` in `core`, the one method of a shape, none when two have it.
+- The fix: when several methods have the shape, `OwnMethods.only` keeps the one that carries no annotation of Mixin's. A single match is kept whatever it carries, so a vanilla method another mod overwrites is still found.
+- 26.3 is not concerned: its `SurfaceColumns` finds these members by name.
+
+## Review
+
+An agent without this session's context read the diff: no bug.
+
+- Fixed: two cases the tests left open (two added methods and none of the class's own; an annotation that is not Mixin's), added and seen failing.
+- Known and left: a vanilla update that one mod overwrites while another declares its invoker gives two annotated methods and none without, so the lookup gives none and the stand-in chunks lay the ground, with the warning, as before this change.
+- Left: the warning does not tell "none found" from "several found". It names which member is missing, which was enough to find this.
+
+## Verified
+
+- `projectCheck` on each of the three commits (BUILD SUCCESSFUL); `OwnMethodsTest` 7 tests, 0 failures.
+- Each new test seen failing: `methodsMixinAddedForOtherModsAreSetAside` failed on the extraction alone (`NullPointerException`, the lookup gave none), before the fix. The six others by a planted bug each, put back after: a single added method no longer kept, several of a shape giving the last one, the shape test inverted, none giving the first method, any annotation counting as Mixin's, no method of the class's own giving the last match.
+- NeoForge 1.21.1 dev server with Antarchy 2.5.2 and its six required mods, this branch: `Noise preview of minecraft:overworld: the surface rules run column by column (ADR-134)`, the same line for `antarchy:elythia`, and no `cannot be evaluated column by column` line (`main` with the same mods logged one).
+- Fabric 1.21.1 dev server with the Fabric jars of the same mods (and MidnightLib, which one of them needs): the same two lines, no warning. Its 93 `ERROR` lines are the game's `No data fixer registered for <entity>`, one per entity of the mods, not Farfield's.
+- Same world, same commands, `main` then this branch back to back, then `main` without the mods (`farfield spike tile`, then `farfield spike coarse <level>` at the same place, which compares a coarse tile's tops with the level-0 tile there):
+
+| Place | `main` with Antarchy | this branch with Antarchy | `main` without Antarchy |
+|---|---|---|---|
+| Elythia, 5000, -3000, level 3: tops matching level 0 | 12.1 % | 96.5 % | (no Elythia) |
+| Elythia, level 6 (4 cells) | 0 % | 100 % | |
+| Overworld, 3000, 3000, level 3 | 50.0 % | 83.2 % | 83.2 % |
+| Elythia, a level-3 quarter | 754 ms (rules 34 ms) | 1,261 ms (rules 567 ms) | |
+| Overworld, a level-3 quarter | 122 ms (rules 8 ms) | 208 ms (rules 62 ms) | 254 ms (rules 90 ms) |
+
+- The level-0 tiles are the same on both sides (3,340 and 21,965 feature columns): their ground comes from the stand-in chunks either way, and the tile spike reports `against the stand-in chunks 0 of 4624 cells differ` for the column by column rules.
+- Cost: the coarse tiles cost what they cost without the mod, since the rules now run where they had fallen back to a guess. In Elythia a coarse quarter takes about half a second more, all of it in the mod's own surface rules. One run per side: the times are single readings, not a measure.
+- A first run of this branch went to the worktree's own run dir, another world: its figures are left out.
+
+## Not verified
+
+- A dev client with this branch: not run. The coarse tops above are what the far tiles draw.
+- Forge 1.20.1 and the 26.1 and 26.2 versions: not run; 26.3 finds these members by name and is not concerned.
+- The player's own pack, and whether its report was about Elythia's far ground at all: most likely it was the two dimensions with a ceiling (issue #3), which this does not change. Their answer is awaited.
