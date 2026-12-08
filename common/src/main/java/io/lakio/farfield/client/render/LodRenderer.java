@@ -226,8 +226,6 @@ public final class LodRenderer {
      */
     private static final long LOOKS_BACKLOG_BUDGET_NANOS = 6_000_000L;
     private static final long LOOKS_FRAME_NANOS = 1_000_000_000L / 60;
-    private static final byte EXISTS = 1;
-    private static final byte ABSENT = 2;
     private static final int TIMER_SLOTS = 4;
     /** GPU timestamps per frame: start, then after the pre-pass, opaque, plant and translucent passes. */
     private static final int TIMESTAMPS = 5;
@@ -519,15 +517,9 @@ public final class LodRenderer {
     private final LongOpenHashSet waitingStore = new LongOpenHashSet();
     /** Sections meshed before the looks of their materials were built: meshed again once they are. */
     private final LongOpenHashSet provisional = new LongOpenHashSet();
-    private final Long2ByteOpenHashMap existence = new Long2ByteOpenHashMap();
     private final ConcurrentLinkedQueue<MeshResult> done = new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<Long> rewritten = new ConcurrentLinkedQueue<>();
-    /** Decoded sections for the mesher threads; the store's writes invalidate them. */
-    private final SectionCache sectionCache = new SectionCache();
-    private final LongConsumer listener = key -> {
-        sectionCache.invalidate(key);
-        rewritten.add(key);
-    };
+    /** The store's sections, its writes and what it holds, as the renderer reads them. */
+    private final SectionSource source = new SectionSource();
     /** Time the mesher threads spent per job, and in it reading sections, since the last stat line. */
     private final java.util.concurrent.atomic.AtomicLong meshNanos = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong meshReadNanos = new java.util.concurrent.atomic.AtomicLong();
@@ -762,15 +754,6 @@ public final class LodRenderer {
     private final LongOpenHashSet realResident = new LongOpenHashSet();
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap realOctants =
             new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
-    /**
-     * The real sections' existence cache belongs to the selection's thread
-     * (ADR-147): the render thread queues the sections the store wrote, and a
-     * clear on a new world.
-     */
-    private final java.util.concurrent.ConcurrentLinkedQueue<Long> existenceOps =
-            new java.util.concurrent.ConcurrentLinkedQueue<>();
-    private final java.util.concurrent.atomic.AtomicBoolean clearExistence =
-            new java.util.concurrent.atomic.AtomicBoolean();
     /** The detail and level lock the next selection takes (set on its thread at its start, ADR-147). */
     private double wantedDetail = Double.NaN;
     private int wantedForcedLevel = -1;
@@ -2607,24 +2590,8 @@ public final class LodRenderer {
             PreviewSelection p = new PreviewSelection(generation);
             p.askedAt = askedAt;
             p.preview = preview;
-            if (clearExistence.getAndSet(false)) {
-                existence.clear();
-            }
-            Long written;
-            while ((written = existenceOps.poll()) != null) {
-                existence.put(written.longValue(), EXISTS);
-            }
-            selector.select(cx, cy, cz, minY, maxY, distance, new LodSelector.Sections() {
-                @Override
-                public boolean exists(long key) {
-                    return streamAt != null ? streamAt.exists(key) : sectionExists(worldAt, key);
-                }
-
-                @Override
-                public boolean pending(long key) {
-                    return streamAt != null && streamAt.indexPending(key);
-                }
-
+            source.beginSelection();
+            selector.select(cx, cy, cz, minY, maxY, distance, source.new Selection(streamAt, worldAt) {
                 @Override
                 public boolean ready(long key) {
                     // A section the selection relies on to descend stays resident even when only its
@@ -2991,7 +2958,7 @@ public final class LodRenderer {
             for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
                 long key = LodKey.pack(level, x, y, z);
                 long preview = PreviewLayer.toPreview(key);
-                boolean exists = stream != null ? stream.exists(key) : storeHas(key);
+                boolean exists = stream != null ? stream.exists(key) : source.storeHas(world, key);
                 if (!exists && !resident.containsKey(key) && !resident.containsKey(preview) && !drawn.contains(preview)) {
                     continue;
                 }
@@ -3300,34 +3267,6 @@ public final class LodRenderer {
         return PreviewLayer.drawLevel(key);
     }
 
-    /** Whether the store holds a real section, read directly (debug lines). Render thread. */
-    private boolean storeHas(long key) {
-        try {
-            return world != null && world.exists(key);
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    /** Whether the store holds a real section; the selection's thread, its cache (ADR-147). */
-    private boolean sectionExists(LodWorld w, long key) {
-        if (w == null) {
-            return false;
-        }
-        byte known = existence.get(key);
-        if (known != 0) {
-            return known == EXISTS;
-        }
-        boolean exists;
-        try {
-            exists = w.exists(key);
-        } catch (IOException e) {
-            exists = false;
-        }
-        existence.put(key, exists ? EXISTS : ABSENT);
-        return exists;
-    }
-
     private void logStats(int count) {
         nextStats = System.nanoTime() + STATS_INTERVAL_NANOS;
         int jobs = meshJobs.getAndSet(0);
@@ -3335,7 +3274,7 @@ public final class LodRenderer {
         long readNanos = meshReadNanos.getAndSet(0);
         long cpuNanos = meshCpuNanos.getAndSet(0);
         long waitNanos = meshWaitNanos.getAndSet(0);
-        long[] cacheCounts = sectionCache.takeCounts();
+        long[] cacheCounts = source.takeCounts();
         if (windowJobs.total() > 0 && RenderSettings.performanceLogs()) {
             Farfield.LOG.info("LOD mesh jobs: {}", windowJobs.text());
         }
@@ -3432,7 +3371,7 @@ public final class LodRenderer {
 
     private void switchWorld(LodWorld next) {
         if (world != null) {
-            world.removeListener(listener);
+            world.removeListener(source.listener);
         }
         generation.incrementAndGet();
         for (Resident r : resident.values()) {
@@ -3464,16 +3403,13 @@ public final class LodRenderer {
             previewPartial.clear();
         }
         provisional.clear();
-        clearExistence.set(true); // the selection's cache (ADR-147)
-        existenceOps.clear();
-        sectionCache.clear();
+        source.forget();
         drawList.clear();
         wanted.clear();
         wantOrder.clear();
         wantCursor = 0;
         lastCamX = Double.NaN; // the first frame of a world is a join, not a teleport
         done.clear();
-        rewritten.clear();
         neighborWrites.clear();
         colors.reset();
         tints.reset();
@@ -3494,7 +3430,7 @@ public final class LodRenderer {
         previewResult = new PreviewSelection(previewGeneration);
         previewLayer.attach(next);
         if (world != null) {
-            world.addListener(listener);
+            world.addListener(source.listener);
             Farfield.LOG.info("LOD renderer attached to a LOD store");
             if (refineRatio != WantOrder.REFINE_RATIO) {
                 Farfield.LOG.info("LOD refinement ratio: {} (farfield.refineRatio)", refineRatio);
@@ -3591,10 +3527,10 @@ public final class LodRenderer {
         return THREADS.isCurrentThreadCpuTimeSupported() ? THREADS.getCurrentThreadCpuTime() : 0;
     }
 
-    /** A stored section through {@link #sectionCache}, timed for the stat line; null when not stored. */
+    /** A stored section through {@link #source}, timed for the stat line; null when not stored. */
     private LodSection readSection(LodWorld w, long key) throws IOException {
         long start = System.nanoTime();
-        LodSection section = sectionCache.read(w, key);
+        LodSection section = source.read(w, key);
         meshReadNanos.addAndGet(System.nanoTime() - start);
         return section;
     }
@@ -3864,8 +3800,7 @@ public final class LodRenderer {
         }
         Long key;
         long restNow = System.nanoTime();
-        while ((key = rewritten.poll()) != null) {
-            existenceOps.add(key); // the selection's cache learns it (ADR-147)
+        while ((key = source.pollWritten()) != null) {
             selectionDirty = true;
             if (resident.containsKey(key.longValue())) {
                 markStale(key.longValue(), MeshJobs.REAL_WRITTEN);
