@@ -51,7 +51,9 @@ import net.minecraft.world.ticks.ProtoChunkTicks;
  * <p>{@code SurfaceRules.Context}, its two updates, the rules' {@code
  * tryApply} and {@code SurfaceSystem.erodedBadlandsExtension} are not
  * public; they are found by the shape of their parameters, which holds
- * under every mapping. When one is missing, {@link #create} returns null and
+ * under every mapping. Another mod's accessor of one of them has the same
+ * shape, once Mixin has added it to the class: {@link OwnMethods} sets those
+ * aside. When one is missing, {@link #create} returns null and
  * the stand-in chunks lay the ground as before.
  */
 final class SurfaceColumns {
