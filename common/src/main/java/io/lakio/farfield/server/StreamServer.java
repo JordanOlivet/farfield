@@ -137,6 +137,7 @@ public final class StreamServer {
         volatile int session = -1;
         volatile ResourceKey<Level> dimension;
         volatile LodWorld world;
+        volatile io.lakio.farfield.core.world.WorldWrap wrap; // its loop (R-23), null for an endless world
         /** Keys of each table the client holds; guarded by this. */
         int blockStatesSent;
         int biomesSent;
@@ -278,6 +279,7 @@ public final class StreamServer {
             p.out.clear();
             p.dimension = dimension;
             p.world = world;
+            p.wrap = io.lakio.farfield.compat.ExoticWorlds.wrapOf(sp.level());
             boolean sameStore = hello.epoch() == epoch;
             p.blockStatesSent = sameStore ? clampKeys(hello.blockStates(), world.blockStates()) : 0;
             p.biomesSent = sameStore ? clampKeys(hello.biomes(), world.biomes()) : 0;
@@ -346,7 +348,7 @@ public final class StreamServer {
     private void index(ServerPlayer sp, StreamProtocol.IndexRequest request) {
         Player p = current(sp, request.session());
         if (p == null || request.level() < 0 || request.level() >= LodWorld.LEVELS
-                || !regionInRange(sp, request.level(), request.rx(), request.rz())) {
+                || !regionInRange(p.wrap, request.level(), request.rx(), request.rz(), sp.getX(), sp.getZ())) {
             return;
         }
         readers.execute(() -> {
@@ -405,7 +407,7 @@ public final class StreamServer {
                 if (p.session != fetch.session()) {
                     return;
                 }
-                if (!inRange(key, px, pz) || !config.fullData() && underSurface(p.world, key)) {
+                if (!inRange(p.wrap, key, px, pz) || !config.fullData() && underSurface(p.world, key)) {
                     p.out.add(new StreamProtocol.Answer(StreamProtocol.ABSENT, fetch.session(), key).encode());
                     continue;
                 }
@@ -579,29 +581,25 @@ public final class StreamServer {
         return hiddenKeys(world, level, rx, rz, keys, versions).contains(key);
     }
 
-    /** Whether a section lies within the radius around a player (horizontally, its nearest edge). */
-    private boolean inRange(long key, double px, double pz) {
+    /**
+     * Whether a section lies within the radius around a player (horizontally, its nearest edge),
+     * around the world when it loops ({@code wrap}, null for an endless one).
+     */
+    private boolean inRange(io.lakio.farfield.core.world.WorldWrap wrap, long key, double px, double pz) {
         int size = LodSection.SIZE << LodKey.level(key);
         double x0 = (double) LodKey.x(key) * size;
         double z0 = (double) LodKey.z(key) * size;
-        double dx = Math.max(0, Math.max(x0 - px, px - (x0 + size)));
-        double dz = Math.max(0, Math.max(z0 - pz, pz - (z0 + size)));
         double r = config.radiusBlocks();
-        return dx * dx + dz * dz <= r * r;
+        return io.lakio.farfield.core.world.WorldWrap.boxDistanceSquared(wrap, x0, z0, size, px, pz) <= r * r;
     }
 
-    private boolean regionInRange(ServerPlayer sp, int level, int rx, int rz) {
-        return regionInRange(level, rx, rz, sp.getX(), sp.getZ());
-    }
-
-    private boolean regionInRange(int level, int rx, int rz, double px, double pz) {
+    private boolean regionInRange(io.lakio.farfield.core.world.WorldWrap wrap, int level, int rx, int rz, double px,
+            double pz) {
         long size = (long) LodSection.SIZE << level << SectionStore.REGION_SHIFT;
         double x0 = (double) rx * size;
         double z0 = (double) rz * size;
-        double dx = Math.max(0, Math.max(x0 - px, px - (x0 + size)));
-        double dz = Math.max(0, Math.max(z0 - pz, pz - (z0 + size)));
         double r = config.radiusBlocks();
-        return dx * dx + dz * dz <= r * r;
+        return io.lakio.farfield.core.world.WorldWrap.boxDistanceSquared(wrap, x0, z0, size, px, pz) <= r * r;
     }
 
     /**
@@ -624,7 +622,7 @@ public final class StreamServer {
             double pz = p.player.getZ();
             List<Long> near = new ArrayList<>();
             for (long r : due) {
-                if (regionInRange(LodKey.level(r), LodKey.x(r), LodKey.z(r), px, pz)) {
+                if (regionInRange(p.wrap, LodKey.level(r), LodKey.x(r), LodKey.z(r), px, pz)) {
                     near.add(r);
                 }
             }
@@ -701,11 +699,9 @@ public final class StreamServer {
         double z0 = (double) LodKey.z(key) * size;
         double px = p.player.getX();
         double pz = p.player.getZ();
-        double dx = Math.max(0, Math.max(x0 - px, px - (x0 + size)));
-        double dz = Math.max(0, Math.max(z0 - pz, pz - (z0 + size)));
         double r = Math.min(config.radiusBlocks(),
                 StreamProtocol.Hint.drawDistance(level, LodWorld.LEVELS, p.detail) * PUSH_MARGIN + size);
-        return dx * dx + dz * dz <= r * r;
+        return io.lakio.farfield.core.world.WorldWrap.boxDistanceSquared(p.wrap, x0, z0, size, px, pz) <= r * r;
     }
 
     /** Starts reading a player's next pushes when its queue runs low. Server thread. */
