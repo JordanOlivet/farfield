@@ -32,3 +32,11 @@ Fabric 1.21.1, Exotic Worlds 1.5.5 (Modrinth, its SHA-512 checked), Fabric Loade
 - D.4: no message to the mod's author for now; the user will ask them if the public API alone gets hard.
 - D.3, once explained: the presets first; on a width a level's span does not divide, that level's sections across the edge are not drawn.
 - R-23 goes to v1.4.0, on the user's word. The same day, the user moved R-1, R-2 and R-3 out of v1.4.0 into "Not scheduled", since they wait on other mods' authors and do not move.
+
+## A.1 and A.2 (2026-12-07, branch `feat/exotic-worlds`)
+
+- The mod's public API (v1, read from its 1.5.5 jar's signatures): a shape answers which axes loop, their bounds and widths in blocks, folds a position, and folds it with an orientation, which tells whether the world is mirrored at an edge. Its own shapes are the torus and the cylinder, with an option that moves X at each lap along Z; none mirrors, but its API leaves room for shapes of other mods that do.
+- `WorldWrap` in `core`: the looping axes, their bounds, and the X move per lap along Z. It folds a block into the world, gives the copy of a block nearest a reference (trying one lap more and less along Z, since the move along X can bring another lap nearer), the squared distance to that copy, and folds a section key or moves it to its copy nearest a reference. A section that crosses an edge, or that a move would put off the section grid (a width or a lap move not a multiple of its span), answers "not whole": not drawn past the edge (D.3).
+- `ExoticWorlds` in `common/compat`: finds the mod by a class of its API as a resource, then reads the shape by reflection through the API, the server's for a server level and the one the server declared for a client level. The X move per lap is measured by folding a block one lap past the Z edge, so its sign follows the mod's own rule. A shape that mirrors at an edge, or an API that answers otherwise than expected, logs a warning and leaves the world drawn as an endless one.
+- `LodLevel` holds the wrap; `LodPipeline` logs `LOD store of <dimension> (<side>): the world wraps around (Exotic Worlds), <shape>` when it opens the store.
+- Not run yet: the user was running performance tests on the PC and asked for nothing heavy, so no Gradle run; the tests and the compile wait for the PC.

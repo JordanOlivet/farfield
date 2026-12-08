@@ -30,10 +30,10 @@ Fabric 1.21.1, Exotic Worlds 1.5.5, a dev server with a `torus_small` world (X a
 
 ## Steps
 
-- [ ] A.1 Detection: a `compat` class reads the mod's shape by reflection through its public API, server and client, with nothing loaded when the mod is absent; one `info` line names the shape of each dimension it applies to.
-- [ ] A.2 The folding arithmetic in `core` (pure, unit tested): fold a block, a chunk and a section key into the world, nearest copy from a reference, shortest delta, the X shift of a toroidal world, and which sections cross the edge.
+- [~] A.1 Detection (written, `compat/ExoticWorlds` and the `LOD store of ...: the world wraps around` line; remains: compile, and the line seen in a dev run): a `compat` class reads the mod's shape by reflection through its public API, server and client, with nothing loaded when the mod is absent; one `info` line names the shape of each dimension it applies to.
+- [~] A.2 The folding arithmetic in `core` (written, `core/world/WorldWrap` and its tests; remains: the tests run and each seen failing once): fold a block, a chunk and a section key into the world, nearest copy from a reference, shortest delta, the X shift of a toroidal world, and which sections cross the edge.
 - [ ] B.1 Client requests: the client folds a region or section position before asking the server, and stores the answer under the position in its own frame.
-- [ ] B.2 Server pushes (ADR-075): a section pushed to a client is moved to the copy nearest that client's player.
+- [ ] B.2 Server pushes (ADR-075): a section pushed to a client is moved to the copy nearest that client's player. The client does it on receipt, against its own player's position, so the server stays in the world's own frame and needs no frame of each client.
 - [ ] B.3 Server checks: the radius check on requests and the "where the client draws its level" test measure the shortest distance around the world, not the raw one.
 - [ ] B.4 Crossing the edge: the client's view keeps its LODs when the player moves by a whole width, instead of dropping and fetching them again.
 - [ ] B.5 The draw distance on a shaped world, as D.2 decides.
