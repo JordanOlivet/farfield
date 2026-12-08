@@ -1,0 +1,139 @@
+package io.lakio.farfield.core.world;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.SplittableRandom;
+
+import static io.lakio.farfield.core.world.WorldWrap.NOT_WHOLE;
+import static io.lakio.farfield.core.world.WorldWrap.pack;
+import static io.lakio.farfield.core.world.WorldWrap.x;
+import static io.lakio.farfield.core.world.WorldWrap.z;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WorldWrapTest {
+
+    /** Exotic Worlds' small torus preset: X and Z from -512 to 511. */
+    private static final WorldWrap SMALL_TORUS = WorldWrap.of(true, -512, 1024, true, -512, 1024, 0);
+    /** A cylinder looping on X only, 992 blocks wide: not a multiple of a 64-block section. */
+    private static final WorldWrap ODD_CYLINDER = WorldWrap.of(true, -496, 992, false, 0, 0, 0);
+    /** A torus whose X moves 64 blocks at each lap along Z. */
+    private static final WorldWrap SHIFTED_TORUS = WorldWrap.of(true, -512, 1024, true, -512, 1024, 64);
+
+    @Test
+    void foldsPositionsPastEitherEdgeBackIntoTheWorld() {
+        assertEquals(pack(-504, 0), SMALL_TORUS.fold(520, 0));
+        assertEquals(pack(511, 0), SMALL_TORUS.fold(-513, 0));
+        assertEquals(pack(100, -504), SMALL_TORUS.fold(100, 520));
+        assertEquals(pack(-512, 511), SMALL_TORUS.fold(-512, 511));
+        assertEquals(pack(-512, 511), SMALL_TORUS.fold(-512 + 3 * 1024, 511 - 5 * 1024));
+    }
+
+    @Test
+    void leavesTheAxisThatDoesNotLoopAlone() {
+        assertEquals(pack(-472, 40_000), ODD_CYLINDER.fold(520, 40_000));
+        assertEquals(pack(0, -9_999_999), ODD_CYLINDER.fold(992, -9_999_999));
+    }
+
+    @Test
+    void movesAlongXAtEachLapAlongZ() {
+        // The block at (x, z + width) is the block at (x + shift, z).
+        assertEquals(pack(64, -512), SHIFTED_TORUS.fold(0, 512));
+        assertEquals(pack(-64, -512), SHIFTED_TORUS.fold(0, -1536));
+        assertEquals(pack(-480, -512), SHIFTED_TORUS.fold(480, 512));
+    }
+
+    @Test
+    void foldedPositionsStayInsideTheWorldAndFoldToThemselves() {
+        SplittableRandom random = new SplittableRandom(7);
+        for (WorldWrap wrap : new WorldWrap[] {SMALL_TORUS, SHIFTED_TORUS}) {
+            for (int i = 0; i < 100_000; i++) {
+                int x = random.nextInt(-5_000_000, 5_000_000);
+                int z = random.nextInt(-5_000_000, 5_000_000);
+                long folded = wrap.fold(x, z);
+                assertTrue(x(folded) >= -512 && x(folded) < 512, "x " + x(folded));
+                assertTrue(z(folded) >= -512 && z(folded) < 512, "z " + z(folded));
+                assertEquals(folded, wrap.fold(x(folded), z(folded)));
+            }
+        }
+    }
+
+    @Test
+    void theNearestCopyIsAcrossTheEdgeForAPlayerBesideIt() {
+        assertEquals(pack(520, 0), SMALL_TORUS.nearestCopy(-504, 0, 500, 0));
+        assertEquals(pack(-504, 0), SMALL_TORUS.nearestCopy(-504, 0, 0, 0));
+        assertEquals(pack(-504 + 2048, 30), SMALL_TORUS.nearestCopy(-504, 30, 1700, 10));
+        assertEquals(400, SMALL_TORUS.distanceSquared(-504, 0, 500, 0));
+    }
+
+    @Test
+    void theNearestCopyIsACopyAndNoOtherCopyIsNearer() {
+        SplittableRandom random = new SplittableRandom(11);
+        for (WorldWrap wrap : new WorldWrap[] {SMALL_TORUS, SHIFTED_TORUS, ODD_CYLINDER}) {
+            for (int i = 0; i < 20_000; i++) {
+                int x = random.nextInt(-3_000, 3_000);
+                int z = random.nextInt(-3_000, 3_000);
+                int refX = random.nextInt(-3_000, 3_000);
+                int refZ = random.nextInt(-3_000, 3_000);
+                long copy = wrap.nearestCopy(x, z, refX, refZ);
+                assertEquals(wrap.fold(x, z), wrap.fold(x(copy), z(copy)));
+                long found = squared(x(copy) - refX, z(copy) - refZ);
+                for (int a = -4; a <= 4; a++) {
+                    for (int k = wrap.loopsZ() ? -4 : 0; k <= (wrap.loopsZ() ? 4 : 0); k++) {
+                        int otherX = x(copy) + a * wrap.widthX() - k * (wrap == SHIFTED_TORUS ? 64 : 0);
+                        int otherZ = z(copy) + k * wrap.widthZ();
+                        assertFalse(squared(otherX - refX, otherZ - refZ) < found,
+                                "copy (" + otherX + ", " + otherZ + ") nearer than " + x(copy) + ", " + z(copy));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void foldsAWholeSectionPastTheEdge() {
+        // Level 0, 32 blocks: x 512 to 543 is x -512 to -481.
+        assertEquals(pack(-16, 3), SMALL_TORUS.foldSection(0, 16, 3));
+        // Level 3, 256 blocks: x 512 to 767 is x -512 to -257, z -1024 to -769 is z 0 to 255.
+        assertEquals(pack(-2, 0), SMALL_TORUS.foldSection(3, 2, -4));
+        assertEquals(pack(-1, -1), SMALL_TORUS.foldSection(4, 1, -1));
+    }
+
+    @Test
+    void aSectionAcrossTheEdgeIsNotWhole() {
+        // Level 5, 1,024 blocks: x 0 to 1023 holds the world's east half and a copy of its west half.
+        assertEquals(NOT_WHOLE, SMALL_TORUS.foldSection(5, 0, 0));
+        // Level 1, 64 blocks: x 448 to 511 crosses the edge at 496.
+        assertEquals(NOT_WHOLE, ODD_CYLINDER.foldSection(1, 7, 0));
+    }
+
+    @Test
+    void aSectionMovedByLessThanItsSpanIsNotWhole() {
+        // 992 blocks are 31 sections of 32 but 15.5 sections of 64.
+        assertEquals(pack(-15, 5), ODD_CYLINDER.foldSection(0, 16, 5));
+        assertEquals(NOT_WHOLE, ODD_CYLINDER.foldSection(1, 8, 5));
+        // A lap shift of 64 blocks moves a 64-block section by one, a 128-block one by half.
+        assertEquals(pack(1, -8), SHIFTED_TORUS.foldSection(1, 0, 8));
+        assertEquals(NOT_WHOLE, SHIFTED_TORUS.foldSection(2, 0, 4));
+    }
+
+    @Test
+    void theNearestSectionCopyFollowsThePlayerAcrossTheEdge() {
+        assertEquals(pack(16, 0), SMALL_TORUS.nearestSectionCopy(0, -16, 0, 500, 0));
+        assertEquals(pack(-16, 0), SMALL_TORUS.nearestSectionCopy(0, -16, 0, -400, 0));
+        assertEquals(NOT_WHOLE, ODD_CYLINDER.nearestSectionCopy(1, -7, 0, 480, 0));
+        assertEquals(pack(-15 + 31, 0), ODD_CYLINDER.nearestSectionCopy(0, -15, 0, 480, 0));
+    }
+
+    @Test
+    void refusesAWrapWithNoLoopingAxisOrNoWidth() {
+        assertThrows(IllegalArgumentException.class, () -> WorldWrap.of(false, 0, 0, false, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> WorldWrap.of(true, 0, 0, false, 0, 0, 0));
+    }
+
+    private static long squared(long dx, long dz) {
+        return dx * dx + dz * dz;
+    }
+}
