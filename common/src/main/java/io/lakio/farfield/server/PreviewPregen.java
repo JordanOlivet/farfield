@@ -83,7 +83,11 @@ final class PreviewPregen {
         }
         PreviewPregen p = new PreviewPregen(file, config.pregenPausesForPlayers(), tasks);
         int radius = config.previewSpawnRadius();
-        if (server.isDedicatedServer() && radius > 0 && !LodServer.excluded(server.overworld())) {
+        String refusal = PreviewDimension.refusal(server.overworld());
+        if (server.isDedicatedServer() && radius > 0 && refusal != null) {
+            Farfield.LOG.info("Noise preview pregen spawn: no task, no preview is built in minecraft:overworld ({})",
+                    refusal);
+        } else if (server.isDedicatedServer() && radius > 0) {
             BlockPos spawn = Mc.spawnPos(server.overworld());
             PregenTasks.Task old = tasks.get(PregenTasks.SPAWN);
             boolean same = old != null && old.centerX() == spawn.getX() && old.centerZ() == spawn.getZ()
