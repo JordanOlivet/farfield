@@ -1,5 +1,6 @@
 package io.lakio.farfield.client.render;
 
+import io.lakio.farfield.Farfield;
 import io.lakio.farfield.compat.ExoticWorlds;
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.world.WorldWrap;
@@ -38,7 +39,12 @@ final class SectionFrame {
     /** The frame of a level: {@link #PLAIN} unless a mod wraps it around. */
     static SectionFrame of(Level level) {
         WorldWrap wrap = ExoticWorlds.wrapOf(level);
-        return wrap == null ? PLAIN : new SectionFrame(wrap);
+        if (wrap == null) {
+            return PLAIN;
+        }
+        Farfield.LOG.info("LOD renderer: {} wraps around ({}): its LODs are drawn past its edge, up to {} blocks away",
+                level.dimension().location(), wrap, wrap.viewBlocks());
+        return new SectionFrame(wrap);
     }
 
     /** The store's key of the renderer's section {@code key}, or {@link #NONE}. */
