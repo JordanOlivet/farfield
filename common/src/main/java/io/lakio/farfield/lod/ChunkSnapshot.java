@@ -3,6 +3,7 @@ package io.lakio.farfield.lod;
 import io.lakio.farfield.compat.Mc;
 import io.lakio.farfield.core.anvil.ChunkData;
 import io.lakio.farfield.core.anvil.SectionData;
+import io.lakio.farfield.core.world.WorldWrap;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.Level;
@@ -82,7 +83,17 @@ final class ChunkSnapshot {
     /** Converts to engine ids of {@code level}'s LOD world. Any thread. */
     ChunkData fill(LodLevel level, Scratch scratch) {
         ChunkData chunk = scratch.chunk;
-        chunk.beginLive(chunkX, chunkZ);
+        int x = chunkX;
+        int z = chunkZ;
+        WorldWrap wrap = level.wrap();
+        if (wrap != null) {
+            // A client gets a wrapped world's chunks in the game's frame, past the edge too (R-23, C.2);
+            // the store holds each chunk once, at its place in the world. Its bounds are whole chunks.
+            long folded = wrap.fold(chunkX << 4, chunkZ << 4);
+            x = WorldWrap.x(folded) >> 4;
+            z = WorldWrap.z(folded) >> 4;
+        }
+        chunk.beginLive(x, z);
         for (int i = 0; i < states.length; i++) {
             SectionData section = chunk.addLiveSection(minSection + i);
             fillBlocks(level, states[i], section, scratch);
