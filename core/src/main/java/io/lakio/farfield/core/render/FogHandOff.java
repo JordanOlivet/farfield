@@ -1,0 +1,64 @@
+package io.lakio.farfield.core.render;
+
+import io.lakio.farfield.core.config.RenderConfig;
+
+/**
+ * The distances of the fog hand-off with the game's terrain (ADR-011): where
+ * the game's terrain fog goes while LODs are drawn. The game's own fog, and a
+ * mod's that still ends by the edge of the game's terrain, moves out to the
+ * player's fog distance (ADR-034, ADR-181).
+ */
+public final class FogHandOff {
+
+    /** A fog ending at least this far, as a share of the far plane, is the edge's fog (ADR-181). */
+    private static final float EDGE_FOG = 0.9f;
+
+    /**
+     * Fog distance meaning no fog: beyond anything drawn, the LODs' farthest
+     * extent included (ADR-143). It was 10 million blocks: past 16 million
+     * drawn, the hidden fog began nearer than the shown one (60 % of the
+     * distance), and hiding the fog showed more of it.
+     */
+    private static final float NO_FOG = (float) (RenderConfig.MAX_FOG_DISTANCE * 8.0);
+
+    private FogHandOff() {
+    }
+
+    /** Whether a fog ending at {@code end} hides the edge of the game's terrain, as the game's own does. */
+    public static boolean isEdgeFog(float end, float farPlane) {
+        return end >= farPlane * EDGE_FOG && end <= farPlane;
+    }
+
+    /**
+     * Where the moved fog starts: at 60 % of its end; for normal fog never
+     * before vanilla's own fog start, so near terrain stays as clear as
+     * without LODs.
+     *
+     * @param distance the player's fog distance in blocks, or {@link RenderConfig#FOG_OFF}
+     * @param reach    how far the world lets a view reach, in blocks (ADR-191)
+     * @param normal   the fog of a dimension without thick fog
+     */
+    public static float movedStart(int distance, double reach, float farPlane, boolean normal) {
+        if (distance == RenderConfig.FOG_OFF) {
+            return NO_FOG;
+        }
+        float end = movedEnd(distance, reach, farPlane);
+        float start = end * 0.6f;
+        if (normal) {
+            start = Math.max(start, farPlane - Math.max(4f, Math.min(64f, farPlane / 10f)));
+        }
+        return Math.min(start, end);
+    }
+
+    /**
+     * Where the moved fog is opaque: at the fog distance, or where a world
+     * that wraps around stops the view (ADR-191), never closer than the far
+     * plane. The fog turned off stays off in such a world too.
+     */
+    public static float movedEnd(int distance, double reach, float farPlane) {
+        if (distance == RenderConfig.FOG_OFF) {
+            return NO_FOG * 2;
+        }
+        return Math.max((float) Math.min(distance, reach), farPlane);
+    }
+}
