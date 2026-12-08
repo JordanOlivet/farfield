@@ -61,3 +61,17 @@ Verified: `:core:test`, with 3 new tests of `WorldWrap` and 1 of `LodSelector` (
 Not measured: the selector's visit asks one more question per section (`crossing`, false at once in an endless world); it is a hot path, and no benchmark covers the selector.
 
 Not verified: everything in game. Next: a dev server and a dev client on Fabric 1.21.1 with the mod, a flight across the edge.
+
+## B in a client run (2026-12-08)
+
+The worktree's Fabric 1.21.1 dev server and dev client with the mod's 1.5.5 (Fabric Loader 0.20.1), the small torus world, the client's preview off, window minimized, driven by Rehearsal; 4 min of commands. Two generated flights: east from x 400 to 700 at y 180 (across the edge at 512), then back west.
+
+- Client: `LOD renderer: minecraft:overworld wraps around (torus, X from -512 over 1024 blocks, Z from -512 over 1024 blocks): its LODs are drawn past its edge, up to 512 blocks away`, after `LOD streaming from the server`. No error, no mixin failure, no `Client mode` line.
+- From x 420 looking east, with the LODs: the sea runs on past the edge with no seam, and the land generated around the world's origin stands in the distance, seen across the edge. Without the LODs: the game's own chunks only.
+- The flight: the client's x went from 400 to 700 with no refusal and no `moved too quickly` on the server. Past the edge the view ahead is one continuous land, drawn at levels 0 and 1 (the level colors), joined to the game's chunks. The stream's line during the flight: `67 sections, 67 of them pushed`, then 180, as the new terrain came.
+- The way back west: the same, the other way round.
+- The land stops at the last generated chunk with a bare wall: the world was new, and the preview is off (D.1). A world generated whole shows none; the view then ends at 512 blocks, with no fog over that end.
+- `debug here` from x 700 named a level-3 section meshed 580 blocks away: a child asked for by its parent's split, never drawn, as in an endless world.
+- After the run: the mod's jar removed from both run dirs, the server's `tail` stopped, no game JVM left.
+
+Not verified: B.3 on a world wider than the stream radius; NeoForge; the 26.x versions; single player; client mode (C.2).
