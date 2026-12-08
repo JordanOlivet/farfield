@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import java.lang.reflect.Method;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 class OwnMethodsTest {
 
@@ -29,6 +30,41 @@ class OwnMethodsTest {
 
         void resize(int width, int height) {
         }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class WithAnotherModsAccessors {
+        void move(int x, int z) {
+        }
+
+        @Invoker
+        void othermod$move(int x, int z) {
+        }
+
+        @Invoker
+        void thirdmod$callMove(int x, int z) {
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class OnlyAnAddedMethod {
+        @Invoker
+        void othermod$move(int x, int z) {
+        }
+    }
+
+    @Test
+    void methodsMixinAddedForOtherModsAreSetAside() {
+        Method found = OwnMethods.only(WithAnotherModsAccessors.class.getDeclaredMethods(), TWO_INTS);
+
+        assertEquals("move", found.getName());
+    }
+
+    @Test
+    void aMethodMixinAddedIsKeptWhenItIsTheOnlyOne() {
+        Method found = OwnMethods.only(OnlyAnAddedMethod.class.getDeclaredMethods(), TWO_INTS);
+
+        assertEquals("othermod$move", found.getName());
     }
 
     @Test
