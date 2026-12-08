@@ -128,6 +128,46 @@ class WorldWrapTest {
     }
 
     @Test
+    void givesTheCopiesOfASectionAroundAPlayer() {
+        java.util.Set<Long> copies = new java.util.HashSet<>();
+        SMALL_TORUS.sectionCopies(0, -16, 0, 500, 0, copies::add);
+        java.util.Set<Long> expected = new java.util.HashSet<>();
+        for (int sx : new int[] {-16, 16, 48}) {
+            for (int sz : new int[] {-32, 0, 32}) {
+                expected.add(pack(sx, sz));
+            }
+        }
+        assertEquals(expected, copies);
+        // 992 blocks are 15.5 sections of 64: the copy one lap away is off the grid, the one two laps away on it.
+        copies.clear();
+        ODD_CYLINDER.sectionCopies(1, -7, 0, 480, 0, copies::add);
+        assertEquals(java.util.Set.of(pack(-7, 0), pack(24, 0)), copies);
+        // A section across the edge is not one section anywhere.
+        copies.clear();
+        SMALL_TORUS.sectionCopies(5, 0, 0, 100, 100, copies::add);
+        assertTrue(copies.isEmpty(), copies.toString());
+    }
+
+    @Test
+    void measuresTheDistanceToASquareAroundTheWorld() {
+        assertEquals(64, WorldWrap.boxDistanceSquared(null, 0, 0, 32, 40, 10));
+        // The west edge's section is 12 blocks east of a player near the east edge, in any lap.
+        assertEquals(144, WorldWrap.boxDistanceSquared(SMALL_TORUS, -512, 0, 32, 500, 16));
+        assertEquals(144, WorldWrap.boxDistanceSquared(SMALL_TORUS, -512, 0, 32, 500 + 3 * 1024, 16 - 2 * 1024));
+        assertEquals(0, WorldWrap.boxDistanceSquared(SMALL_TORUS, -512, 0, 32, 1024 - 500, 1024 + 5));
+        // One lap along Z, the square stands 64 blocks further west.
+        assertEquals(4900, WorldWrap.boxDistanceSquared(SHIFTED_TORUS, 0, -512, 64, 70, 520));
+        assertEquals(40_000 * 40_000L, WorldWrap.boxDistanceSquared(ODD_CYLINDER, 0, 0, 32, 10, 40_032));
+    }
+
+    @Test
+    void aViewReachesHalfTheNarrowestLoop() {
+        assertEquals(512, SMALL_TORUS.viewBlocks());
+        assertEquals(496, ODD_CYLINDER.viewBlocks());
+        assertEquals(128, WorldWrap.of(true, -128, 256, true, -512, 1024, 0).viewBlocks());
+    }
+
+    @Test
     void refusesAWrapWithNoLoopingAxisOrNoWidth() {
         assertThrows(IllegalArgumentException.class, () -> WorldWrap.of(false, 0, 0, false, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> WorldWrap.of(true, 0, 0, false, 0, 0, 0));
