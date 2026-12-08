@@ -53,6 +53,37 @@ class OwnMethodsTest {
         }
     }
 
+    @SuppressWarnings("unused")
+    private static final class TwoAddedMethods {
+        @Invoker
+        void othermod$move(int x, int z) {
+        }
+
+        @Invoker
+        void thirdmod$move(int x, int z) {
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class TwoOfItsOwnOneAnnotated {
+        void move(int x, int z) {
+        }
+
+        @Deprecated
+        void resize(int width, int height) {
+        }
+    }
+
+    @Test
+    void twoMethodsMixinAddedGiveNone() {
+        assertNull(OwnMethods.only(TwoAddedMethods.class.getDeclaredMethods(), TWO_INTS));
+    }
+
+    @Test
+    void anAnnotationThatIsNotMixinsSetsNothingAside() {
+        assertNull(OwnMethods.only(TwoOfItsOwnOneAnnotated.class.getDeclaredMethods(), TWO_INTS));
+    }
+
     @Test
     void methodsMixinAddedForOtherModsAreSetAside() {
         Method found = OwnMethods.only(WithAnotherModsAccessors.class.getDeclaredMethods(), TWO_INTS);
