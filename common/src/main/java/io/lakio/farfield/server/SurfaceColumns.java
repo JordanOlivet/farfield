@@ -3,6 +3,7 @@ package io.lakio.farfield.server;
 import io.lakio.farfield.compat.Palettes;
 
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.util.OwnMethods;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -262,32 +263,20 @@ final class SurfaceColumns {
             warn("no surface rules context");
             return null;
         }
-        Method updateXZ = null;
-        Method updateY = null;
-        for (Method m : context.getDeclaringClass().getDeclaredMethods()) {
+        //? if >=26.2 {
+        /*// Since 26.2 the Y update takes the block's height only: X and Z stay those of updateXZ.
+        int updateYInts = 4;
+        *///?} else {
+        int updateYInts = 6;
+        //?}
+        Method[] contextMethods = context.getDeclaringClass().getDeclaredMethods();
+        Method updateXZ = OwnMethods.only(contextMethods, m -> isUpdate(m, 2));
+        Method updateY = OwnMethods.only(contextMethods, m -> isUpdate(m, updateYInts));
+        Method badlands = OwnMethods.only(SurfaceSystem.class.getDeclaredMethods(), m -> {
             Class<?>[] p = m.getParameterTypes();
-            if (m.getReturnType() != void.class || java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
-                continue;
-            }
-            if (p.length == 2 && p[0] == int.class && p[1] == int.class) {
-                updateXZ = updateXZ == null ? m : null;
-            //? if >=26.2 {
-            /*// Since 26.2 the Y update takes the block's height only: X and Z stay those of updateXZ.
-            } else if (p.length == 4 && allInts(p)) {
-            *///?} else {
-            } else if (p.length == 6 && allInts(p)) {
-            //?}
-                updateY = updateY == null ? m : null;
-            }
-        }
-        Method badlands = null;
-        for (Method m : SurfaceSystem.class.getDeclaredMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length == 5 && p[0] == BlockColumn.class && p[1] == int.class && p[2] == int.class
-                    && p[3] == int.class && p[4] == LevelHeightAccessor.class) {
-                badlands = badlands == null ? m : null;
-            }
-        }
+            return p.length == 5 && p[0] == BlockColumn.class && p[1] == int.class && p[2] == int.class
+                    && p[3] == int.class && p[4] == LevelHeightAccessor.class;
+        });
         if (updateXZ == null || updateY == null || badlands == null) {
             warn("context updates " + (updateXZ != null) + " " + (updateY != null) + ", badlands " + (badlands != null));
             return null;
@@ -328,6 +317,13 @@ final class SurfaceColumns {
             }
         }
         return null;
+    }
+
+    /** One of the context's updates: an instance method returning nothing that takes {@code ints} ints. */
+    private static boolean isUpdate(Method m, int ints) {
+        Class<?>[] p = m.getParameterTypes();
+        return m.getReturnType() == void.class && !java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                && p.length == ints && allInts(p);
     }
 
     private static boolean allInts(Class<?>[] p) {
