@@ -42,3 +42,22 @@ Fabric 1.21.1, Exotic Worlds 1.5.5 (Modrinth, its SHA-512 checked), Fabric Loade
 - Verified 2026-12-08: `:core:test --tests ...WorldWrapTest`, 11 tests, 0 failures. Each test seen failing once: five bugs planted together in `WorldWrap` (no fold along X, a nearest copy that never moves along X, a section fold without its edge checks or its move along X, no validation), `11 tests completed, 11 failed`, then the file restored and the tests green again. `projectCheck` clean, with `common` compiled under Error Prone.
 - A.1 seen in a run, 2026-12-08: the worktree's Fabric 1.21.1 dev server with the mod's 1.5.5, a new `torus_small` world, stopped 30 s after `Done`. Its log: `LOD store of minecraft:overworld (server): the world wraps around (Exotic Worlds), torus, X from -512 over 1024 blocks, Z from -512 over 1024 blocks`, the same for the Nether (`X from -128 over 256 blocks`) and the End (`X from -1920 over 3840 blocks`), matching the mod's own `World shape` lines; no error line. Server side only: the client's answer (the shape the server declared) is not run yet.
 - Found on the way: the preset's End is 3,840 blocks wide, from -1,920, which is not a power of two. Sections of 256 blocks and more do not fit its edge (1,920 is 7.5 sections of 256), so under D.3 the levels from 3 up are not drawn across the End's edge, on a preset too.
+
+## B: the two frames (2026-12-08)
+
+The plan's first idea was a mirror kept in the client's frame. Reading the renderer and the stream gave a narrower cut:
+
+- The game's client runs in a frame that goes on past the world's edge (the mod sends it every position as the copy nearest the player). The renderer stays in that frame, so nothing of its geometry, its culling or what it shares with the game changes.
+- The store, the mirror, the protocol and the server stay in the world's own frame: each section once, at its place inside the world. No message changes, so no protocol bump.
+- The renderer's keys are folded where it reads a section, asks the stream about one, or asks whether one exists (`SectionSource`, `SectionFrame`). The other way, a section the store wrote reaches the renderer as its copies around the camera: the nearest and those one lap from it, since a resident section can linger past half the world.
+- A section that lies across an edge is not one section of the store. The selector never draws it and always splits it (`LodSelector.Sections.crossing`), down to the level whose sections fit the world, within the draw distance and the dimension's height. On a world of 1,024 blocks from -512, levels 0 to 4 fit; levels 5 to 15 are split. So D.3's gap is narrower than decided: only a width that is an odd number of chunks leaves level-0 sections across the edge, a strip 32 blocks wide. The End of the presets (3,840 blocks) draws levels 0 to 2 near its edge.
+- The draw distance stops at half the narrowest loop (D.2). The fog was left alone: to see in a run whether the terrain's end needs it.
+- The stream's radius checks (the client's for a region, the server's for a section, a region and a push) measure to the nearest copy of the square, around the world.
+
+Two extractions came first, with no behavior change, since `LodRenderer` is over the size threshold and may not grow: the `debug here` probe (`LookProbe`), then what the renderer reads of the store and learns of its writes (`SectionSource`). `LodRenderer` went from 5,614 to 5,436 lines; the change itself adds none to it, nor to `StreamClient`; `StreamServer` lost four.
+
+Verified: `:core:test`, with 3 new tests of `WorldWrap` and 1 of `LodSelector` (a player 12 blocks from the edge of a wrapped world: every column within 440 blocks drawn by one section and one only, none across the edge), each seen failing once with its bug planted (`25 tests completed, 4 failed`); `projectCheck` clean.
+
+Not measured: the selector's visit asks one more question per section (`crossing`, false at once in an endless world); it is a hot path, and no benchmark covers the selector.
+
+Not verified: everything in game. Next: a dev server and a dev client on Fabric 1.21.1 with the mod, a flight across the edge.
