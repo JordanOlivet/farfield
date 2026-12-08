@@ -2,6 +2,8 @@ package io.lakio.farfield.core.world;
 
 import io.lakio.farfield.core.lod.LodSection;
 
+import java.util.function.LongConsumer;
+
 /**
  * A world that wraps around on X, on Z or on both (a cylinder or a torus,
  * as the mod Exotic Worlds shapes them, roadmap R-23): walking off one edge
@@ -182,6 +184,65 @@ public final class WorldWrap {
         long cz = sectionZ * span + half;
         long copy = nearestCopy((int) cx, (int) cz, refX, refZ);
         return movedSection(sectionX, sectionZ, x(copy) - cx, z(copy) - cz, span);
+    }
+
+    /**
+     * The copies of the section {@code (sectionX, sectionZ)} around the block
+     * at {@code (refX, refZ)}: its nearest copy and those one lap from it on
+     * each looping axis, each packed as {@link #pack}. Only the copies that
+     * are one whole section inside one copy of the world are given.
+     */
+    public void sectionCopies(int level, int sectionX, int sectionZ, int refX, int refZ, LongConsumer copies) {
+        long span = span(level);
+        long half = span / 2;
+        long cx = sectionX * span + half;
+        long cz = sectionZ * span + half;
+        long nearest = nearestCopy((int) cx, (int) cz, refX, refZ);
+        for (int lapsZ = loopsZ ? -1 : 0; lapsZ <= (loopsZ ? 1 : 0); lapsZ++) {
+            for (int lapsX = loopsX ? -1 : 0; lapsX <= (loopsX ? 1 : 0); lapsX++) {
+                long dx = x(nearest) - cx + (long) lapsX * widthX - (long) lapsZ * lapShiftX;
+                long dz = z(nearest) - cz + (long) lapsZ * widthZ;
+                long copy = movedSection(sectionX, sectionZ, dx, dz, span);
+                if (copy != NOT_WHOLE && foldSection(level, x(copy), z(copy)) != NOT_WHOLE) {
+                    copies.accept(copy);
+                }
+            }
+        }
+    }
+
+    /**
+     * The squared distance in blocks from a point to the nearest copy of a
+     * square of blocks, 0 inside it: {@code (x0, z0)} is the square's corner
+     * of lowest coordinates. A null wrap is an endless world.
+     */
+    public static double boxDistanceSquared(WorldWrap wrap, double x0, double z0, double size, double px,
+            double pz) {
+        if (wrap == null) {
+            return boxSquared(x0, z0, size, px, pz);
+        }
+        // The point's lap, so the square's copies one lap around it are the nearest ones.
+        double lapsZ = wrap.loopsZ ? Math.floor((pz - (z0 + size / 2)) / wrap.widthZ + 0.5) : 0;
+        double best = Double.MAX_VALUE;
+        for (int k = wrap.loopsZ ? -1 : 0; k <= (wrap.loopsZ ? 1 : 0); k++) {
+            double cz = z0 + (lapsZ + k) * wrap.widthZ;
+            double cx = x0 - (lapsZ + k) * wrap.lapShiftX;
+            double lapsX = wrap.loopsX ? Math.floor((px - (cx + size / 2)) / wrap.widthX + 0.5) : 0;
+            for (int a = wrap.loopsX ? -1 : 0; a <= (wrap.loopsX ? 1 : 0); a++) {
+                best = Math.min(best, boxSquared(cx + (lapsX + a) * wrap.widthX, cz, size, px, pz));
+            }
+        }
+        return best;
+    }
+
+    private static double boxSquared(double x0, double z0, double size, double px, double pz) {
+        double dx = Math.max(0, Math.max(x0 - px, px - (x0 + size)));
+        double dz = Math.max(0, Math.max(z0 - pz, pz - (z0 + size)));
+        return dx * dx + dz * dz;
+    }
+
+    /** How far a view may reach, in blocks, and show each place of the world once at most: half the narrowest loop. */
+    public int viewBlocks() {
+        return Math.min(loopsX ? widthX : Integer.MAX_VALUE, loopsZ ? widthZ : Integer.MAX_VALUE) / 2;
     }
 
     private long nearestX(long x, long refX) {

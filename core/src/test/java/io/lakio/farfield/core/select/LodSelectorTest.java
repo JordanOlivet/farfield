@@ -30,6 +30,67 @@ class LodSelectorTest {
         };
     }
 
+    /**
+     * A world 1,024 blocks wide that wraps around, from -512 on X and Z, seen
+     * in an endless frame: terrain in y -64..0 in every section that is one
+     * whole section of a copy of the world; the others lie across an edge.
+     */
+    private static LodSelector.Sections wrappedTerrain() {
+        io.lakio.farfield.core.world.WorldWrap wrap =
+                io.lakio.farfield.core.world.WorldWrap.of(true, -512, 1024, true, -512, 1024, 0);
+        LodSelector.Sections terrain = terrain(Set.of());
+        return new LodSelector.Sections() {
+            @Override
+            public boolean crossing(long key) {
+                return wrap.foldSection(LodKey.level(key), LodKey.x(key), LodKey.z(key))
+                        == io.lakio.farfield.core.world.WorldWrap.NOT_WHOLE;
+            }
+
+            @Override
+            public boolean exists(long key) {
+                return !crossing(key) && terrain.exists(key);
+            }
+
+            @Override
+            public boolean ready(long key) {
+                return true;
+            }
+        };
+    }
+
+    @Test
+    void sectionsAcrossTheEdgeOfAWrappedWorldAreDrawnAsTheirChildren() {
+        LodSelector.Sections sections = wrappedTerrain();
+        LodSelector selector = new LodSelector(16, 2.0);
+        List<Long> draw = new ArrayList<>();
+        List<Long> want = new ArrayList<>();
+        // A player 12 blocks from the east edge, looking as far as half the world.
+        selector.select(500, 70, 0, -64, 320, 512, sections, draw::add, want::add);
+        assertTrue(want.isEmpty());
+        assertTrue(draw.contains(LodKey.pack(0, 15, -1, 0)), "the player's own column at level 0");
+        for (long key : draw) {
+            assertTrue(!sections.crossing(key), LodKey.toString(key) + " lies across the edge");
+            assertTrue(LodKey.level(key) <= 4, LodKey.toString(key) + " is wider than half the world");
+        }
+        // Every column around the player, past the edge too, is drawn by one section and one only.
+        for (int x = 500 - 448; x <= 500 + 448; x += 32) {
+            for (int z = -448; z <= 448; z += 32) {
+                if (Math.hypot(x - 500, z) > 440) {
+                    continue;
+                }
+                int covering = 0;
+                for (long key : draw) {
+                    int size = 32 << LodKey.level(key);
+                    if (Math.floorDiv(x, size) == LodKey.x(key) && Math.floorDiv(z, size) == LodKey.z(key)
+                            && Math.floorDiv(-32, size) == LodKey.y(key)) {
+                        covering++;
+                    }
+                }
+                assertEquals(1, covering, "sections drawn over " + x + ", " + z);
+            }
+        }
+    }
+
     @Test
     void sectionsOutsideTheViewKeepTheUsualDetail() {
         // A zoomed view (detail 40) toward +X; behind it, the usual detail 2.

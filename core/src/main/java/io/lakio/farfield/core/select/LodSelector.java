@@ -26,7 +26,8 @@ import java.util.function.LongPredicate;
  * instead of flashing it to the coarse level. The other way, a section far
  * enough to draw itself but not meshed yet draws its children meanwhile when
  * they all are (ADR-076). Sections absent from the store are air and
- * skipped.
+ * skipped. A section across the edge of a world that wraps around ({@link
+ * Sections#crossing}) is never drawn: its children stand for it.
  */
 public final class LodSelector {
 
@@ -93,6 +94,9 @@ public final class LodSelector {
     // which turned into trees, a tenth of a selection's time at a large distance.
     private io.lakio.farfield.core.util.LongSet descended = new io.lakio.farfield.core.util.LongSet();
     private io.lakio.farfield.core.util.LongSet descending = new io.lakio.farfield.core.util.LongSet();
+    /** The height of the selection running, for the sections that split whatever the store holds. */
+    private int selectedMinY;
+    private int selectedMaxY;
 
     /**
      * @param levels number of levels (0 to {@code levels - 1})
@@ -215,6 +219,16 @@ public final class LodSelector {
         default int octants(long key) {
             return 0;
         }
+
+        /**
+         * True if the section lies across the edge of a world that wraps
+         * around (roadmap R-23): it is not one section of the store, so it is
+         * never drawn and always split, down to the level whose sections fit
+         * the world.
+         */
+        default boolean crossing(long key) {
+            return false;
+        }
     }
 
     /**
@@ -232,6 +246,8 @@ public final class LodSelector {
         nearestHole = Double.POSITIVE_INFINITY;
         fallbackReasons.clear();
         descending.clear();
+        selectedMinY = minY;
+        selectedMaxY = maxY;
         int top = levels - 1;
         int size = LodSection.SIZE << top;
         int x0 = Math.floorDiv((int) Math.floor(camX - maxDistance), size);
@@ -254,6 +270,10 @@ public final class LodSelector {
 
     private void visit(long key, double camX, double camY, double camZ, double maxDistance, Sections sections,
                        LongConsumer draw, LongConsumer want) {
+        if (sections.crossing(key)) {
+            visitCrossing(key, camX, camY, camZ, maxDistance, sections, draw, want);
+            return;
+        }
         if (!sections.exists(key)) {
             if (pendingHoles && sections.pending(key)) {
                 pendingHole(key, camX, camY, camZ, maxDistance);
@@ -351,6 +371,33 @@ public final class LodSelector {
         }
         // Nothing drawn there: a hole, the edge of the disc the renderer reveals (ADR-153).
         hole(key, size, horizontal, distance, false);
+    }
+
+    /**
+     * A section across the edge of a world that wraps around: its children are
+     * visited in its place, those within the distance and the dimension's
+     * height (the store is not asked, so nothing else bounds the descent).
+     */
+    private void visitCrossing(long key, double camX, double camY, double camZ, double maxDistance,
+                               Sections sections, LongConsumer draw, LongConsumer want) {
+        int level = LodKey.level(key);
+        int size = LodSection.SIZE << level;
+        double minX = (double) LodKey.x(key) * size;
+        double minY = (double) LodKey.y(key) * size;
+        double minZ = (double) LodKey.z(key) * size;
+        double dx = Math.max(0, Math.max(minX - camX, camX - (minX + size)));
+        double dz = Math.max(0, Math.max(minZ - camZ, camZ - (minZ + size)));
+        if (level == 0 || dx * dx + dz * dz > maxDistance * maxDistance || minY >= selectedMaxY
+                || minY + size <= selectedMinY) {
+            return;
+        }
+        int x = LodKey.x(key) * 2;
+        int y = LodKey.y(key) * 2;
+        int z = LodKey.z(key) * 2;
+        for (int i = 0; i < 8; i++) {
+            visit(LodKey.pack(level - 1, x + (i & 1), y + (i >> 2), z + ((i >> 1) & 1)),
+                    camX, camY, camZ, maxDistance, sections, draw, want);
+        }
     }
 
     /**
