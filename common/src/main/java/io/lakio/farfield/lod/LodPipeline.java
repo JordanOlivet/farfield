@@ -251,6 +251,10 @@ public final class LodPipeline {
                 }
                 levels.put(level, lod);
                 Farfield.LOG.info("LOD store of {} ({}) opened at {}", lod.name(), name, dir);
+                if (lod.wrap() != null) {
+                    Farfield.LOG.info("LOD store of {} ({}): the world wraps around (Exotic Worlds), {}", lod.name(),
+                            name, lod.wrap());
+                }
                 if (lod.world().keysConverted() > 0) {
                     Farfield.LOG.info("LOD store of {}: {} region files converted to the keys of ADR-138, once",
                             lod.name(), lod.world().keysConverted());

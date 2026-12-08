@@ -1,6 +1,8 @@
 package io.lakio.farfield.lod;
 
+import io.lakio.farfield.compat.ExoticWorlds;
 import io.lakio.farfield.core.world.LodWorld;
+import io.lakio.farfield.core.world.WorldWrap;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -29,6 +31,8 @@ public final class LodLevel {
     final Level level;
     private final Path dir;
     private final LodWorld world;
+    /** The world's wrap when it loops (Exotic Worlds, R-23), null for an endless world. */
+    private final WorldWrap wrap;
 
     private final Map<BlockState, Integer> blockIds = new ConcurrentHashMap<>();
     private final Map<Holder<Biome>, Integer> biomeIds = new ConcurrentHashMap<>();
@@ -71,10 +75,11 @@ public final class LodLevel {
     /** Counter at the last periodic log line. */
     long loggedSnapshots;
 
-    private LodLevel(Level level, Path dir, LodWorld world) {
+    private LodLevel(Level level, Path dir, LodWorld world, WorldWrap wrap) {
         this.level = level;
         this.dir = dir;
         this.world = world;
+        this.wrap = wrap;
     }
 
     static LodLevel open(Level level, Path dir) throws IOException {
@@ -85,7 +90,7 @@ public final class LodLevel {
         world.blockStates().id(PreviewVoxels.MASK_GROUND_KEY);
         world.blockStates().id(PreviewVoxels.MASK_FLUID_KEY);
         world.blockStates().id(BlockKeys.key(Blocks.WATER.defaultBlockState()));
-        return new LodLevel(level, dir, world);
+        return new LodLevel(level, dir, world, ExoticWorlds.wrapOf(level));
     }
 
     public Level level() {
@@ -103,6 +108,11 @@ public final class LodLevel {
 
     public LodWorld world() {
         return world;
+    }
+
+    /** The world's wrap when it loops, null for an endless world. */
+    public WorldWrap wrap() {
+        return wrap;
     }
 
     /** True while the chunk is loaded in this level. */
