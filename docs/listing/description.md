@@ -90,6 +90,7 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Nullscape | The End's floating islands are previewed layer by layer, as the real ones stand. |
 | C2ME | The preview builds beside its faster world generation. |
 | ModernFix | The preview's ground matches the real one with its optimizations on. |
+| Exotic Worlds | On a world that wraps around, the distant terrain carries on past the edge: you see the other side of the world, out to half its width. The preview stays off there, so only explored terrain shows. Tested on Fabric 1.21.1. |
 
 ### Nothing to set
 

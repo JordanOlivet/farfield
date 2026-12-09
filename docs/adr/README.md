@@ -201,3 +201,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [188](188-static-analysis.md) | Static analysis: Error Prone and ruff, a short list of rules | 2026-12-03 | active |
 | [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
 | [190](190-the-server-dictates-dimensions-left-alone.md) | The server dictates the dimensions left alone: a refusal that names the dimension | 2026-12-06 | active |
+| [191](191-a-world-that-wraps-around-two-frames.md) | A world that wraps around: the game's frame and the world's | 2026-12-08 | active |
