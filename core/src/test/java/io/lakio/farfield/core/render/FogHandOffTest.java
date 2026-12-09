@@ -58,7 +58,7 @@ class FogHandOffTest {
     /** Fog's defaults at a render distance of 8: 10 % to 85 % of the far plane. */
     @Test
     void aShareFogKeepsItsSharesOfTheFogDistance() {
-        assertEquals(409.6f, FogHandOff.scaledStart(12.8f, FAR_PLANE, 4096), 0.01f);
+        assertEquals(409.6f, FogHandOff.scaledStart(12.8f, 108.8f, FAR_PLANE, 4096), 0.01f);
         assertEquals(3481.6f, FogHandOff.scaledEnd(108.8f, FAR_PLANE, 4096), 0.01f);
     }
 
@@ -66,20 +66,27 @@ class FogHandOffTest {
     @Test
     void aShareFogStaysThickerInRainAndUnderground() {
         assertEquals(3133.44f, FogHandOff.scaledEnd(97.92f, FAR_PLANE, 4096), 0.01f);
-        assertEquals(204.8f, FogHandOff.scaledStart(6.4f, FAR_PLANE, 4096), 0.01f);
+        assertEquals(204.8f, FogHandOff.scaledStart(6.4f, 54.4f, FAR_PLANE, 4096), 0.01f);
         assertEquals(1740.8f, FogHandOff.scaledEnd(54.4f, FAR_PLANE, 4096), 0.01f);
     }
 
     @Test
     void aShareFogIsNeverCloserThanTheModsOwn() {
-        assertEquals(51.2f, FogHandOff.scaledStart(51.2f, 512f, 256), 0.01f);
+        assertEquals(51.2f, FogHandOff.scaledStart(51.2f, 435.2f, 512f, 256), 0.01f);
         assertEquals(435.2f, FogHandOff.scaledEnd(435.2f, 512f, 256), 0.01f);
+    }
+
+    @Test
+    void aShareFogNeverStartsPastItsEnd() {
+        // Fog blends its distances over a few frames after a dimension change, an end before its start once.
+        assertEquals(FogHandOff.scaledEnd(2.17f, FAR_PLANE, 4096),
+                FogHandOff.scaledStart(12.8f, 2.17f, FAR_PLANE, 4096), 0.01f);
     }
 
     @Test
     void aShareFogGoesWithTheFogTurnedOff() {
         assertEquals(FogHandOff.movedStart(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE, true),
-                FogHandOff.scaledStart(12.8f, FAR_PLANE, RenderConfig.FOG_OFF));
+                FogHandOff.scaledStart(12.8f, 108.8f, FAR_PLANE, RenderConfig.FOG_OFF));
         assertEquals(FogHandOff.movedEnd(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE),
                 FogHandOff.scaledEnd(108.8f, FAR_PLANE, RenderConfig.FOG_OFF));
     }

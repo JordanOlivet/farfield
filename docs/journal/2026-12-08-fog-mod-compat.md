@@ -37,7 +37,7 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 
 ## Verified
 
-- `:core:test`: the ten tests of `FogHandOffTest` pass. The six of the extraction and the four of the scaled fog were each seen failing on a planted bug (two at a time, 2 of 10 failed per run), then passed with the bug removed.
+- `:core:test`: the eleven tests of `FogHandOffTest` pass (the eleventh from the review, below). The six of the extraction and the four of the scaled fog were each seen failing on a planted bug (two at a time, 2 of 10 failed per run), then passed with the bug removed.
 - Dev clients on the ten pairs Farfield shares with Fog, the numbers in ADR-192 (Checked): the `scaled` line on each, the LODs visible in Fog's tint on every capture, the End normal, no mixin failure, no crash.
 - NeoForge 26.2 and 26.3 stopped at first on a loading warning screen, `Mod yet_another_config_lib_v3 uses the deprecated logoFile property`, from YACL 3.9.7, which Fog requires: a warning a player clicks through, which held the dev client's quick play. Rerun with a test copy of YACL (LGPL) without that key, in the scratchpad: both passed.
 - Fabric 26.3 took three launches: the first ran without the second hook (26.3 has its own mixin file, which had not received it), the second started in the Nether (the save kept the last position); the scenario now teleports to the Overworld first.
@@ -47,3 +47,17 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - Fog's per-biome and custom dimension settings, Fog beside Living Horizons or BCLib in one run, a shader pack, a server.
 - A frame in the End on 26.3 logged `scaled ... 12.8 to 2.17` once, right after the dimension change: Fog's interpolation gave an end before its start for a moment. Not guarded; not seen on screen.
 - The player's own install: the jar goes to the user for that.
+- `render off` with Fog on, which the plan named: the runs toggled Fog off instead, the LODs left on.
+- The review's fixes below ran in no dev client: Fog's defaults take the same path as in the runs, and the unit tests cover the cap; the user was at the PC when they were made.
+
+## Review
+
+An agent without this session's context reviewed the diff (two commits). No blocking defect. Fixed:
+
+- On 26.x a Fog end raised into the last tenth was moved out in clear weather and scaled in rain, so its start jumped (from 60 % of the LOD fog's end to Fog's 10 %) as rain faded in: the second hook now scales every fog Fog writes.
+- The second hook trusted the first hook's state from the last call: it now reads it once and clears it.
+- A scaled start could pass its end (Fog's blend after a dimension change): `scaledStart` takes the end and is capped at it, test `aShareFogNeverStartsPastItsEnd` (seen failing before the cap).
+- ADR-192 said it closed ADR-184's "not done" on 1.21.11 and later: Fog has no 1.21.11 build (its Modrinth versions, read 2026-12-09), so 26.1.2 and later; the 1.21.1 jump, the Nether on 26.x and `render off` are written there as not done or not checked.
+- The `NO_FOG` comment gave the story of a change: it gives the reason now.
+
+Left as they are: the rule "ends before the far plane and is not the edge's fog" stays inline in the 1.21.1 hand-off, where it was before (the extraction moved the edge test only); on 26.x a scaled fog reaches the LODs spherical while the game's render distance fog is cylindrical, a slight difference looking up or down.
