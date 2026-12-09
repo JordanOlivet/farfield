@@ -4,6 +4,7 @@ import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.render.FogHandOff;
 import io.lakio.farfield.lod.RenderSettings;
+import io.lakio.farfield.platform.Services;
 import net.minecraft.client.Camera;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -31,7 +32,12 @@ import org.joml.Vector4f;
  * <p>Another mod's fog (ADR-181): one that still ends in the last tenth
  * before the far plane hides the edge of the game's terrain, as the game's
  * does, and moves out the same way; one that ends closer is a thicker air
- * the mod wants (a storm, a swamp), and the LODs take it as it is.
+ * the mod wants (a storm, a swamp), and the LODs take it as it is. But for
+ * a mod known to set its fog as shares of the render distance (ADR-192): its
+ * fog goes to the same shares of the LOD fog distance, on the game's terrain
+ * and on the LODs. On 26.1 and later that mod writes its fog at the end of
+ * the game's setup, after the hand-off, which looks again at the setup's
+ * return ({@code afterSetupReturn}).
  *
  * <p>Minecraft 1.20.1 and 1.21.1 ({@link #afterSetup}): the fog is the shader
  * fog of {@code RenderSystem}; vanilla's normal branch ends it exactly at the
@@ -64,20 +70,29 @@ public final class TerrainFog {
     private static final int THICK_KEPT = 4;
     private static final int FLUID = 8;
     private static final int LEFT_ALONE = 16;
+    private static final int SCALED = 32;
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
+    /**
+     * A mod that sets the terrain fog as shares of the render distance is installed (ADR-192): Fog, by
+     * IMB11. Its fog is no thick air: it keeps its shares over the LOD fog distance.
+     */
+    private static final boolean SHARE_FOG_MOD = Services.PLATFORM.isModLoaded("fog");
+
     /** One line for each outcome met in a session: a hand-off that logs nothing cannot be checked. */
-    private static void log(boolean pushOut, boolean modThick, boolean thick, boolean fluid, boolean effect,
-                            boolean thickAsked, float start, float end, float farPlane, float movedStart,
-                            float movedEnd) {
-        int outcome = pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
+    private static void log(boolean scaled, boolean pushOut, boolean modThick, boolean thick, boolean fluid,
+                            boolean effect, boolean thickAsked, float start, float end, float farPlane,
+                            float movedStart, float movedEnd) {
+        int outcome = scaled ? SCALED : pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT
+                : fluid ? FLUID : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
         }
         logged |= outcome;
         Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
-                pushOut ? "moved out to the LOD fog distance, " + movedStart + " to " + movedEnd + " blocks"
+                scaled ? "scaled to the LOD fog distance, a mod's set as shares of the render distance"
+                        : pushOut ? "moved out to the LOD fog distance, " + movedStart + " to " + movedEnd + " blocks"
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
                         : fluid ? "kept in a fluid and taken by the LODs"
@@ -107,13 +122,18 @@ public final class TerrainFog {
         int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
                 && LodRenderer.drawsBeyondVanilla();
+        boolean scaled = modThick && SHARE_FOG_MOD && LodRenderer.drawsBeyondVanilla();
         if (pushOut) {
             double reach = LodRenderer.fogReach();
             RenderSystem.setShaderFogStart(FogHandOff.movedStart(distance, reach, farPlaneDistance, normal));
             RenderSystem.setShaderFogEnd(FogHandOff.movedEnd(distance, reach, farPlaneDistance));
+        } else if (scaled) {
+            RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, farPlaneDistance, distance));
+            RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance));
         }
-        LodRenderer.setFogState(pushOut, fluid || modThick || (thick && !pushOut), shouldCreateFog);
-        log(pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance,
+        LodRenderer.setFogState(pushOut || scaled, fluid || (modThick && !scaled) || (thick && !pushOut),
+                shouldCreateFog);
+        log(scaled, pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance,
                 RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
     }
     //?}
@@ -122,6 +142,13 @@ public final class TerrainFog {
     /*// A dimension whose own ambience fog ends closer than this has thick fog (the Nether's ends at 96,
     // rain's at 768 or more).
     private static final float THICK_END = 512f;
+
+    // What afterEnvironment left for afterSetupReturn: the render distance's fog it wrote, the far plane
+    // it met, and whether it moved a normal fog out.
+    private static float leftStart;
+    private static float leftEnd;
+    private static float metFarPlane;
+    private static boolean movedNormal;
 
     // data: the frame's fog, the ambience's and the render distance's filled in by the game (and by the
     // mods that change the ambience's as the game fills it); color: its color.
@@ -150,10 +177,43 @@ public final class TerrainFog {
             data.renderDistanceStart = data.environmentalStart;
             data.renderDistanceEnd = data.environmentalEnd;
         }
+        leftStart = data.renderDistanceStart;
+        leftEnd = data.renderDistanceEnd;
+        metFarPlane = farPlane;
+        movedNormal = pushOut && normal;
         LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
-        log(pushOut, modThick, thick, fluid, effect, false, start, end, farPlane, data.environmentalStart,
-                data.environmentalEnd);
+        log(false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
+                data.environmentalStart, data.environmentalEnd);
+    }
+    *///?}
+
+    //? if >=26.1 {
+    /*// Once the game's fog setup has filled its data, so after a mod that writes the render distance's
+    // fog and the color at the end of that setup, as shares of the render distance (ADR-192): its fog
+    // keeps its shares over the LOD fog distance, and the LODs take it with its color. One that still
+    // ends by the edge of the game's terrain moves out as the game's own.
+    public static void afterSetupReturn(FogData data) {
+        float start = data.renderDistanceStart;
+        float end = data.renderDistanceEnd;
+        if (!SHARE_FOG_MOD || !movedNormal || (start == leftStart && end == leftEnd)) {
+            return;
+        }
+        boolean scaled = end < metFarPlane && !FogHandOff.isEdgeFog(end, metFarPlane);
+        if (scaled) {
+            int distance = RenderSettings.fogDistance();
+            data.renderDistanceStart = FogHandOff.scaledStart(start, metFarPlane, distance);
+            data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance);
+        } else {
+            data.renderDistanceStart = leftStart;
+            data.renderDistanceEnd = leftEnd;
+        }
+        GameFog.set(data.renderDistanceStart, data.renderDistanceEnd,
+                data.color.x(), data.color.y(), data.color.z(), data.color.w());
+        if (scaled) {
+            log(true, true, false, false, false, false, false, start, end, metFarPlane,
+                    data.renderDistanceStart, data.renderDistanceEnd);
+        }
     }
     *///?}
 }

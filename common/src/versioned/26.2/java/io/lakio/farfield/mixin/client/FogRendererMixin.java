@@ -34,4 +34,15 @@ public abstract class FogRendererMixin {
         // Since 26.1 the fog's color is part of its data (ADR-171).
         TerrainFog.afterEnvironment(camera, data, deltaTracker.getGameTimeDeltaPartialTick(false), data.color);
     }
+
+    /**
+     * A mod that writes its fog once the game has filled the data, after the hook above (ADR-192): this one
+     * runs at the return with the default order, so after a hook there that asked to run before the others.
+     */
+    @Inject(method = "setupFog", at = @At("RETURN"), require = 0)
+    private void farfield$fogAfterMods(Camera camera, int renderDistance, DeltaTracker deltaTracker,
+                                       float darkenWorldAmount, ClientLevel level,
+                                       CallbackInfoReturnable<FogData> cir) {
+        TerrainFog.afterSetupReturn(cir.getReturnValue());
+    }
 }

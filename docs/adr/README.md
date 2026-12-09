@@ -191,10 +191,10 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [178](178-the-previews-features-run-in-the-games-own-generation-region.md) | The preview's features run in the game's own generation region | 2026-11-24 | active |
 | [179](179-no-boss-fog-while-lods-are-drawn.md) | No boss fog while LODs are drawn | 2026-11-25 | active |
 | [180](180-floating-ground-of-two-layers-is-not-joined.md) | Floating ground of two layers is not joined | 2026-11-28 | active |
-| [181](181-the-lods-depth-in-the-games-own-for-other-mods-effects.md) | The LODs' depth in the game's own, for other mods' effects | 2026-11-30 | active, amended by 183, 184 |
+| [181](181-the-lods-depth-in-the-games-own-for-other-mods-effects.md) | The LODs' depth in the game's own, for other mods' effects | 2026-11-30 | active, amended by 183, 184, 192 |
 | [182](182-skill-evidence-files-stay-local.md) | Skill evidence files stay local | 2026-12-01 | active |
 | [183](183-the-fog-hand-off-after-the-games-fog-setup-call.md) | The fog hand-off after the game's fog setup call | 2026-12-01 | active |
-| [184](184-a-mods-ambience-fog-on-1-21-11-and-later.md) | A mod's ambience fog on 1.21.11 and later | 2026-12-01 | active |
+| [184](184-a-mods-ambience-fog-on-1-21-11-and-later.md) | A mod's ambience fog on 1.21.11 and later | 2026-12-01 | active, amended by 192 |
 | [185](185-the-common-process-rules.md) | The common process rules: one file per decision, a journal, a status file | 2026-12-02 | active, amended by 187 |
 | [186](186-the-check.md) | The check: the engine's tests, a file size ratchet, the ADR numbers | 2026-12-02 | active, amended by 187, 188 |
 | [187](187-no-layout-formatter.md) | No layout formatter: a white space hygiene check | 2026-12-03 | active |
@@ -202,4 +202,5 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
 | [190](190-the-server-dictates-dimensions-left-alone.md) | The server dictates the dimensions left alone: a refusal that names the dimension | 2026-12-06 | active |
 | [191](191-a-world-that-wraps-around-two-frames.md) | A world that wraps around: the game's frame and the world's | 2026-12-08 | active |
+| [192](192-a-fog-set-as-shares-of-the-render-distance.md) | A fog set as shares of the render distance | 2026-12-09 | active |
 | [194](194-a-compatibility-fix-costs-nothing-on-the-frame-without-its-case.md) | A compatibility fix costs nothing on the frame without its case | 2026-12-11 | active |
