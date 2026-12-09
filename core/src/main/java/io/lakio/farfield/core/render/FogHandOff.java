@@ -61,4 +61,26 @@ public final class FogHandOff {
         }
         return Math.max((float) Math.min(distance, reach), farPlane);
     }
+
+    /**
+     * Where a fog set as shares of the far plane starts once the LODs are
+     * drawn (ADR-192): at the same share of the moved fog's end, so the mod's
+     * fog keeps its shape, its rain and its caves over the LODs.
+     *
+     * @param start where the mod's fog starts, in blocks
+     */
+    public static float scaledStart(float start, float farPlane, int distance) {
+        if (distance == RenderConfig.FOG_OFF) {
+            return NO_FOG;
+        }
+        return start / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane);
+    }
+
+    /** Where that fog is opaque: at its share of the moved fog's end. */
+    public static float scaledEnd(float end, float farPlane, int distance) {
+        if (distance == RenderConfig.FOG_OFF) {
+            return NO_FOG * 2;
+        }
+        return end / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane);
+    }
 }

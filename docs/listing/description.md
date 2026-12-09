@@ -81,6 +81,7 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Iris, Oculus | Your shader pack draws and lights the distant terrain (Shader packs, above). Tested with Photon, Complementary Reimagined and Unbound, BSL and MakeUp. |
 | Living Horizons | Its haze, light and sun glare reach the distant terrain, with nothing to set. |
 | BCLib (BetterEnd, BetterNether) | The fog it draws in place of the game's moves out with the distant terrain, in the Overworld and in the End, so the far view stays clear. |
+| Fog (IMB11) | Its fog spreads over the distant terrain at the same shares of your view, with its colors, and stays thicker in rain and underground. |
 
 ### World generation, in the preview
 
