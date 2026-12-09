@@ -1619,7 +1619,7 @@ public final class LodRenderer {
         finishHandOffNanos = 0;
         updateBlends();
         phase[0] = System.nanoTime();
-        applyRewrites();
+        applyRewrites(camera.getPosition());
         phase[1] = System.nanoTime();
         uploadMeshes();
         if (uploadRing != null) {
@@ -3786,7 +3786,7 @@ public final class LodRenderer {
      * mesh is drawn until the new one arrives. A section whose mesh is being
      * built waits for that job, which may have read the old data.
      */
-    private void applyRewrites() {
+    private void applyRewrites(Vec3 cam) {
         int staleBefore = stale.size();
         if (!waitingStore.isEmpty()) {
             // Polled, not taken from the write's notice: that comes before the writer counts it done.
@@ -3800,7 +3800,7 @@ public final class LodRenderer {
         }
         Long key;
         long restNow = System.nanoTime();
-        while ((key = source.pollWritten(lastCamX, lastCamZ)) != null) {
+        while ((key = source.pollWritten(cam.x, cam.z)) != null) {
             selectionDirty = true;
             if (resident.containsKey(key.longValue())) {
                 markStale(key.longValue(), MeshJobs.REAL_WRITTEN);

@@ -87,3 +87,21 @@ Two runs on the worktree's Fabric 1.21.1 with the mod's 1.5.5, back to back, eac
 - Single player on a copy of the small torus world, the client's preview on. The log: `Noise preview of minecraft:overworld: not built (the world wraps around, torus, ...: its terrain does not follow the plain noise the preview reads)`, then the renderer's `wraps around` line. At x 1,699 the view is real terrain only, continuous across the edge, no preview. 911 sections drawn.
 - Client mode: the dev server with `streaming=false`. The client: `the server does not stream; building the LODs from its chunks`, its store's `the world wraps around` line, `Client mode: building the LODs of minecraft:overworld`; 1,834 chunks ingested. Its store holds level-0 regions -1 and 0 only on both axes, the world's own (a region is 1,024 blocks at level 0): the chunks from x 1,024 to 1,830 of the game's frame went in folded. At x 1,699 the view shows the same land as in single player at that place.
 - No error, no mixin failure in either run. After the runs: the client and server settings put back (`noise_preview=false`, `streaming=true`), the mod's jar removed from both run dirs, the copied world removed, the server's `tail` stopped. The one game JVM left was the user's own CurseForge instance.
+
+## Review (2026-12-09)
+
+A reviewer without the session's context read the branch's diff and the rules. Fixed, each with a test seen failing first:
+
+- Copies off the section grid were split like sections across an edge. Past the edge of a world whose width a level's span does not divide, every copy is off the grid, so the selection descended through all of them to level 0 and drew nothing: about 450,000 visits a selection on a world 10,000 blocks wide. Now `WorldWrap.crossesEdge` answers for a section that straddles an edge only; one off the grid is skipped. Test: `LodSelectorTest.sectionsPastTheEdgeOffTheGridAreSkippedNotSplit` (more than 20,000 visits before, fewer after) and `WorldWrapTest.aSectionCrossesTheEdgeOnlyWhereItStraddlesIt`. The B section above was wrong on this: an odd-chunk width hides everything past the edge, not a strip; the strip comes from an edge on an odd chunk. ADR-191's limits say it right.
+- The nearest copy tried one lap more and less along Z only. With a lap shift, and X much wider than Z, or on a Z-only cylinder with a shift, the nearest copy can be several laps away. Both `nearestCopy` and `boxDistanceSquared` now try laps outward until Z alone is farther than the best. Test: `WorldWrapTest.theNearestCopyIsExactWithAShiftAndUnequalWidths` (brute force over 81 laps).
+- `distanceSquared` and `nearestSectionCopy` had no caller outside the tests: removed.
+
+Fixed without a test (no test level reaches the client's render code):
+
+- The selection's existence cache was keyed by the renderer's keys. In single player a section absent at one lap, written while the player was more than a lap and a half away, stayed absent at that lap: a hole until the world changed. The cache is keyed by the store's key now, and a write marks that key. Verified by reading only.
+- On the first frame of a world, the written sections' copies were placed around the origin (the last camera position is not set yet then): the frame's own camera is passed now.
+
+Left as they are:
+
+- A resident copy more than a lap and a half from the camera when its section is rewritten keeps its old mesh until it is evicted (10 s), or until it is rewritten again; seen only if the player comes back that far within those seconds.
+- `SectionSource.storeHas` and `exists` turn a read error into "absent" without a log: moved unchanged from `LodRenderer`, older than this branch.

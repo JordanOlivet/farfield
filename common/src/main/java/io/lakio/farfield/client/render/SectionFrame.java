@@ -59,8 +59,7 @@ final class SectionFrame {
 
     /** Whether the renderer's section lies across an edge of the world: drawn as its children. */
     boolean crossing(long key) {
-        return wrap != null
-                && wrap.foldSection(LodKey.level(key), LodKey.x(key), LodKey.z(key)) == WorldWrap.NOT_WHOLE;
+        return wrap != null && wrap.crossesEdge(LodKey.level(key), LodKey.x(key), LodKey.z(key));
     }
 
     /** The renderer's keys of the store's section {@code key} around the camera at {@code (camX, camZ)}. */

@@ -65,7 +65,6 @@ class WorldWrapTest {
         assertEquals(pack(520, 0), SMALL_TORUS.nearestCopy(-504, 0, 500, 0));
         assertEquals(pack(-504, 0), SMALL_TORUS.nearestCopy(-504, 0, 0, 0));
         assertEquals(pack(-504 + 2048, 30), SMALL_TORUS.nearestCopy(-504, 30, 1700, 10));
-        assertEquals(400, SMALL_TORUS.distanceSquared(-504, 0, 500, 0));
     }
 
     @Test
@@ -93,6 +92,52 @@ class WorldWrapTest {
     }
 
     @Test
+    void theNearestCopyIsExactWithAShiftAndUnequalWidths() {
+        // X four times wider than Z, a shift of a quarter of X: the nearest copy can be several laps along Z away.
+        WorldWrap wide = WorldWrap.of(true, -2048, 4096, true, -512, 1024, 1024);
+        // A Z-only cylinder with a shift: X never folds, so the lap along Z alone brings X nearer.
+        WorldWrap shiftedCylinder = WorldWrap.of(false, 0, 0, true, -512, 1024, 300);
+        SplittableRandom random = new SplittableRandom(13);
+        for (WorldWrap wrap : new WorldWrap[] {wide, shiftedCylinder}) {
+            int shift = wrap == wide ? 1024 : 300;
+            for (int i = 0; i < 20_000; i++) {
+                int x = random.nextInt(-6_000, 6_000);
+                int z = random.nextInt(-6_000, 6_000);
+                int refX = random.nextInt(-6_000, 6_000);
+                int refZ = random.nextInt(-6_000, 6_000);
+                long copy = wrap.nearestCopy(x, z, refX, refZ);
+                long found = squared(x(copy) - refX, z(copy) - refZ);
+                for (int k = -40; k <= 40; k++) {
+                    for (int a = wrap.loopsX() ? -6 : 0; a <= (wrap.loopsX() ? 6 : 0); a++) {
+                        long otherX = (long) x(copy) + (long) a * wrap.widthX() - (long) k * shift;
+                        long otherZ = (long) z(copy) + (long) k * wrap.widthZ();
+                        assertFalse(squared(otherX - refX, otherZ - refZ) < found,
+                                "copy (" + otherX + ", " + otherZ + ") nearer than " + x(copy) + ", " + z(copy));
+                    }
+                }
+                double box = WorldWrap.boxDistanceSquared(wrap, x, z, 1, refX, refZ);
+                assertTrue(box <= found, "the square of the block is no farther than its nearest copy: " + box
+                        + " against " + found);
+            }
+        }
+    }
+
+    @Test
+    void aSectionCrossesTheEdgeOnlyWhereItStraddlesIt() {
+        // x 448 to 511 crosses the edge at 496; x 512 to 575 lies past it, whole, off the 64-block grid.
+        assertTrue(ODD_CYLINDER.crossesEdge(1, 7, 0));
+        assertFalse(ODD_CYLINDER.crossesEdge(1, 8, 0));
+        assertEquals(NOT_WHOLE, ODD_CYLINDER.foldSection(1, 8, 0));
+        // The small torus: its level-5 sections hold both halves of the world; level 4 fits.
+        assertTrue(SMALL_TORUS.crossesEdge(5, 0, 0));
+        assertFalse(SMALL_TORUS.crossesEdge(4, 1, 0));
+        // An edge on an odd chunk: the level-0 section over it straddles it.
+        WorldWrap oddEdge = WorldWrap.of(true, -496, 1024, false, 0, 0, 0);
+        assertTrue(oddEdge.crossesEdge(0, -16, 0));
+        assertFalse(oddEdge.crossesEdge(0, -15, 0));
+    }
+
+    @Test
     void foldsAWholeSectionPastTheEdge() {
         // Level 0, 32 blocks: x 512 to 543 is x -512 to -481.
         assertEquals(pack(-16, 3), SMALL_TORUS.foldSection(0, 16, 3));
@@ -117,14 +162,6 @@ class WorldWrapTest {
         // A lap shift of 64 blocks moves a 64-block section by one, a 128-block one by half.
         assertEquals(pack(1, -8), SHIFTED_TORUS.foldSection(1, 0, 8));
         assertEquals(NOT_WHOLE, SHIFTED_TORUS.foldSection(2, 0, 4));
-    }
-
-    @Test
-    void theNearestSectionCopyFollowsThePlayerAcrossTheEdge() {
-        assertEquals(pack(16, 0), SMALL_TORUS.nearestSectionCopy(0, -16, 0, 500, 0));
-        assertEquals(pack(-16, 0), SMALL_TORUS.nearestSectionCopy(0, -16, 0, -400, 0));
-        assertEquals(NOT_WHOLE, ODD_CYLINDER.nearestSectionCopy(1, -7, 0, 480, 0));
-        assertEquals(pack(-15 + 31, 0), ODD_CYLINDER.nearestSectionCopy(0, -15, 0, 480, 0));
     }
 
     @Test
