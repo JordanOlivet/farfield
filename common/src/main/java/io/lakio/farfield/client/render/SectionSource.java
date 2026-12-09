@@ -39,7 +39,8 @@ final class SectionSource {
     /**
      * The real sections' existence cache belongs to the selection's thread
      * (ADR-147): the render thread queues the sections the store wrote, and a
-     * clear on a new world.
+     * clear on a new world. Keyed by the store's keys, so every copy of a
+     * section learns of its write.
      */
     private final Long2ByteOpenHashMap existence = new Long2ByteOpenHashMap();
     private final ConcurrentLinkedQueue<Long> existenceOps = new ConcurrentLinkedQueue<>();
@@ -81,11 +82,10 @@ final class SectionSource {
             if (written == null) {
                 return null;
             }
+            existenceOps.add(written);
             frame.copies(written, camX, camZ, copies::add);
         }
-        Long key = copies.removeLong(copies.size() - 1);
-        existenceOps.add(key);
-        return key;
+        return copies.removeLong(copies.size() - 1);
     }
 
     /** The store's and the stream's key of a section, {@link SectionFrame#NONE} when they hold none for it. */
@@ -123,17 +123,18 @@ final class SectionSource {
         if (world == null) {
             return false;
         }
-        byte known = existence.get(key);
+        long stored = frame.fold(key);
+        byte known = existence.get(stored);
         if (known != 0) {
             return known == EXISTS;
         }
         boolean exists;
         try {
-            exists = world.exists(frame.fold(key));
+            exists = world.exists(stored);
         } catch (IOException e) {
             exists = false;
         }
-        existence.put(key, exists ? EXISTS : ABSENT);
+        existence.put(stored, exists ? EXISTS : ABSENT);
         return exists;
     }
 

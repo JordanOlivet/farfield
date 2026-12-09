@@ -20,7 +20,7 @@ import java.util.function.LongConsumer;
  */
 public final class WorldWrap {
 
-    /** What {@link #foldSection} and {@link #nearestSectionCopy} answer for a section that is not one whole section once moved. */
+    /** What {@link #foldSection} answers for a section that is not one whole section once moved. */
     public static final long NOT_WHOLE = Long.MIN_VALUE;
 
     private final boolean loopsX;
@@ -113,31 +113,31 @@ public final class WorldWrap {
             return pack((int) nearestX(x, refX), z);
         }
         long laps = Math.floorDiv((long) refZ - z + widthZ / 2, (long) widthZ);
-        long bestX = 0;
-        long bestZ = 0;
-        long bestDistance = Long.MAX_VALUE;
-        // With a lap shift, one lap more or less along Z can bring X nearer.
-        for (long k = laps - 1; k <= laps + 1; k++) {
-            long cz = z + k * widthZ;
-            long cx = nearestX(x - k * lapShiftX, refX);
-            long dx = cx - refX;
-            long dz = cz - refZ;
-            long distance = dx * dx + dz * dz;
-            if (distance < bestDistance || (distance == bestDistance && k == laps)) {
-                bestDistance = distance;
-                bestX = cx;
-                bestZ = cz;
+        long bestX = nearestX(x - laps * lapShiftX, refX);
+        long bestZ = z + laps * widthZ;
+        long bestDistance = squared(bestX - refX, bestZ - refZ);
+        // With a lap shift another lap along Z can bring X nearer, several laps away when X is the wider
+        // loop: laps are tried outward from the nearest along Z until Z alone is farther than the best.
+        for (long step = 1; ; step++) {
+            boolean nearer = false;
+            for (long k = laps - step; k <= laps + step; k += 2 * step) {
+                long cz = z + k * widthZ;
+                if (squared(0, cz - refZ) >= bestDistance) {
+                    continue;
+                }
+                nearer = true;
+                long cx = nearestX(x - k * lapShiftX, refX);
+                long distance = squared(cx - refX, cz - refZ);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestX = cx;
+                    bestZ = cz;
+                }
+            }
+            if (!nearer) {
+                return pack((int) bestX, (int) bestZ);
             }
         }
-        return pack((int) bestX, (int) bestZ);
-    }
-
-    /** The squared distance in blocks, on X and Z, from the reference to the nearest copy of the block. */
-    public long distanceSquared(int x, int z, int refX, int refZ) {
-        long copy = nearestCopy(x, z, refX, refZ);
-        long dx = (long) x(copy) - refX;
-        long dz = (long) z(copy) - refZ;
-        return dx * dx + dz * dz;
     }
 
     /**
@@ -149,41 +149,37 @@ public final class WorldWrap {
      * Those sections are not drawn past the edge (plan exotic-worlds, D.3).
      */
     public long foldSection(int level, int sectionX, int sectionZ) {
+        if (crossesEdge(level, sectionX, sectionZ)) {
+            return NOT_WHOLE;
+        }
         long span = span(level);
         long x0 = sectionX * span;
         long z0 = sectionZ * span;
-        long fx = x0;
-        long fz = z0;
-        if (loopsZ) {
-            long laps = Math.floorDiv(fz - minZ, (long) widthZ);
-            if (laps != Math.floorDiv(fz + span - 1 - minZ, (long) widthZ)) {
-                return NOT_WHOLE;
-            }
-            fz -= laps * widthZ;
-            fx += laps * lapShiftX;
-        }
-        if (loopsX) {
-            long laps = Math.floorDiv(fx - minX, (long) widthX);
-            if (laps != Math.floorDiv(fx + span - 1 - minX, (long) widthX)) {
-                return NOT_WHOLE;
-            }
-            fx -= laps * widthX;
-        }
-        return movedSection(sectionX, sectionZ, fx - x0, fz - z0, span);
+        long fold = fold((int) x0, (int) z0);
+        return movedSection(sectionX, sectionZ, x(fold) - x0, z(fold) - z0, span);
     }
 
     /**
-     * The copy of the section {@code (sectionX, sectionZ)} nearest the block
-     * at {@code (refX, refZ)}, packed as {@link #pack}, or {@link
-     * #NOT_WHOLE} when that copy is not on the section grid.
+     * Whether the section {@code (sectionX, sectionZ)} lies across an edge of
+     * the world: part of it in one copy of the world, part in the next. Its
+     * finer sections may each lie in one copy. A section inside one copy and
+     * off the section grid there (a width or a lap shift its span does not
+     * divide) does not cross an edge, and it is not drawn: its finer
+     * sections are off the grid as well, down to the level whose span
+     * divides that move, so the selection does not descend through it.
      */
-    public long nearestSectionCopy(int level, int sectionX, int sectionZ, int refX, int refZ) {
+    public boolean crossesEdge(int level, int sectionX, int sectionZ) {
         long span = span(level);
-        long half = span / 2;
-        long cx = sectionX * span + half;
-        long cz = sectionZ * span + half;
-        long copy = nearestCopy((int) cx, (int) cz, refX, refZ);
-        return movedSection(sectionX, sectionZ, x(copy) - cx, z(copy) - cz, span);
+        long x0 = sectionX * span;
+        long z0 = sectionZ * span;
+        if (loopsZ) {
+            long laps = Math.floorDiv(z0 - minZ, (long) widthZ);
+            if (laps != Math.floorDiv(z0 + span - 1 - minZ, (long) widthZ)) {
+                return true;
+            }
+            x0 += laps * lapShiftX;
+        }
+        return loopsX && Math.floorDiv(x0 - minX, (long) widthX) != Math.floorDiv(x0 + span - 1 - minX, (long) widthX);
     }
 
     /**
@@ -220,16 +216,40 @@ public final class WorldWrap {
         if (wrap == null) {
             return boxSquared(x0, z0, size, px, pz);
         }
-        // The point's lap, so the square's copies one lap around it are the nearest ones.
-        double lapsZ = wrap.loopsZ ? Math.floor((pz - (z0 + size / 2)) / wrap.widthZ + 0.5) : 0;
-        double best = Double.MAX_VALUE;
-        for (int k = wrap.loopsZ ? -1 : 0; k <= (wrap.loopsZ ? 1 : 0); k++) {
-            double cz = z0 + (lapsZ + k) * wrap.widthZ;
-            double cx = x0 - (lapsZ + k) * wrap.lapShiftX;
-            double lapsX = wrap.loopsX ? Math.floor((px - (cx + size / 2)) / wrap.widthX + 0.5) : 0;
-            for (int a = wrap.loopsX ? -1 : 0; a <= (wrap.loopsX ? 1 : 0); a++) {
-                best = Math.min(best, boxSquared(cx + (lapsX + a) * wrap.widthX, cz, size, px, pz));
+        if (!wrap.loopsZ) {
+            return wrap.boxAtLap(0, x0, z0, size, px, pz);
+        }
+        // The point's lap first, then laps outward until the square's distance along Z alone passes the best.
+        double laps = Math.floor((pz - (z0 + size / 2)) / wrap.widthZ + 0.5);
+        double best = wrap.boxAtLap(laps, x0, z0, size, px, pz);
+        for (int step = 1; ; step++) {
+            boolean nearer = false;
+            for (double k = laps - step; k <= laps + step; k += 2 * step) {
+                double cz = z0 + k * wrap.widthZ;
+                double dz = Math.max(0, Math.max(cz - pz, pz - (cz + size)));
+                if (dz * dz >= best) {
+                    continue;
+                }
+                nearer = true;
+                best = Math.min(best, wrap.boxAtLap(k, x0, z0, size, px, pz));
             }
+            if (!nearer) {
+                return best;
+            }
+        }
+    }
+
+    /** The squared distance from the point to the nearest copy along X of the square moved {@code laps} along Z. */
+    private double boxAtLap(double laps, double x0, double z0, double size, double px, double pz) {
+        double cz = z0 + laps * widthZ;
+        double cx = x0 - laps * lapShiftX;
+        if (!loopsX) {
+            return boxSquared(cx, cz, size, px, pz);
+        }
+        double lapsX = Math.floor((px - (cx + size / 2)) / widthX + 0.5);
+        double best = Double.MAX_VALUE;
+        for (int a = -1; a <= 1; a++) {
+            best = Math.min(best, boxSquared(cx + (lapsX + a) * widthX, cz, size, px, pz));
         }
         return best;
     }
@@ -251,6 +271,10 @@ public final class WorldWrap {
         }
         long laps = Math.floorDiv(refX - x + widthX / 2, (long) widthX);
         return x + laps * widthX;
+    }
+
+    private static long squared(long dx, long dz) {
+        return dx * dx + dz * dz;
     }
 
     private static long span(int level) {

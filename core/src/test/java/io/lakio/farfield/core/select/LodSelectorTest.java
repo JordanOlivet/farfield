@@ -92,6 +92,43 @@ class LodSelectorTest {
     }
 
     @Test
+    void sectionsPastTheEdgeOffTheGridAreSkippedNotSplit() {
+        // 10,000 blocks, 625 chunks: no copy past the edge is on any section grid, so nothing is drawn
+        // there, and the selection must not descend through it down to level 0.
+        io.lakio.farfield.core.world.WorldWrap wrap =
+                io.lakio.farfield.core.world.WorldWrap.of(true, -5000, 10_000, false, 0, 0, 0);
+        LodSelector.Sections terrain = terrain(Set.of());
+        int[] asked = new int[1];
+        LodSelector.Sections sections = new LodSelector.Sections() {
+            @Override
+            public boolean crossing(long key) {
+                asked[0]++;
+                return wrap.crossesEdge(LodKey.level(key), LodKey.x(key), LodKey.z(key));
+            }
+
+            @Override
+            public boolean exists(long key) {
+                return wrap.foldSection(LodKey.level(key), LodKey.x(key), LodKey.z(key))
+                        != io.lakio.farfield.core.world.WorldWrap.NOT_WHOLE && terrain.exists(key);
+            }
+
+            @Override
+            public boolean ready(long key) {
+                return true;
+            }
+        };
+        LodSelector selector = new LodSelector(16, 2.0);
+        List<Long> draw = new ArrayList<>();
+        selector.select(4900, 70, 0, -64, 320, 5000, sections, draw::add, k -> { });
+        for (long key : draw) {
+            int size = 32 << LodKey.level(key);
+            assertTrue((long) LodKey.x(key) * size + size <= 5000, LodKey.toString(key) + " is past the edge");
+        }
+        assertTrue(draw.contains(LodKey.pack(0, 4900 >> 5, -1, 0)), "the player's own column");
+        assertTrue(asked[0] < 20_000, asked[0] + " sections visited");
+    }
+
+    @Test
     void sectionsOutsideTheViewKeepTheUsualDetail() {
         // A zoomed view (detail 40) toward +X; behind it, the usual detail 2.
         LodSelector selector = new LodSelector(5, 40.0);
