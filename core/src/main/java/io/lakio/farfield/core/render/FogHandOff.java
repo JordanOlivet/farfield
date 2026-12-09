@@ -15,9 +15,9 @@ public final class FogHandOff {
 
     /**
      * Fog distance meaning no fog: beyond anything drawn, the LODs' farthest
-     * extent included (ADR-143). It was 10 million blocks: past 16 million
-     * drawn, the hidden fog began nearer than the shown one (60 % of the
-     * distance), and hiding the fog showed more of it.
+     * extent included (ADR-143): a lower value would begin, past 16 million
+     * blocks drawn, nearer than the farthest fog shown (60 % of the distance),
+     * and hiding the fog would show more of it.
      */
     private static final float NO_FOG = (float) (RenderConfig.MAX_FOG_DISTANCE * 8.0);
 
@@ -65,15 +65,18 @@ public final class FogHandOff {
     /**
      * Where a fog set as shares of the far plane starts once the LODs are
      * drawn (ADR-192): at the same share of the moved fog's end, so the mod's
-     * fog keeps its shape, its rain and its caves over the LODs.
+     * fog keeps its shape, its rain and its caves over the LODs; never past
+     * where it is opaque, as the moved fog.
      *
      * @param start where the mod's fog starts, in blocks
+     * @param end   where it is opaque, in blocks
      */
-    public static float scaledStart(float start, float farPlane, int distance) {
+    public static float scaledStart(float start, float end, float farPlane, int distance) {
         if (distance == RenderConfig.FOG_OFF) {
             return NO_FOG;
         }
-        return start / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane);
+        return Math.min(start / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane),
+                scaledEnd(end, farPlane, distance));
     }
 
     /** Where that fog is opaque: at its share of the moved fog's end. */

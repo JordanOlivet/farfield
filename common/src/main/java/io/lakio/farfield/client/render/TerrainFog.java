@@ -128,7 +128,7 @@ public final class TerrainFog {
             RenderSystem.setShaderFogStart(FogHandOff.movedStart(distance, reach, farPlaneDistance, normal));
             RenderSystem.setShaderFogEnd(FogHandOff.movedEnd(distance, reach, farPlaneDistance));
         } else if (scaled) {
-            RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, farPlaneDistance, distance));
+            RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, end, farPlaneDistance, distance));
             RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance));
         }
         LodRenderer.setFogState(pushOut || scaled, fluid || (modThick && !scaled) || (thick && !pushOut),
@@ -191,29 +191,25 @@ public final class TerrainFog {
     //? if >=26.1 {
     /*// Once the game's fog setup has filled its data, so after a mod that writes the render distance's
     // fog and the color at the end of that setup, as shares of the render distance (ADR-192): its fog
-    // keeps its shares over the LOD fog distance, and the LODs take it with its color. One that still
-    // ends by the edge of the game's terrain moves out as the game's own.
+    // keeps its shares over the LOD fog distance, and the LODs take it with its color. Every fog it
+    // writes is scaled, one ending by the edge of the game's terrain too, so its start does not jump
+    // when its rain brings the end under the last tenth.
     public static void afterSetupReturn(FogData data) {
+        boolean moved = movedNormal;
+        // Read once: a later call whose first hook did not run must not take this frame's fog.
+        movedNormal = false;
         float start = data.renderDistanceStart;
         float end = data.renderDistanceEnd;
-        if (!SHARE_FOG_MOD || !movedNormal || (start == leftStart && end == leftEnd)) {
+        if (!SHARE_FOG_MOD || !moved || (start == leftStart && end == leftEnd)) {
             return;
         }
-        boolean scaled = end < metFarPlane && !FogHandOff.isEdgeFog(end, metFarPlane);
-        if (scaled) {
-            int distance = RenderSettings.fogDistance();
-            data.renderDistanceStart = FogHandOff.scaledStart(start, metFarPlane, distance);
-            data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance);
-        } else {
-            data.renderDistanceStart = leftStart;
-            data.renderDistanceEnd = leftEnd;
-        }
+        int distance = RenderSettings.fogDistance();
+        data.renderDistanceStart = FogHandOff.scaledStart(start, end, metFarPlane, distance);
+        data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance);
         GameFog.set(data.renderDistanceStart, data.renderDistanceEnd,
                 data.color.x(), data.color.y(), data.color.z(), data.color.w());
-        if (scaled) {
-            log(true, true, false, false, false, false, false, start, end, metFarPlane,
-                    data.renderDistanceStart, data.renderDistanceEnd);
-        }
+        log(true, true, false, false, false, false, false, start, end, metFarPlane,
+                data.renderDistanceStart, data.renderDistanceEnd);
     }
     *///?}
 }
