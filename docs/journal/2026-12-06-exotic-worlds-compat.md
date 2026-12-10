@@ -113,3 +113,21 @@ The B run again on commit `7bffcb3`: Fabric 1.21.1, Exotic Worlds 1.5.5, a dev s
 - The server logged the wrap for the three dimensions and the preview's `not built` line; the client logged `minecraft:overworld wraps around ... drawn past its edge, up to 512 blocks away`.
 - 386 to 443 sections drawn on every stat line from the first selection on, 0 meshing at rest, no error or exception in either log. The server streamed 363 sections in the 10 s of the eastward flight.
 - The captures at the edge, mid-flight, past the edge and back west show continuous terrain, with no hole or seam along the edge. `debug here` past the edge, at camera x 700, read stored level 0 terrain at x 1333.
+
+## E.1: the other seven pairs (2026-12-10)
+
+Exotic Worlds 1.5.5 for 26.1.2, 26.2 and 26.3 from Modrinth (SHA-512 checked; one jar holds both loaders and nests its own `ascendia_core`). Fabric pairs: a dev server on a new `torus_small` world and a streamed dev client. NeoForge pairs: single player on a copy of that version's torus world. Each run takes the same flight across the east edge and back, with `debug here` past the edge at camera x 700. NeoForge 1.21.1 needs NeoForge 21.1.265 or later for the mod; the node pins 21.1.248, so `versions/1.21.1.properties` was set to 21.1.265 for that run only and put back.
+
+- On all seven pairs, the mod loaded, the store and the renderer logged the wrap, and the preview logged `not built`. `debug here` read stored level 0 terrain 544 to 648 blocks away, past the edge. Between 396 and 496 sections were drawn, with no Farfield error and no crash.
+- The 26.x worlds were new, so their stores held only the chunks generated during the flight. Their captures show real chunks and a few lone LOD sections, not a full view. The continuous view across the edge was seen on 1.21.1, where the world had been flown over in earlier runs.
+
+Found on NeoForge 1.21.1: its world was the Fabric 1.21.1 one, opened in the A.1 run before C.1 turned the preview off, and its store still held 141 preview files. Past the edge, `debug here` read `the preview's surface, no stored terrain`, and the preview sections of levels 1 to 14 were meshed and drawn: terrain the world does not have (a cherry grove that the same view on Fabric does not show). A player who opened their world with Farfield 1.3 would see the same thing, and a server would stream these tiles to clients that ask for them. The runs on 26.x could not show it, because their worlds were new.
+
+Fixed: the store of a wrapped dimension deletes its `preview` folder at open (`PreviewFolder`, logged), and in a wrapped world the renderer never shows the preview and the stream client never asks for tiles, whatever a mirror holds. `PreviewFolderTest` was seen failing with a deletion that kept the folders. The rerun on NeoForge 1.21.1 on the same world logged `141 noise preview files deleted`, and `debug here` past the edge read stored terrain with no preview section meshed in the whole log. Its capture matches the Fabric 1.21.1 one.
+
+Not verified: the renderer's side of the fix on its own, without the store's deletion. It is seen only with a mirror that holds tiles from an older server; checked by reading.
+
+Review of the fix (agent, light):
+
+- Fixed: a failed deletion (a file held by an antivirus scan on Windows) threw out of the store's open, and the dimension got no LODs for the session. The deletion's failure is now a warning, and the store opens; the renderer's side still hides the tiles. Not reached by a test: the store's open needs the game. Checked by reading.
+- Left as is: a client's mirror of a wrapped server keeps any old tiles on disk, never drawn nor asked for; every open of a wrapped store walks an empty `preview` folder; `StreamClient.wipe` walks and deletes a folder the same way (`StreamClient` may not grow, and the benches' copies are test code).
