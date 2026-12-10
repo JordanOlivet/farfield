@@ -11,7 +11,7 @@ Found while checking the Antarchy mod beside Farfield (`2026-12-08-surface-rules
 
 ## Done
 
-- Extraction, no behavior changed: `PreviewDimension.refusal` gives the reason a dimension gets no preview (listed in `dimension_exclude`; no noise generator, or a ceiling; a noise that lays air), and `open` logs it, the same three lines as before.
+- Extraction, no behavior changed: `PreviewDimension.refusal` gives the reason a dimension gets no preview (listed in `dimension_exclude`; no noise generator, or a ceiling; a world that wraps around, since the rebase on Exotic Worlds, R-23; a noise that lays air), and `open` logs it, the same lines as before.
 - `/farfield pregen start` and `/farfield pregen spawn` answer a failure with that reason: `No preview is built in <dimension> (<reason>): nothing to pregenerate there.`
 - A dedicated server adds no spawn task when its Overworld gets no preview, and logs `Noise preview pregen spawn: not added, no preview is built in minecraft:overworld (<reason>)`.
 - A saved task of such a dimension waits, as one of a listed dimension did: it keeps its state, does not count as running, and says why in the start's log (`Noise preview pregen <id>: waiting, no preview is built in <dimension> (<reason>)`) and in `pregen list`. So does a task whose dimension the world no longer has (a mod removed): `waiting, the world has no dimension <id>`. The reason of a dimension is read once a session; a dimension not found is looked for again, since a mod may add one while the server runs.
@@ -37,11 +37,13 @@ An agent without this session's context read the first two commits.
   - at start, `Noise preview pregen spawn: not added, no preview is built in minecraft:overworld (no noise generator, or a ceiling)`, `Noise preview pregen 7: waiting, no preview is built in minecraft:the_nether (no noise generator, or a ceiling)` and `Noise preview pregen 8: waiting, the world has no dimension gonemod:nowhere`;
   - `farfield pregen spawn` and `farfield pregen spawn 512` answered `No preview is built in minecraft:overworld (no noise generator, or a ceiling): nothing to pregenerate there.`;
   - `pregen list` showed `7: waiting: no preview is built in minecraft:the_nether (no noise generator, or a ceiling), 256 blocks around 0, 0 in minecraft:the_nether, 0 of 64 tiles` and the same for `8`, and no spawn task.
+- The pause of an empty server, NeoForge 1.21.11 dev server, 2026-12-10, back to back: a new world of the dev seed, `preview_spawn_radius=0`, `dimension_exclude=minecraft:the_end`, and two running tasks written into its `farfield-pregen.txt`, one in the Nether and one in the End, no player:
+  - before (the other fix's branch, whose pregeneration is `main`'s): `Noise preview pregen 7: 64 tiles within 256 blocks of 0, 0 in minecraft:the_nether, running`, then `the server keeps running while empty until the pregeneration ends`, and no `pausing` line in the 2 min 40 s that followed;
+  - after (this branch): `Noise preview pregen 7: waiting, no preview is built in minecraft:the_nether (no noise generator, or a ceiling)`, `Noise preview pregen 8: waiting, no preview is built in minecraft:the_end (listed in dimension_exclude)`, then the game's `Server empty for 60 seconds, pausing` one minute later. The paused server still answered `pregen list` (both tasks `waiting: ...`) and `stop`.
 
 ## Not verified
 
 - No unit test: the reason reads the level's generator and dimension type, which `core` cannot reach, and what is left in `PreviewPregen` is one condition on it. The dev server's replies and log lines above stand in for it.
-- An empty server of 1.21.11 or later pausing again with such a task saved: not run. The task no longer counts in `PreviewPregen.running`, which is all `LodServer.keepsServerAwake` reads.
-- A task of a dimension listed in `dimension_exclude`: not run again. Its reason now comes from the same `refusal` (`waiting, no preview is built in <dimension> (listed in dimension_exclude)`), where the line said `left alone, <dimension> is listed in dimension_exclude`.
-- Fabric, Forge and the other Minecraft versions: not run; the three files have no version-specific code.
+- Fabric, Forge, and the versions other than 1.21.1 and 1.21.11: not run; the three files have no version-specific code.
+- A world that wraps around (R-23, merged while this branch was open): its reason goes through the same method and compiles on the six versions, but no task was started in such a world.
 - The Antarchy dimensions themselves after the fix: not run again; the Nether takes the same branch (a ceiling).
