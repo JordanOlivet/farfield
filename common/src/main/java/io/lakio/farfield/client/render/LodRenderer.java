@@ -1656,7 +1656,7 @@ public final class LodRenderer {
             lastSelectionDistance = distance;
             selectionDirty = true;
         }
-        if (RenderSettings.noisePreview() != selectedPreview) {
+        if (source.previewShown() != selectedPreview) {
             selectionDirty = true;
         }
         if (RenderSettings.previewLight() != meshedPreviewLight
@@ -2174,7 +2174,7 @@ public final class LodRenderer {
         wanted.clear();
         // The selection runs on its own thread (ADR-143, ADR-147): its last result is drawn, and the next
         // one starts with what the render thread knows now.
-        selectedPreview = RenderSettings.noisePreview();
+        selectedPreview = source.previewShown();
         takePreviewSelection();
         if (previewJob == null) {
             startPreviewSelection(level, cam);

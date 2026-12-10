@@ -4,6 +4,7 @@ import io.lakio.farfield.client.StreamClient;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.world.LodWorld;
+import io.lakio.farfield.lod.RenderSettings;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.world.level.Level;
@@ -96,6 +97,15 @@ final class SectionSource {
     /** The draw distance in blocks a world allows: each of its places is drawn once. */
     double reach(double distance) {
         return frame.reach(distance);
+    }
+
+    /**
+     * Whether the preview is drawn: the player's setting, never in a world
+     * that wraps (ADR-191), where a mirror or a store may still hold tiles of
+     * the plain noise.
+     */
+    boolean previewShown() {
+        return RenderSettings.noisePreview() && !frame.wraps();
     }
 
     /** Whether the store holds a real section, read directly (debug lines). Render thread. */

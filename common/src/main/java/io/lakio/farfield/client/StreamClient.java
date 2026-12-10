@@ -400,7 +400,7 @@ public final class StreamClient {
         if (tilesInFlight.long2LongEntrySet().removeIf(e -> now - e.getLongValue() > REQUEST_TIMEOUT_NANOS)) {
             tileWindow.timedOut(now);
         }
-        if (RenderSettings.noisePreview() && now > nextTileScan && tilesInFlight.size() < tileWindow.size()) {
+        if (RenderSettings.noisePreview() && wrap == null && now > nextTileScan && tilesInFlight.size() < tileWindow.size()) {
             nextTileScan = now + TILE_SCAN_NANOS;
             askTiles(mc, now);
         }
