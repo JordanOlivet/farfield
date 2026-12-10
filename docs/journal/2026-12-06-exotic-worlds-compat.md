@@ -105,3 +105,11 @@ Left as they are:
 
 - A resident copy more than a lap and a half from the camera when its section is rewritten keeps its old mesh until it is evicted (10 s), or until it is rewritten again; seen only if the player comes back that far within those seconds.
 - `SectionSource.storeHas` and `exists` turn a read error into "absent" without a log: moved unchanged from `LodRenderer`, older than this branch.
+
+## Control run after the review (2026-12-10)
+
+The B run again on commit `7bffcb3`: Fabric 1.21.1, Exotic Worlds 1.5.5, a dev server on `torus_small` and a streamed dev client, a flight across the east edge to x 700 and back west.
+
+- The server logged the wrap for the three dimensions and the preview's `not built` line; the client logged `minecraft:overworld wraps around ... drawn past its edge, up to 512 blocks away`.
+- 386 to 443 sections drawn on every stat line from the first selection on, 0 meshing at rest, no error or exception in either log. The server streamed 363 sections in the 10 s of the eastward flight.
+- The captures at the edge, mid-flight, past the edge and back west show continuous terrain, with no hole or seam along the edge. `debug here` past the edge, at camera x 700, read stored level 0 terrain at x 1333.
