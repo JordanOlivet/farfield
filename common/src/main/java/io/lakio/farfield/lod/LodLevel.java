@@ -89,10 +89,17 @@ public final class LodLevel {
         if (wrap != null) {
             // A world that wraps has no preview (ADR-191): tiles a version before it built from the
             // plain noise would be drawn and streamed as terrain the world does not have.
-            int deleted = PreviewFolder.delete(dir.resolve("preview"));
-            if (deleted > 0) {
-                Farfield.LOG.info("LOD store of {}: {} noise preview files deleted, built before Farfield knew the world wraps around",
-                        level.dimension().location(), deleted);
+            // A failure leaves the store usable: the renderer and the stream never show a wrapped world's
+            // preview, and the next open tries again.
+            try {
+                int deleted = PreviewFolder.delete(dir.resolve("preview"));
+                if (deleted > 0) {
+                    Farfield.LOG.info("LOD store of {}: {} noise preview files deleted, built before Farfield knew the world wraps around",
+                            level.dimension().location(), deleted);
+                }
+            } catch (IOException e) {
+                Farfield.LOG.warn("LOD store of {}: could not delete the noise preview of {}, built before Farfield knew the world wraps around; it is not drawn",
+                        level.dimension().location(), dir.resolve("preview"), e);
             }
         }
         LodWorld world = LodWorld.open(dir, BlockKeys.RESOLVER);
