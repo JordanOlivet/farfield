@@ -47,9 +47,13 @@ An agent without this session's context read the diff: no bug.
 - The level-0 tiles are the same on both sides (3,340 and 21,965 feature columns): their ground comes from the stand-in chunks either way, and the tile spike reports `against the stand-in chunks 0 of 4624 cells differ` for the column by column rules.
 - Cost: the coarse tiles cost what they cost without the mod, since the rules now run where they had fallen back to a guess. In Elythia a coarse quarter takes about half a second more, all of it in the mod's own surface rules. One run per side: the times are single readings, not a measure.
 - A first run of this branch went to the worktree's own run dir, another world: its figures are left out.
+- The other versions, 2026-12-10, each on a new world of the dev seed, with `farfield pregen start 0 0 512 antarchy:elythia` and the spawn's own task running for a minute:
+  - NeoForge 26.1.2 dev server with Antarchy 2.5.2's 26.1 jar and its six required mods, `main` then this branch back to back: `main` logged `the surface rules cannot be evaluated column by column (context updates false false, badlands true)` and `the coarse tiles' ground is guessed` for the Overworld and Elythia; this branch logged `Noise preview of minecraft:overworld: the surface rules run column by column (ADR-134)` and neither warning. Elythia built none of its 68 tiles around its origin in that minute, so it logged no line of either kind.
+  - Forge 1.20.1: the dev run does not start with Antarchy's dependencies (Pehkui's screen mixins and Integrated API's accessors fail to apply on the dev run's remapped game), so a Forge 47.4.29 production server ran instead, with Antarchy 2.5.2's Forge jar, its seven required mods, and the Forge jar of `main`, then of this branch. `main` logged the same three warnings within 30 s of the start; this branch logged none of them over 95 s and 34 coarse tiles of the spawn's task, whose ground is the surface rules run column by column. The positive line is logged by the first level-0 tile, which the coarse-first order had not reached yet.
+  - NeoForge 26.2 dev server, without Antarchy, which has no 26.2 build: `Noise preview of minecraft:overworld: the surface rules run column by column (ADR-134)`. The context's update of 26.2 takes four ints, the one the lookup of this branch looks for there.
 
 ## Not verified
 
 - A dev client with this branch: not run. The coarse tops above are what the far tiles draw.
-- Forge 1.20.1 and the 26.1 and 26.2 versions: not run; 26.3 finds these members by name and is not concerned.
+- 1.21.11 and the Fabric jars of 26.1: not run. 26.2 ran without the mod, which has no build for it; 26.3 finds these members by name and is not concerned.
 - The player's own pack, and whether its report was about Elythia's far ground at all: most likely it was the two dimensions with a ceiling (issue #3), which this does not change. Their answer is awaited.
