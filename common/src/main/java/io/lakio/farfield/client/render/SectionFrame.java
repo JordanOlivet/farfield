@@ -73,6 +73,11 @@ final class SectionFrame {
                 copy -> out.accept(LodKey.pack(LodKey.level(key), WorldWrap.x(copy), LodKey.y(key), WorldWrap.z(copy))));
     }
 
+    /** Whether the world wraps around, so has no preview (ADR-191). */
+    boolean wraps() {
+        return wrap != null;
+    }
+
     /** The draw distance in blocks: at most half the world's loop, so each place is drawn once. */
     double reach(double distance) {
         return wrap == null ? distance : Math.min(distance, wrap.viewBlocks());

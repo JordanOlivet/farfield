@@ -1,6 +1,8 @@
 package io.lakio.farfield.lod;
 
+import io.lakio.farfield.Farfield;
 import io.lakio.farfield.compat.ExoticWorlds;
+import io.lakio.farfield.core.preview.PreviewFolder;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.core.world.WorldWrap;
 import net.minecraft.core.Holder;
@@ -83,6 +85,16 @@ public final class LodLevel {
     }
 
     static LodLevel open(Level level, Path dir) throws IOException {
+        WorldWrap wrap = ExoticWorlds.wrapOf(level);
+        if (wrap != null) {
+            // A world that wraps has no preview (ADR-191): tiles a version before it built from the
+            // plain noise would be drawn and streamed as terrain the world does not have.
+            int deleted = PreviewFolder.delete(dir.resolve("preview"));
+            if (deleted > 0) {
+                Farfield.LOG.info("LOD store of {}: {} noise preview files deleted, built before Farfield knew the world wraps around",
+                        level.dimension().location(), deleted);
+            }
+        }
         LodWorld world = LodWorld.open(dir, BlockKeys.RESOLVER);
         // Keys a client adds on its own (the preview's masks, the water of kelp): in the
         // store's table from the start, a streamed mirror gets them with the same ids
@@ -90,7 +102,7 @@ public final class LodLevel {
         world.blockStates().id(PreviewVoxels.MASK_GROUND_KEY);
         world.blockStates().id(PreviewVoxels.MASK_FLUID_KEY);
         world.blockStates().id(BlockKeys.key(Blocks.WATER.defaultBlockState()));
-        return new LodLevel(level, dir, world, ExoticWorlds.wrapOf(level));
+        return new LodLevel(level, dir, world, wrap);
     }
 
     public Level level() {
