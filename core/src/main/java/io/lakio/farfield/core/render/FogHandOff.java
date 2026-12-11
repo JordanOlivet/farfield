@@ -70,20 +70,24 @@ public final class FogHandOff {
      *
      * @param start where the mod's fog starts, in blocks
      * @param end   where it is opaque, in blocks
+     * @param reach how far the world lets a view reach, in blocks (ADR-191)
      */
-    public static float scaledStart(float start, float end, float farPlane, int distance) {
+    public static float scaledStart(float start, float end, float farPlane, int distance, double reach) {
         if (distance == RenderConfig.FOG_OFF) {
             return NO_FOG;
         }
-        return Math.min(start / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane),
-                scaledEnd(end, farPlane, distance));
+        return Math.min(start / farPlane * movedEnd(distance, reach, farPlane),
+                scaledEnd(end, farPlane, distance, reach));
     }
 
-    /** Where that fog is opaque: at its share of the moved fog's end. */
-    public static float scaledEnd(float end, float farPlane, int distance) {
+    /**
+     * Where that fog is opaque: at its share of the moved fog's end, so in a
+     * world that wraps around before the view stops, as the moved fog.
+     */
+    public static float scaledEnd(float end, float farPlane, int distance, double reach) {
         if (distance == RenderConfig.FOG_OFF) {
             return NO_FOG * 2;
         }
-        return end / farPlane * movedEnd(distance, Double.POSITIVE_INFINITY, farPlane);
+        return end / farPlane * movedEnd(distance, reach, farPlane);
     }
 }
