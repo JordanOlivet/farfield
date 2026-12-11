@@ -9,6 +9,11 @@ public enum TerrainFogKind {
     EDGE,
     /** The dimension's thick fog as the game sets it (the Nether): moves out unless set to vanilla. */
     THICK,
+    /**
+     * The game asked for thick fog and a mod set one ending by the edge of the game's terrain instead
+     * (ADR-193): moves out as the thick fog does, so the edge of the game's terrain does not end in fog.
+     */
+    THICK_OPENED,
     /** A mod's fog ending closer than the edge: the thick air it wants, taken by the LODs. */
     MOD_THICK,
     /** The camera is in water, lava or powder snow: the LODs take the game's fog. */
@@ -33,8 +38,11 @@ public enum TerrainFogKind {
         if (thickAsked && start == farPlane * 0.05F && end == Math.min(farPlane, 192.0F) * 0.5F) {
             return THICK;
         }
-        if (thickAsked || effect) {
+        if (effect) {
             return OTHER;
+        }
+        if (thickAsked) {
+            return FogHandOff.isEdgeFog(end, farPlane) ? THICK_OPENED : OTHER;
         }
         if (FogHandOff.isEdgeFog(end, farPlane)) {
             return EDGE;

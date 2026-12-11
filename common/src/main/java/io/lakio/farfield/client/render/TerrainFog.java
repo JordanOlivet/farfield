@@ -47,6 +47,8 @@ import org.joml.Vector4f;
  * ({@code LevelRendererMixin}, ADR-183), so after every mod's change to that
  * fog: one made at the end of the setup, and one that sets a fog of its own
  * at its start and cancels the rest, which a hook inside the setup never saw.
+ * Where the game asked for thick fog and a mod set one by the edge instead
+ * (Nether Overworld's Nether), it moves out as the thick fog does (ADR-193).
  *
  * <p>Minecraft 1.21.11 and later ({@code afterEnvironment}): the fog is two
  * fogs, the ambience's (spherical: 0 to 1024 blocks in the Overworld, 768 in
@@ -72,6 +74,7 @@ public final class TerrainFog {
     private static final int FLUID = 8;
     private static final int LEFT_ALONE = 16;
     private static final int SCALED = 32;
+    private static final int OPENED_MOVED_OUT = 64;
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
@@ -82,17 +85,20 @@ public final class TerrainFog {
     private static final boolean SHARE_FOG_MOD = Services.PLATFORM.isModLoaded("fog");
 
     /** One line for each outcome met in a session: a hand-off that logs nothing cannot be checked. */
-    private static void log(boolean scaled, boolean pushOut, boolean modThick, boolean thick, boolean fluid,
-                            boolean effect, boolean thickAsked, float start, float end, float farPlane,
-                            float movedStart, float movedEnd) {
-        int outcome = scaled ? SCALED : pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT
-                : fluid ? FLUID : LEFT_ALONE;
+    private static void log(boolean opened, boolean scaled, boolean pushOut, boolean modThick, boolean thick,
+                            boolean fluid, boolean effect, boolean thickAsked, float start, float end,
+                            float farPlane, float movedStart, float movedEnd) {
+        int outcome = scaled ? SCALED : opened && pushOut ? OPENED_MOVED_OUT : pushOut ? MOVED_OUT
+                : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
         }
         logged |= outcome;
         Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
                 scaled ? "scaled to the LOD fog distance, a mod's set as shares of the render distance"
+                        : opened && pushOut ? "moved out to the LOD thick fog distance, a mod's fog by the edge"
+                        + " where the game asked for thick fog (ADR-193), " + movedStart + " to " + movedEnd
+                        + " blocks"
                         : pushOut ? "moved out to the LOD fog distance, " + movedStart + " to " + movedEnd + " blocks"
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
@@ -114,7 +120,7 @@ public final class TerrainFog {
         boolean effect = camera.getEntity() instanceof LivingEntity living
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
         TerrainFogKind kind = TerrainFogKind.of(start, end, farPlaneDistance, fluid, shouldCreateFog, effect);
-        boolean thick = kind == TerrainFogKind.THICK;
+        boolean thick = kind == TerrainFogKind.THICK || kind == TerrainFogKind.THICK_OPENED;
         boolean normal = kind == TerrainFogKind.EDGE;
         boolean modThick = kind == TerrainFogKind.MOD_THICK;
         int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
@@ -132,8 +138,8 @@ public final class TerrainFog {
         }
         LodRenderer.setFogState(pushOut || scaled, fluid || (modThick && !scaled) || (thick && !pushOut),
                 shouldCreateFog);
-        log(scaled, pushOut, modThick, thick, fluid, effect, shouldCreateFog, start, end, farPlaneDistance,
-                RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
+        log(kind == TerrainFogKind.THICK_OPENED, scaled, pushOut, modThick, thick, fluid, effect, shouldCreateFog,
+                start, end, farPlaneDistance, RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
     }
     //?}
 
@@ -182,7 +188,7 @@ public final class TerrainFog {
         movedNormal = pushOut && normal;
         LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
-        log(false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
+        log(false, false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
                 data.environmentalStart, data.environmentalEnd);
     }
     *///?}
@@ -208,7 +214,7 @@ public final class TerrainFog {
         data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance, reach);
         GameFog.set(data.renderDistanceStart, data.renderDistanceEnd,
                 data.color.x(), data.color.y(), data.color.z(), data.color.w());
-        log(true, true, false, false, false, false, false, start, end, metFarPlane,
+        log(false, true, true, false, false, false, false, false, start, end, metFarPlane,
                 data.renderDistanceStart, data.renderDistanceEnd);
     }
     *///?}
