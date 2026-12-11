@@ -3,12 +3,12 @@ package io.lakio.farfield.core.render;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class TintTableTest {
 
     private static final int STRIDE = 8;
+    private static final long PERIOD_NANOS = 1_000;
 
     /** A tint that names its slot and kind, so a misplaced entry shows. */
     private static int tint(int slot, int kind) {
@@ -17,8 +17,8 @@ class TintTableTest {
 
     @Test
     void firstUpdateBuildsEverySlotWithWhiteBeyondTheKindsInUse() {
-        TintTable table = new TintTable(STRIDE);
-        assertTrue(table.update(4, 3, TintTableTest::tint));
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        assertSame(TintTable.Change.BUILT, table.update(4, 3, TintTableTest::tint, 0));
         assertEquals(4 * STRIDE, table.length());
         for (int slot = 0; slot < 4; slot++) {
             for (int kind = 0; kind < STRIDE; kind++) {
@@ -29,25 +29,52 @@ class TintTableTest {
     }
 
     @Test
-    void unchangedSlotsAskNothing() {
-        TintTable table = new TintTable(STRIDE);
-        table.update(4, 3, TintTableTest::tint);
-        assertFalse(table.update(4, 3, (slot, kind) -> {
+    void withinThePeriodUnchangedSlotsAskNothing() {
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        table.update(4, 3, TintTableTest::tint, 0);
+        assertSame(TintTable.Change.NONE, table.update(4, 3, (slot, kind) -> {
             throw new AssertionError("asked again");
-        }));
+        }, PERIOD_NANOS - 1));
     }
 
     @Test
     void newSlotsAndResetBuildAgain() {
-        TintTable table = new TintTable(STRIDE);
-        table.update(2, 3, TintTableTest::tint);
-        assertTrue(table.update(5, 3, TintTableTest::tint));
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        table.update(2, 3, TintTableTest::tint, 0);
+        assertSame(TintTable.Change.BUILT, table.update(5, 3, TintTableTest::tint, 1));
         assertEquals(5 * STRIDE, table.length());
         assertEquals(tint(4, 2), table.table()[4 * STRIDE + 2]);
 
         table.reset();
-        assertTrue(table.update(5, 4, (slot, kind) -> 0xFF0000FF));
+        assertSame(TintTable.Change.BUILT, table.update(5, 4, (slot, kind) -> 0xFF0000FF, 2));
         assertEquals(0xFF0000FF, table.table()[3 * STRIDE + 3]);
         assertEquals(0xFFFFFFFF, table.table()[3 * STRIDE + 4]);
+    }
+
+    /** A seasons mod changes the colors its resolvers give while the biomes stay (Ecliptic Seasons). */
+    @Test
+    void tintsThatChangeWithTheSameBiomesAreReadAgainAfterThePeriod() {
+        int[] season = {0x00AA00};
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + slot;
+        table.update(3, 2, source, 0);
+
+        season[0] = 0xAA5500;
+        assertSame(TintTable.Change.NONE, table.update(3, 2, source, PERIOD_NANOS - 1));
+        assertEquals(0xFF00AA02, table.table()[2 * STRIDE + 1]);
+
+        assertSame(TintTable.Change.CHANGED, table.update(3, 2, source, PERIOD_NANOS));
+        assertEquals(0xFFAA5502, table.table()[2 * STRIDE + 1]);
+        assertEquals(0xFFFFFFFF, table.table()[2 * STRIDE + 2]);
+        assertEquals(3 * STRIDE, table.length());
+    }
+
+    @Test
+    void tintsThatStayTheSameAfterThePeriodNeedNoUpload() {
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        table.update(3, 2, TintTableTest::tint, 0);
+        assertSame(TintTable.Change.NONE, table.update(3, 2, TintTableTest::tint, PERIOD_NANOS));
+        assertSame(TintTable.Change.NONE, table.update(3, 2, TintTableTest::tint, 2 * PERIOD_NANOS));
+        assertEquals(tint(1, 1), table.table()[STRIDE + 1]);
     }
 }

@@ -1,5 +1,6 @@
 package io.lakio.farfield.client.render;
 
+import io.lakio.farfield.Farfield;
 import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.core.anvil.KeyRegistry;
@@ -24,9 +25,16 @@ final class BiomeTints {
 
     static final int KINDS = 8;
 
+    /**
+     * Ecliptic Seasons moves its colors in steps of a tenth of a game day, about two
+     * minutes: a second shows a change soon enough, and a read costs one resolver call
+     * per biome and kind.
+     */
+    private static final long READ_AGAIN_NANOS = 1_000_000_000L;
+
     private final List<ColorResolver> resolvers = new ArrayList<>(List.of(
             BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER));
-    private final TintTable table = new TintTable(KINDS);
+    private final TintTable table = new TintTable(KINDS, READ_AGAIN_NANOS);
     private final SlotTints source = new SlotTints();
 
     /** The kind of a resolver, added if new; -1 when all kinds are taken (the caller bakes the color). */
@@ -46,13 +54,22 @@ final class BiomeTints {
     }
 
     /**
-     * Rebuilds the table when biomes or kinds were added.
+     * Rebuilds the table when biomes or kinds were added, and reads the tints
+     * again every {@link #READ_AGAIN_NANOS}: a seasons mod changes them with
+     * the same biomes.
      *
      * @return true if the table changed and must be uploaded
      */
     boolean update(KeyRegistry biomes, Registry<Biome> registry, Biome fallback) {
         source.begin(biomes, registry, fallback);
-        return table.update(biomes.size() + 1, resolvers.size(), source);
+        long start = System.nanoTime();
+        int size = biomes.size() + 1;
+        TintTable.Change change = table.update(size, resolvers.size(), source, start);
+        if (change == TintTable.Change.CHANGED) {
+            Farfield.LOG.info("Biome tints changed with the same biomes (a mod's colors, such as its season): "
+                    + "{} biomes read again in {} us", size, (System.nanoTime() - start) / 1000);
+        }
+        return change != TintTable.Change.NONE;
     }
 
     /** Kinds in use: the first ones of each slot in {@link #table()}. */
