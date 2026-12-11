@@ -3,6 +3,7 @@ package io.lakio.farfield.client.render;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.render.FogHandOff;
+import io.lakio.farfield.core.render.TerrainFogKind;
 import io.lakio.farfield.lod.RenderSettings;
 import io.lakio.farfield.platform.Services;
 import net.minecraft.client.Camera;
@@ -110,15 +111,12 @@ public final class TerrainFog {
         float start = RenderSystem.getShaderFogStart();
         float end = RenderSystem.getShaderFogEnd();
         boolean fluid = camera.getFluidInCamera() != FogType.NONE;
-        boolean thick = !fluid && shouldCreateFog
-                && start == farPlaneDistance * 0.05F
-                && end == Math.min(farPlaneDistance, 192.0F) * 0.5F;
         boolean effect = camera.getEntity() instanceof LivingEntity living
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
-        // The game's own normal fog, or a mod's: by the edge of the terrain, or closer (its own thick air).
-        boolean open = !fluid && !shouldCreateFog && !effect;
-        boolean normal = open && FogHandOff.isEdgeFog(end, farPlaneDistance);
-        boolean modThick = open && end < farPlaneDistance && !normal;
+        TerrainFogKind kind = TerrainFogKind.of(start, end, farPlaneDistance, fluid, shouldCreateFog, effect);
+        boolean thick = kind == TerrainFogKind.THICK;
+        boolean normal = kind == TerrainFogKind.EDGE;
+        boolean modThick = kind == TerrainFogKind.MOD_THICK;
         int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
                 && LodRenderer.drawsBeyondVanilla();
