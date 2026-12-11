@@ -12,7 +12,9 @@ import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Biome tints for the shader: per biome of an LOD world and per tint kind
@@ -36,6 +38,7 @@ final class BiomeTints {
             BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER));
     private final TintTable table = new TintTable(KINDS, READ_AGAIN_NANOS);
     private final SlotTints source = new SlotTints();
+    private final Set<ColorResolver> failed = new HashSet<>();
 
     /** The kind of a resolver, added if new; -1 when all kinds are taken (the caller bakes the color). */
     int kindOf(ColorResolver resolver) {
@@ -67,7 +70,7 @@ final class BiomeTints {
         TintTable.Change change = table.update(size, resolvers.size(), source, start);
         if (change == TintTable.Change.CHANGED) {
             Farfield.LOG.info("Biome tints changed with the same biomes (a mod's colors, such as its season): "
-                    + "{} biomes read again in {} us", size, (System.nanoTime() - start) / 1000);
+                    + "{} biome slots read again in {} us", size, (System.nanoTime() - start) / 1000);
         }
         return change != TintTable.Change.NONE;
     }
@@ -111,7 +114,7 @@ final class BiomeTints {
                     biome = fallback;
                 }
             }
-            return BiomeTints.tint(resolvers.get(kind), biome);
+            return BiomeTints.this.tint(resolvers.get(kind), biome);
         }
     }
 
@@ -120,11 +123,15 @@ final class BiomeTints {
         return id == null ? null : Mc.value(registry, id);
     }
 
-    private static int tint(ColorResolver resolver, Biome biome) {
+    /** White when the resolver fails; warned once per resolver, as the table is read again every second. */
+    private int tint(ColorResolver resolver, Biome biome) {
         int rgb;
         try {
             rgb = resolver.getColor(biome, 0, 0);
         } catch (RuntimeException e) {
+            if (failed.add(resolver)) {
+                Farfield.LOG.warn("Biome tint of {} failed, the LODs use white for it", resolver, e);
+            }
             rgb = 0xFFFFFF;
         }
         return MaterialColors.abgr(rgb, 0xFF);
