@@ -42,13 +42,21 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - NeoForge 26.2 and 26.3 stopped at first on a loading warning screen, `Mod yet_another_config_lib_v3 uses the deprecated logoFile property`, from YACL 3.9.7, which Fog requires: a warning a player clicks through, which held the dev client's quick play. Rerun with a test copy of YACL (LGPL) without that key, in the scratchpad: both passed.
 - Fabric 26.3 took three launches: the first ran without the second hook (26.3 has its own mixin file, which had not received it), the second started in the Nether (the save kept the last position); the scenario now teleports to the Overworld first.
 
+- Final commit (03f0da4), 2026-12-11, dev clients on the ten pairs with the full scenario (high and low view, `render off`, the LOD fog off, rain, Fog off, the End, the Nether): the `scaled ... 12.8 to 108.8` line on each (108.7 on Fabric 26.3, Fog still blending), 422 to 484 sections over the forest, 143 to 146 in the End, 2 in the Nether, where the dimension's thick fog is kept; no mixin failure, no crash. On 1.20.1 and 1.21.1 the first line is `kept ... 6.4 to 64.0, thick fog asked`: the save opens in the Nether, where the previous run ended.
+- `render off` with Fog on: the frame is the game's terrain under Fog's own fog, 12.8 to 108.8 blocks at render distance 8. From y 170 looking 25 degrees down it is all fog, as without Farfield: the ground lies about 250 blocks along the view, past the game's terrain.
+- Fog's end raised to 0.95 (its `initialFogEnd`), clear then rain (raininess 0.5 by Fog's own debug line): on Fabric 26.3 the `scaled ... 12.8 to 121.5` line, so the review's first fix ran; on Fabric 1.21.1 `moved out ... 12.8 to 121.6` in clear weather, then `scaled ... 12.1 to 115.2` in rain, the jump ADR-192 writes down for 1.20.1 and 1.21.1. Fog 1.11.0 reads `config/fog/config.json`, Fog 1.12.1 `config/config.json`: the first 1.21.1 run had the file at the wrong place and proved nothing.
+- A Fabric 1.21.1 client on the vanilla dev server (client mode): `scaled ... 12.8 to 108.8`, 51 to 75 sections built from 484 chunks the server sent, rain and Fog off as in single player.
+- Fog with BCLib 21.0.13 (custom fog rendering on) on Fabric 1.21.1: BCLib's fog wins, `moved out ... 32.0 to 128.0` (its start at a quarter of the far plane) and no `scaled` line; 460 to 484 sections, 143 in the End, 2 in the Nether, no Farfield mixin failure. A first launch stopped on WorldWeaver's welcome screen until `did_present_welcome_screen` was set.
+- Fog with Sodium 0.9.2, Iris 1.11.7 and Complementary Reimagined r5.10.1 on Fabric 26.3: the pack loads (`Voxy contract followed`), the LODs draw under it, `render off` and the switch back work. Fog turns its fog off under a shader pack by its default `disableModWhenIrisShaderPackIsEnabled` (read in its source, not measured).
+- Iris 1.12.3, released 2026-12-05, on Fabric 26.3: turning a shader pack on crashes the game in Farfield's sampler mixin (`NoSuchMethodError` on `SamplerHolder.addDynamicSampler`), although `IrisLink` had found this Iris does not fit. A defect of its own, not of this change.
+
 ## Not verified
 
-- Fog's per-biome and custom dimension settings, Fog beside Living Horizons or BCLib in one run, a shader pack, a server.
-- A frame in the End on 26.3 logged `scaled ... 12.8 to 2.17` once, right after the dimension change: Fog's interpolation gave an end before its start for a moment. Not guarded; not seen on screen.
+- Fog's per-biome and custom dimension settings, Fog beside Living Horizons.
+- A frame in the End on 26.3 logged `scaled ... 12.8 to 2.17` once, right after the dimension change (before the cap): Fog's interpolation gave an end before its start for a moment. The cap now holds such a start at its end; not seen on screen.
 - The player's own install: the jar goes to the user for that.
-- `render off` with Fog on, which the plan named: the runs toggled Fog off instead, the LODs left on.
-- The review's fixes below ran in no dev client: Fog's defaults take the same path as in the runs, and the unit tests cover the cap; the user was at the PC when they were made.
+- With Sodium on Fabric 26.3 (0.9.2 and 0.9.4, shaders off), the game's terrain near the camera looks pale and a dark band runs along the edge of the game's terrain, where no Sodium run without Fog was made: whether Fog, Sodium or Farfield causes it is not known.
+- Iris 1.12.3 on NeoForge 26.3.
 
 ## Review
 
