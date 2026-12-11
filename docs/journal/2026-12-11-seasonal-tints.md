@@ -12,18 +12,21 @@ A player asked for compatibility with Ecliptic Seasons, a seasons mod: its weath
 ## Done
 
 - `refactor(render)`: the tint table (its rebuild on a reset or new slots, the white of unused kinds) moved from `BiomeTints` to `core`'s `TintTable`, with unit tests. No behavior change.
-- `fix(render)`: `TintTable` reads every tint again once a period (one second, from `BiomeTints`) and reports `CHANGED` when one differs; `BiomeTints` returns that as a change, so `LodRenderer` uploads the table and blends the resident sections again, as it did after a rebuild. A change logs `Biome tints changed with the same biomes (a mod's colors, such as its season): N biomes read again in X us`. Nothing names the mod: any mod whose resolvers change with time is followed.
+- `fix(render)`: `TintTable` reads every tint again once a period (one second, from `BiomeTints`) and reports `CHANGED` when one differs; `BiomeTints` returns that as a change, so `LodRenderer` uploads the table and blends the resident sections again, as it did after a rebuild. A change logs `Biome tints changed with the same biomes (a mod's colors, such as its season): N biome slots read again in X us` (the slots count the fallback biome of slot 0). Nothing names the mod: any mod whose resolvers change with time is followed.
+- A resolver that throws gave white with no trace; as it is now read every second, `BiomeTints` warns once per resolver (`Biome tint of <resolver> failed, the LODs use white for it`, with the exception) and keeps the white.
 - The snow is a separate subject, left to the user (it needs Ecliptic Seasons' snow map, from its side or ours).
 
 ## Verified
 
-- `projectCheck` on each commit (BUILD SUCCESSFUL). `TintTableTest`: 5 tests; `tintsThatChangeWithTheSameBiomesAreReadAgainAfterThePeriod` was seen failing with the old behavior planted (no read after the build: `expected CHANGED, was NONE` at line 66), then passing once it was removed.
-- Dev client, NeoForge 1.21.1, this branch, Ecliptic Seasons 0.15.6.0.1, the same spot and terms: within a second of each term set, the log said `Biome tints changed with the same biomes ...: 54 biomes read again in 142 us` (summer), `44 us` (autumn), `49 us` (winter). The captures show the LODs in autumn's yellow and winter's olive, matching the game's terrain at their edge, with no reload.
-- Cost on the frame: a read of 54 biomes takes 44 to 142 us, once a second; between reads, one clock comparison per frame. Not measured as an A/B of two jars.
+- `projectCheck` on each commit (BUILD SUCCESSFUL), and `build` of every loader and Minecraft version on the fix (12 jars).
+- `TintTableTest`, 7 tests, each seen failing on a planted bug, then passing once it was removed: the old behavior (no read after the build) failed `tintsThatChangeWithTheSameBiomesAreReadAgainAfterThePeriod` (`expected CHANGED, was NONE`); unused kinds at 0 instead of white failed `firstUpdateBuildsEverySlotWithWhiteBeyondTheKindsInUse`, `newSlotsAndResetBuildAgain` and the change test; a build at every update failed `withinThePeriodUnchangedSlotsAskNothing`, `tintsThatStayTheSameAfterThePeriodNeedNoUpload`, `twoChangesInARowKeepTheLatestTints`, `slotsAddedAfterAChangeAreReadToo` and the change test.
+- Dev client, NeoForge 1.21.1, this branch, Ecliptic Seasons 0.15.6.0.1, the same spot and terms: within a second of each term set, the log said `Biome tints changed with the same biomes ...: 54 biomes read again in 142 us` (summer; 54 slots: 53 biomes and the fallback, the line now says slots), `44 us` (autumn), `49 us` (winter). The captures show the LODs in autumn's yellow and winter's olive, matching the game's terrain at their edge, with no reload.
+- Cost on the frame: a read of 54 slots takes 44 to 142 us, once a second; between reads, one clock comparison per frame. Not measured as an A/B of two jars.
+- Not measured: after each change, every resident section is blended again, as after a resource reload, within the blend budget of 1 ms a frame, so frames can pay up to that millisecond until every section is done (how long was not measured), about every two minutes with Ecliptic Seasons. A mod whose colors changed every second would keep that cost; none is known, so nothing limits it.
 
 ## Not verified
 
 - The snow on the LODs: not part of this subject.
-- Leaves whose block color reads the season without going through a resolver (Ecliptic Seasons replaces the spruce and birch leaf colors that way): such a color is most likely taken once, when Farfield builds the block state's look, and would keep that season. Not checked.
+- Leaves whose block color reads the season without going through a resolver (Ecliptic Seasons replaces the spruce and birch leaf colors that way): such a color is most likely taken once, when Farfield builds the block state's look, and would keep that season, also across restarts through the looks cache. Not checked.
 - Fabric and the other Minecraft versions: `BiomeTints` has no versioned code, but the mod was run on NeoForge 1.21.1 only.
 - The player's own install.
