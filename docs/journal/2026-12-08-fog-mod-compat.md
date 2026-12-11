@@ -27,11 +27,13 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
   - 26.3 with Fog 1.12.1: only `Terrain fog moved out ...: the game's fog was 0.0 to 1024.0 blocks`. The game's terrain fades into a pale band at about 85 % of the render distance, the LODs are crisp behind it, and the sky has Fog's color while the LODs' fog has the game's. 431 sections drawn with Fog on and off.
   - No mixin failure and no crash in either run.
 - A player's setting does not cover it: with Fog's fog end raised into the last tenth, its rain factor brings it back under.
+- The pale near terrain and dark band with Sodium on Fabric 26.3 (2026-12-11): an A/B on the same view showed it only with Iris installed, even with no shader pack, and Fog (main with Sodium alone, with Sodium and Iris, and this branch with Sodium and Fog, no Iris: normal). Read in the jars: Sodium copies the fog for its terrain shader at the return of the game's fog setup (Sodium 0.9.2), with the default order; Fog writes there with order 900; Farfield's second hook had the default order too. Between hooks of one order the mods' load order decides, and with Iris installed Sodium's copy ran before Farfield scaled the fog: the game's terrain kept Fog's 12.8 to 108.8 blocks while the LODs had the scaled fog. Iris's own hook there only reads the fog.
 
 ## Done
 
 - `FogHandOff` in `core`: the moved fog's distances taken out of `LodRenderer` with no change of behavior (its own commit), then `scaledStart` and `scaledEnd`, a fog's shares of the far plane put on the LOD fog's end.
 - `TerrainFog`: with Fog installed (`fog` loaded) and LODs drawn, a fog that ends before the last tenth of the far plane is scaled instead of kept (1.20.1, 1.21.1). On 26.x a second hook at the return of the game's fog setup, in the mixins of 26.1, 26.2 and 26.3, does the same once Fog has written its fog, and does nothing without Fog. One `Terrain fog scaled` line a session.
+- The second hook has order 950: after Fog's, before the hooks of the default order. `common` compiles against Mixin 0.8.7, which has the attribute, instead of 0.8.5; the Mixin of Fabric Loader and NeoForge on 26.x has it (Fog 1.12 uses it).
 - ADR-192, which amends ADR-181 and ADR-184 for this mod.
 - The listing's compat table has a row for Fog.
 
@@ -48,6 +50,7 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - A Fabric 1.21.1 client on the vanilla dev server (client mode): `scaled ... 12.8 to 108.8`, 51 to 75 sections built from 484 chunks the server sent, rain and Fog off as in single player.
 - Fog with BCLib 21.0.13 (custom fog rendering on) on Fabric 1.21.1: BCLib's fog wins, `moved out ... 32.0 to 128.0` (its start at a quarter of the far plane) and no `scaled` line; 460 to 484 sections, 143 in the End, 2 in the Nether, no Farfield mixin failure. A first launch stopped on WorldWeaver's welcome screen until `did_present_welcome_screen` was set.
 - Fog with Sodium 0.9.2, Iris 1.11.7 and Complementary Reimagined r5.10.1 on Fabric 26.3: the pack loads (`Voxy contract followed`), the LODs draw under it, `render off` and the switch back work. Fog turns its fog off under a shader pack by its default `disableModWhenIrisShaderPackIsEnabled` (read in its source, not measured).
+- The hook's order (7632e7c), Fabric 26.3, no shader pack, the same view as the band's capture (48, 100, 32): with Iris 1.11.7, Sodium 0.9.2 and Fog 1.12.1, then Iris 1.12.3, Sodium 0.9.4 and Fog 1.12.1, the near terrain has its color and no band shows at the edge of the game's terrain, low and high; the `scaled ... 12.8 to 108.8` line, 429 and 431 sections drawn, no mixin failure, no crash. No unit test reaches the order of the hooks: the capture pair is the check.
 - Iris 1.12.3, released 2026-12-05, on Fabric 26.3: turning a shader pack on crashes the game in Farfield's sampler mixin (`NoSuchMethodError` on `SamplerHolder.addDynamicSampler`), although `IrisLink` had found this Iris does not fit. A defect of its own, not of this change.
 
 ## Not verified
@@ -55,7 +58,7 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - Fog's per-biome and custom dimension settings, Fog beside Living Horizons.
 - A frame in the End on 26.3 logged `scaled ... 12.8 to 2.17` once, right after the dimension change (before the cap): Fog's interpolation gave an end before its start for a moment. The cap now holds such a start at its end; not seen on screen.
 - The player's own install: the jar goes to the user for that.
-- With Sodium on Fabric 26.3 (0.9.2 and 0.9.4, shaders off), the game's terrain near the camera looks pale and a dark band runs along the edge of the game's terrain, where no Sodium run without Fog was made: whether Fog, Sodium or Farfield causes it is not known.
+- The hook's order on NeoForge, and on 26.1.2 and 26.2: not run with Sodium and Fog.
 - Iris 1.12.3 on NeoForge 26.3.
 
 ## Review
