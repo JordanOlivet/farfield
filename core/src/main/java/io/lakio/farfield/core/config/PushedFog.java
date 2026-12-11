@@ -10,9 +10,14 @@ public final class PushedFog {
     private PushedFog() {
     }
 
-    /** Where the fog turns opaque, in blocks. */
-    public static float end(int distance, float farPlane) {
-        return Math.max(distance, farPlane);
+    /**
+     * Where the fog turns opaque, in blocks: at the distance, or nearer where
+     * the world lets the view {@code reach} no farther (ADR-191: a world that
+     * wraps around stops at half its loop, by whole sections, and the fog hides
+     * that edge); never closer than the far plane.
+     */
+    public static float end(int distance, double reach, float farPlane) {
+        return Math.max((float) Math.min(distance, reach), farPlane);
     }
 
     /**

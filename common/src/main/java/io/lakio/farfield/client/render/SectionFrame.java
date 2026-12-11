@@ -78,8 +78,13 @@ final class SectionFrame {
         return wrap != null;
     }
 
-    /** The draw distance in blocks: at most half the world's loop, so each place is drawn once. */
+    /** How far the world lets a view reach, in blocks: half its loop, so each place is drawn once. */
+    double reach() {
+        return wrap == null ? Double.POSITIVE_INFINITY : wrap.viewBlocks();
+    }
+
+    /** The draw distance in blocks: at most {@link #reach()}. */
     double reach(double distance) {
-        return wrap == null ? distance : Math.min(distance, wrap.viewBlocks());
+        return Math.min(distance, reach());
     }
 }

@@ -94,6 +94,11 @@ final class SectionSource {
         return frame.fold(key);
     }
 
+    /** How far the world lets a view reach, in blocks; the fog ends there too (ADR-191). */
+    double reach() {
+        return frame.reach();
+    }
+
     /** The draw distance in blocks a world allows: each of its places is drawn once. */
     double reach(double distance) {
         return frame.reach(distance);

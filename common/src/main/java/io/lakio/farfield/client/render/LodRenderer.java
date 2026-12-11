@@ -1127,7 +1127,7 @@ public final class LodRenderer {
             pushedFogEnd = NO_FOG * 2;
             return;
         }
-        pushedFogEnd = PushedFog.end(distance, farPlane);
+        pushedFogEnd = PushedFog.end(distance, INSTANCE.source.reach(), farPlane);
         pushedFogStart = PushedFog.start(pushedFogEnd, farPlane, normal);
     }
 
@@ -5082,7 +5082,7 @@ public final class LodRenderer {
             // None when the player hid it (ADR-140): far past anything drawn.
             int shown = thickFogDimension ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
             float end = shown == RenderConfig.FOG_OFF ? 1e30f
-                    : (float) Math.max(RenderConfig.MIN_FOG_DISTANCE, selectionDistance());
+                    : (float) source.reach(Math.max(RenderConfig.MIN_FOG_DISTANCE, selectionDistance()));
             glUniform2f(s.fog, end * 0.6f, end);
             glUniform1i(s.fogCylinder, 0);
         }
