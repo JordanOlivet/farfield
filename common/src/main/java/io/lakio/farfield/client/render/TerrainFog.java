@@ -128,8 +128,9 @@ public final class TerrainFog {
             RenderSystem.setShaderFogStart(FogHandOff.movedStart(distance, reach, farPlaneDistance, normal));
             RenderSystem.setShaderFogEnd(FogHandOff.movedEnd(distance, reach, farPlaneDistance));
         } else if (scaled) {
-            RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, end, farPlaneDistance, distance));
-            RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance));
+            double reach = LodRenderer.fogReach();
+            RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, end, farPlaneDistance, distance, reach));
+            RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance, reach));
         }
         LodRenderer.setFogState(pushOut || scaled, fluid || (modThick && !scaled) || (thick && !pushOut),
                 shouldCreateFog);
@@ -204,8 +205,9 @@ public final class TerrainFog {
             return;
         }
         int distance = RenderSettings.fogDistance();
-        data.renderDistanceStart = FogHandOff.scaledStart(start, end, metFarPlane, distance);
-        data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance);
+        double reach = LodRenderer.fogReach();
+        data.renderDistanceStart = FogHandOff.scaledStart(start, end, metFarPlane, distance, reach);
+        data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance, reach);
         GameFog.set(data.renderDistanceStart, data.renderDistanceEnd,
                 data.color.x(), data.color.y(), data.color.z(), data.color.w());
         log(true, true, false, false, false, false, false, start, end, metFarPlane,
