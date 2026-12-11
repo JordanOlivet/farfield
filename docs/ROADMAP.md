@@ -30,6 +30,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
 - [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
+- [ ] R-25 The shader pack LODs with Iris 1.12 and later (26.3), whose new sampler and uniform API Farfield's hooks do not support: they stay off there (PR #33)
 
 ## Dropped
 
