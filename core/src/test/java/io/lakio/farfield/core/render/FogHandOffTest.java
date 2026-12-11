@@ -52,6 +52,7 @@ class FogHandOffTest {
         // Vanilla's start: the far plane less a tenth of it, 4 to 64 blocks.
         assertEquals(512f - 51.2f, FogHandOff.movedStart(256, ENDLESS, 512f, true));
         assertEquals(2048f - 64f, FogHandOff.movedStart(256, ENDLESS, 2048f, true));
+        assertEquals(20f - 4f, FogHandOff.movedStart(20, ENDLESS, 20f, true));
         assertEquals(512f * 0.6f, FogHandOff.movedStart(256, ENDLESS, 512f, false));
     }
 
