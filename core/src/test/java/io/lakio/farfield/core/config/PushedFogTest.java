@@ -6,10 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PushedFogTest {
 
+    private static final double ENDLESS = Double.POSITIVE_INFINITY;
+
     @Test
     void theFogTurnsOpaqueAtTheDistanceNeverCloserThanTheFarPlane() {
-        assertEquals(4096f, PushedFog.end(4096, 128f));
-        assertEquals(512f, PushedFog.end(256, 512f));
+        assertEquals(4096f, PushedFog.end(4096, ENDLESS, 128f));
+        assertEquals(512f, PushedFog.end(256, ENDLESS, 512f));
+    }
+
+    @Test
+    void aWrappedWorldsFogTurnsOpaqueWhereItsViewStops() {
+        assertEquals(512f, PushedFog.end(4096, 512, 128f));
+        assertEquals(256f, PushedFog.end(256, 512, 128f));
+        assertEquals(512f, PushedFog.end(4096, 300, 512f));
     }
 
     @Test

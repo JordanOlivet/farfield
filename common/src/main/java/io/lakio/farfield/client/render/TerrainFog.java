@@ -78,7 +78,8 @@ public final class TerrainFog {
         }
         logged |= outcome;
         Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
-                pushOut ? "moved out to the LOD fog distance"
+                pushOut ? "moved out to the LOD fog distance, " + LodRenderer.pushedFogStart() + " to "
+                        + LodRenderer.pushedFogEnd() + " blocks"
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
                         : fluid ? "kept in a fluid and taken by the LODs"
