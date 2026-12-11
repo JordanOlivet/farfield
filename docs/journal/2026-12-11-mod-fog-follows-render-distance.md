@@ -2,7 +2,7 @@
 
 ## Plan
 
-Not validated yet: no code before the user's word on it, and on the three decisions at its end.
+Validated by the user on 2026-12-11, with the three decisions at its end.
 
 ### Goal
 
@@ -54,11 +54,26 @@ Unit for the decision (`:core:test`). No test boots the game: the hand-off is ch
 - The cost on a frame that asks: not measured yet (step 3). If it shows on the `LOD renderer:` line through a dusk, the answer is kept for several frames.
 - 1.21.11 and later may stay not done (step 5).
 
-### To decide
+### Decided (2026-12-11)
+
+The recommended answer of each: the wide rule (1), a fog that follows the render distance hidden with `fog off` (2), 1.21.11 and later in this subject once step 5 says how (3). The points as they were put:
 
 1. Which fogs are asked. Wide (recommended): every fog that is not the game's own, its answer taken as it is, start and end. Elythia stays one fog from day to night, and the limit at 90 % is gone; BCLib's and Living Horizons' fog, moved out today with Farfield's own shape, would start nearer than today, as they do in the game at a long render distance, and must be checked again. Narrow: only the fogs kept today (ending before the last tenth); BCLib and Living Horizons do not change, but a fog that crosses the limit changes shape at once, as today.
 2. The fog hidden by the player (`fog off`). Recommended: a fog that follows the render distance is hidden too, as the game's is; a constant one stays.
 3. 1.21.11 and later: in this subject once step 5 says how (recommended, if the study finds a way without asking the game's setup twice), or a subject of its own.
+
+### Two open pull requests on the same code
+
+Found on 2026-12-11, after the plan: two pull requests of other sessions change the fog hand-off, and none is merged.
+
+- #30 (ADR-192): compatibility with Fog by IMB11, which sets its fog as shares of the render distance. While that mod is installed, a fog ending before the last tenth goes to the same shares of the LOD fog distance. It takes the hand-off's distances out of the renderer into a plain class of `core`, and adds a second hook at the return of the game's fog setup on 26.1.2 and later. Its ADR rules out the same scaling for every mod, for the reason this subject starts from: a storm at 30 blocks must stay one. It tells that mod by its id; asking the game tells any mod.
+- #31 (ADR-193): a mod's edge fog where the game asked for thick fog (Nether Overworld). It moves the hand-off's reading of the fog into a plain enum of `core`.
+
+What it changes here:
+
+- This subject's code starts once both are merged, on top of them: the same method is rewritten by the three, and stacked pull requests are not the rule.
+- On 1.20.1 and 1.21.1 the question asked of the game covers what #30 does by the mod's id. Whether #30's test of the id goes, or stays for the versions where the game cannot be asked, is decided with step 5.
+- #30's second hook on 26.1.2 and later is where a mod's fog written at the end of the setup can be read: step 5 starts from it.
 
 ### Ruled out
 
