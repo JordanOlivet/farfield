@@ -54,8 +54,22 @@ Dev clients on the fix branch, minimized, 854x480, a new world (seed 12345), the
 
 On 26.2 and 26.3 at vanilla the Nether keeps its thick fog of 10 to 96 blocks: the mod's fog does not open it there, and Farfield leaves that fog alone at that setting.
 
+## The rebase on main (2026-12-12)
+
+Main moved on while the pull request waited: Fog's compatibility (#30, ADR-192), Exotic Worlds (#29), the Iris 1.12 fix (#33) and ADR-194. Three things changed on this branch.
+
+- The edge rule is #30's `FogHandOff.isEdgeFog`: `TerrainFogKind` calls it, and its own copy of the rule is gone. Its last branch reads `end < farPlane`, which is the same test once the edge is ruled out.
+- `TerrainFog.afterSetup` keeps #30's moved and scaled fog, and reads the kind for the rest. The two never fire together: #30 scales a mod's thick air, which needs no thick fog asked, and `THICK_OPENED` needs one. The outcome bits are now 32 for #30's scaled fog, 64 for the opened fog moved out and 128 for the opened fog kept. The moved out line gives the blocks it moved to, as #30's does.
+- `R-24` was taken on main by Ecliptic Seasons (#32): this subject is `R-31`. Main's `R-29.5` already names this pull request for the retest before the tag.
+
+ADR-194 came after the pull request. Without its case, the fix adds no call and no allocation: the kind is a few comparisons of the start, end and far plane the hand-off already read, and an enum constant. The `LOD renderer:` line before and after, which ADR-194 asks of the pull request, was not measured: it needs four client runs.
+
+Checked after the rebase: `projectCheck` green on each of the six commits, `TerrainFogKindTest` 13 tests and 0 failures, and `:common:1.20.1`, `:common:1.21.11` and `:common:26.3` compile. The dev clients of the series above ran before the rebase and were not run again.
+
 ## Not verified
 
 - NeoForge 26.2 and 26.3 (the warning screen above); Fabric covers the same Farfield code on those versions.
 - The mod alone on 1.21.11 (the crash is read from its report, not reproduced without Farfield).
 - The player's own setup: they have not answered yet.
+- The `LOD renderer:` line before and after the fix, which ADR-194 asks of the pull request.
+- The rebased branch in a client: the series ran on the branch before the rebase.
