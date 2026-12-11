@@ -40,7 +40,7 @@ Real terrain replaces the preview chunk by chunk as you explore. The preview is 
 
 ## Shader packs
 
-With Iris (Oculus on Forge), the LODs are drawn and lit by your shader pack, water and its reflections included, through the contract the pack already ships for far terrain: Voxy's (Photon, Complementary, BSL, MakeUp: tested), or Distant Horizons' for packs that ship only that one. Farfield takes the place of those mods; do not install them beside it.
+With Iris (Oculus on Forge), the LODs are drawn and lit by your shader pack, water and its reflections included, through the contract the pack already ships for far terrain: Voxy's (Photon, Complementary, BSL, MakeUp: tested), or Distant Horizons' for packs that ship only that one. Farfield takes the place of those mods; do not install them beside it. On Minecraft 26.3, use Iris 1.11.7: Iris 1.12 changed what Farfield hooks into, so with it your shader pack draws without the distant terrain until Farfield supports it.
 
 ![Under Photon: the LODs and the preview lit by the shader pack](https://cdn.modrinth.com/data/3ToF1nXi/images/f35168b81ee4190f5611bd683135971ba687782a.jpg)
 
@@ -78,7 +78,7 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Mod | With Farfield |
 |---|---|
 | Sodium (0.8 and 0.5), Embeddium | The distant terrain starts exactly where their terrain ends, with the same fog, and waits for their chunks to fade in. |
-| Iris, Oculus | Your shader pack draws and lights the distant terrain (Shader packs, above). Tested with Photon, Complementary Reimagined and Unbound, BSL and MakeUp. |
+| Iris, Oculus | Your shader pack draws and lights the distant terrain (Shader packs, above). Tested with Photon, Complementary Reimagined and Unbound, BSL and MakeUp. Iris 1.12 (26.3): not yet, the shader pack draws without the distant terrain. |
 | Living Horizons | Its haze, light and sun glare reach the distant terrain, with nothing to set. |
 | BCLib (BetterEnd, BetterNether) | The fog it draws in place of the game's moves out with the distant terrain, in the Overworld and in the End, so the far view stays clear. |
 | Fog (IMB11) | Its fog spreads over the distant terrain at the same shares of your view, with its colors, and stays thicker in rain and underground. |
