@@ -10,6 +10,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [~] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 - [~] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
+- [~] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's
 
 ## v1.5.0
 
