@@ -12,6 +12,7 @@ import io.lakio.farfield.client.sodium.SodiumDistanceRule;
 import io.lakio.farfield.core.storage.LooksCache;
 import io.lakio.farfield.platform.Services;
 import io.lakio.farfield.core.LodKey;
+import io.lakio.farfield.core.config.PushedFog;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
@@ -1117,10 +1118,8 @@ public final class LodRenderer {
     }
 
     /**
-     * Moves the game's terrain fog out to a fog distance (ADR-034): opaque at
-     * the distance (never closer than the far plane), from 60 % of it; for
-     * normal fog never before vanilla's own fog start, so near terrain stays
-     * as clear as without LODs. {@link RenderConfig#FOG_OFF}: no fog.
+     * Moves the game's terrain fog out to a fog distance ({@link PushedFog}).
+     * {@link RenderConfig#FOG_OFF}: no fog.
      */
     public static void pushFog(int distance, float farPlane, boolean normal) {
         if (distance == RenderConfig.FOG_OFF) {
@@ -1128,13 +1127,8 @@ public final class LodRenderer {
             pushedFogEnd = NO_FOG * 2;
             return;
         }
-        float end = Math.max(distance, farPlane);
-        float start = end * 0.6f;
-        if (normal) {
-            start = Math.max(start, farPlane - Mth.clamp(farPlane / 10f, 4f, 64f));
-        }
-        pushedFogStart = Math.min(start, end);
-        pushedFogEnd = end;
+        pushedFogEnd = PushedFog.end(distance, farPlane);
+        pushedFogStart = PushedFog.start(pushedFogEnd, farPlane, normal);
     }
 
     /** The fog {@link #pushFog} made, which the fog mixin gives the game; no allocation per frame. */
