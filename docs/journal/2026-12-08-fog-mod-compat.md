@@ -72,3 +72,5 @@ An agent without this session's context reviewed the diff (two commits). No bloc
 - The `NO_FOG` comment gave the story of a change: it gives the reason now.
 
 Left as they are: the rule "ends before the far plane and is not the edge's fog" stays inline in the 1.21.1 hand-off, where it was before (the extraction moved the edge test only); on 26.x a scaled fog reaches the LODs spherical while the game's render distance fog is cylindrical, a slight difference looking up or down.
+
+The hook order (7632e7c) had a review of its own by an agent without the context: no defect. It checked in the Mixin sources that order 950 runs between 900 and the default 1000 at the return, that `order` exists in upstream Mixin 0.8.7, and that NeoForge 26.1.2, 26.2 and 26.3 require sponge-mixin 0.17.4 (based on 0.8.7). Fixed: the build comment said the bump reaches the shipped jars; it only lets the 26.x nodes compile. Left: `minVersion` stays 0.8 in the mixin config, since every 26.x loader ships 0.8.7; and nothing would show it if Sodium moved its copy before order 950, or another mod wrote the fog between 950 and 1000.
