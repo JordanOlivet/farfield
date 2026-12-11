@@ -45,10 +45,17 @@ An agent without this session's context read the first two commits.
   - from the Overworld, `farfield pregen start 0 0 256 minecraft:the_nether` answered in the chat `No preview is built in minecraft:the_nether (no noise generator, or a ceiling): nothing to pregenerate there.`; standing in the Nether, `farfield pregen start 0 0 256` answered the same;
   - the Overworld's was taken and ended: `Preview pregeneration 1: 22 tiles within 256 blocks of 3000, 3000 in minecraft:overworld`, then `Noise preview pregen 1: done, 22 tiles within 256 blocks of 3000, 3000 in 0.2 min`;
   - `pregen list`, three times, showed `7: waiting: no preview is built in minecraft:the_nether (no noise generator, or a ceiling), 256 blocks around 0, 0 in minecraft:the_nether, 0 of 64 tiles` and `8: waiting: the world has no dimension gonemod:nowhere`, beside task 1 (`16 of 22 tiles`, then `done`); after the game closed, the save's file still held 7 and 8 as `running`.
+- The other loaders and versions, 2026-12-11, a vanilla dev server each, one after the other, with two running tasks written into the world's `farfield-pregen.txt` beforehand (the Nether's, and one of a dimension the world does not have): Forge 1.20.1, Fabric 1.20.1, Fabric 1.21.1, then NeoForge and Fabric on 1.21.11, 26.1.2, 26.2 and 26.3, eleven runs. Each one:
+  - logged at start `Noise preview pregen 7: waiting, no preview is built in minecraft:the_nether (no noise generator, or a ceiling)` and `Noise preview pregen 8: waiting, the world has no dimension gonemod:nowhere`;
+  - answered `farfield pregen start 0 0 256 minecraft:the_nether` with `No preview is built in minecraft:the_nether (no noise generator, or a ceiling): nothing to pregenerate there.`;
+  - took the Overworld's (`Preview pregeneration 1: 22 tiles within 256 blocks of 3000, 3000 in minecraft:overworld.`, 13 to 17 tiles built ten seconds later) and listed 7 and 8 as `waiting: ...`;
+  - logged no error of Farfield's.
+- Antarchy's own dimensions, 2026-12-11: NeoForge 1.21.1 dev server with Antarchy 2.5.2 and its six required mods, a new world, a running task of `antarchy:thoraxis` saved beforehand. At start, `Noise preview pregen 7: waiting, no preview is built in antarchy:thoraxis (no noise generator, or a ceiling)`; `pregen start 0 0 2048` was refused with that reason for `antarchy:thoraxis` and for `antarchy:cavaryn`; Elythia's was taken (`Preview pregeneration 1: 68 tiles within 512 blocks of 0, 0 in antarchy:elythia.`).
+- A world that wraps around, 2026-12-11: Fabric 1.21.1 dev server with Exotic Worlds 1.5.5 (Fabric Loader 0.20.1), a new `torus_small` world, a running task of the Overworld saved beforehand:
+  - at start, `Noise preview pregen spawn: not added, no preview is built in minecraft:overworld (the world wraps around, torus, X from -512 over 1024 blocks, Z from -512 over 1024 blocks: its terrain does not follow the plain noise the preview reads)` and `Noise preview pregen 7: waiting, no preview is built in minecraft:overworld (...)` with the same reason;
+  - `pregen start 0 0 256` and `pregen spawn` answered `No preview is built in minecraft:overworld (the world wraps around, ...): nothing to pregenerate there.`; the Nether's was refused for its ceiling; `pregen list` showed 7 as `waiting: ...`.
 
 ## Not verified
 
 - No unit test: the reason reads the level's generator and dimension type, which `core` cannot reach, and what is left in `PreviewPregen` is one condition on it. The dev server's replies and log lines above stand in for it.
-- Fabric, Forge, and the versions other than 1.21.1 and 1.21.11: not run; the three files have no version-specific code.
-- A world that wraps around (R-23, merged while this branch was open): its reason goes through the same method and compiles on the six versions, but no task was started in such a world.
-- The Antarchy dimensions themselves after the fix: not run again; the Nether takes the same branch (a ceiling).
+- A world that wraps around on NeoForge, and on the versions other than 1.21.1: its run was Fabric 1.21.1 only; the reason goes through the same method on every pair.
