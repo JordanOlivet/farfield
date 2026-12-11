@@ -147,3 +147,9 @@ Done, in two commits. First an extraction that changes no behavior: the pushed f
 Checked by the user in a second walk on the same world (Fabric 1.21.1 dev client, the fix as first written: the cap applied in `LodRenderer`, the same arithmetic): the log read `Terrain fog moved out to the LOD fog distance, 307.2 to 512.0 blocks`, and the user saw the vanishing terrain at the edge of the view no more and kept the fog as it is. Not verified: the fog off and a fog distance under the reach; the user changed the settings during the walk, but the `Terrain fog` line is logged once a session and gives no figure for those.
 
 Review of the fog fix (agent, light): no defect. Fixed: the LODs' own fog applied its 256-block floor after the cap (above); the B.5 line of the plan now gives the current state; the arithmetic moved to `core` first, as the size rule asks for a file over the threshold, which also gave it unit tests. Left as is: after a change of dimension, one frame's fog uses the previous dimension's reach (the fog setup runs before the renderer attaches the new level), harmless for one frame.
+
+## After the merge (2026-12-11)
+
+PR #29 merged by rebase: the fog's extraction is `23e3c1b`, the cap at the reach `e514c52`. PR #30 (another mod's fog, `fix/fog-mod-compat`) moves the same arithmetic to its own core class: its session resolves the conflict, keeping the cap at the reach and the start and end figures of the `Terrain fog moved out` line.
+
+The reply on #20 waits for the 1.4.0 release: the user answers once every mod made compatible in that version has been tested again with the final jars, which is R-29 (`32c9ced`), Exotic Worlds being R-29.1. R-23 stays in progress for B.3, a world wider than the streaming radius.
