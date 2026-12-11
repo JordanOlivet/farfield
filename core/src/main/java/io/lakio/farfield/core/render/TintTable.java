@@ -5,7 +5,9 @@ import java.util.Arrays;
 /**
  * The biome tints the LOD shader reads: per biome slot, {@code stride} ints,
  * the first {@code kinds} of them the slot's tint of each kind (ABGR8), the
- * others white. Built again after {@link #reset()} or when the slots grow.
+ * others white. Built again after {@link #reset()} or when the slots grow,
+ * and read again once per period: a seasons mod changes the colors its
+ * resolvers give while the biomes stay.
  */
 public final class TintTable {
 
@@ -15,15 +17,33 @@ public final class TintTable {
         int tint(int slot, int kind);
     }
 
+    /** What an update did to the table. */
+    public enum Change {
+        /** Nothing to upload. */
+        NONE,
+        /** Built again after a reset or for new slots. */
+        BUILT,
+        /** Read again after the period, and some tints differed. */
+        CHANGED
+    }
+
     private static final int WHITE = 0xFFFFFFFF;
 
     private final int stride;
+    private final long periodNanos;
     private int[] table = new int[0];
+    private int[] scratch = new int[0];
     private int slots;
     private boolean dirty = true;
+    private long nextReadNanos;
 
-    public TintTable(int stride) {
+    /**
+     * @param stride      ints per slot, the most kinds
+     * @param periodNanos how long tints are trusted before they are read again
+     */
+    public TintTable(int stride, long periodNanos) {
         this.stride = stride;
+        this.periodNanos = periodNanos;
     }
 
     /** Builds everything again at the next update (new level, resource reload, a new kind). */
@@ -32,27 +52,42 @@ public final class TintTable {
     }
 
     /**
-     * Builds the table again when it was reset or the slots grew.
+     * Builds the table again when it was reset or the slots grew; otherwise,
+     * once the period has passed, reads the tints again and keeps them if any
+     * differ.
      *
-     * @param size  the biome slots in use
-     * @param kinds the tint kinds in use, at most the stride
-     * @return true if the table changed and must be uploaded
+     * @param size     the biome slots in use
+     * @param kinds    the tint kinds in use, at most the stride
+     * @param nowNanos a monotonic clock, {@link System#nanoTime()}
+     * @return what changed, so the caller knows whether to upload
      */
-    public boolean update(int size, int kinds, Source source) {
-        if (!dirty && size == slots) {
-            return false;
+    public Change update(int size, int kinds, Source source, long nowNanos) {
+        boolean build = dirty || size != slots;
+        if (!build && nowNanos - nextReadNanos < 0) {
+            return Change.NONE;
         }
-        if (table.length < size * stride) {
-            table = Arrays.copyOf(table, Math.max(size, slots * 2) * stride);
-        }
-        for (int slot = 0; slot < size; slot++) {
-            for (int kind = 0; kind < stride; kind++) {
-                table[slot * stride + kind] = kind < kinds ? source.tint(slot, kind) : WHITE;
+        nextReadNanos = nowNanos + periodNanos;
+        if (build) {
+            if (table.length < size * stride) {
+                table = Arrays.copyOf(table, Math.max(size, slots * 2) * stride);
             }
+            fill(table, size, kinds, source);
+            slots = size;
+            dirty = false;
+            return Change.BUILT;
         }
-        slots = size;
-        dirty = false;
-        return true;
+        if (scratch.length != table.length) {
+            scratch = new int[table.length];
+        }
+        fill(scratch, slots, kinds, source);
+        int length = length();
+        if (Arrays.equals(table, 0, length, scratch, 0, length)) {
+            return Change.NONE;
+        }
+        int[] read = scratch;
+        scratch = table;
+        table = read;
+        return Change.CHANGED;
     }
 
     /** Per slot, {@code stride} ints; valid up to {@link #length()}. */
@@ -63,5 +98,13 @@ public final class TintTable {
     /** Valid entries of {@link #table()}. */
     public int length() {
         return slots * stride;
+    }
+
+    private void fill(int[] into, int size, int kinds, Source source) {
+        for (int slot = 0; slot < size; slot++) {
+            for (int kind = 0; kind < stride; kind++) {
+                into[slot * stride + kind] = kind < kinds ? source.tint(slot, kind) : WHITE;
+            }
+        }
     }
 }
