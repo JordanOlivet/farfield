@@ -69,6 +69,10 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - `projectCheck`, with the 26.3, 26.1.2 and 1.20.1 `common` nodes compiled, on each of the eight commits.
 - The review of the rebase (an agent without the context) found no defect. Fixed: the 4-block floor of the normal fog's start had lost its test with `PushedFogTest` (whose case, at a far plane of 40, did not reach the floor): `movedStart(20, ENDLESS, 20f, true)` is 16, seen failing with the floor planted at 0; ADR-192's final check now says it ran before the rebase. Left: the extraction commit's message does not say it also merges `PushedFog`, which this section does.
 - The rebased build (9dd2f3f) in game, 2026-12-11, the same view as the band's: Fabric 26.3 with Iris 1.11.7, Sodium 0.9.2 and Fog 1.12.1, no shader pack: `moved out to the LOD fog distance, 2457.6 to 4096.0 blocks` (the numbers R-23 put in the line), then `scaled ... 12.8 to 108.8`, 433 sections, no band; Fabric 1.21.1 with Fog 1.11.0: `scaled ... 12.8 to 108.8`, 462 sections, the LODs in Fog's tint to the horizon. No mixin failure, no crash. CI green on 9dd2f3f.
+- ADR-194's measurement (2026-12-11, after the rebase): Fabric 26.3 dev clients at the worst case (window 3840x2019, `window height 2019` in the log, fov 0, render distance 32, LOD fog distance 33554432), the test world at 48, 170, 32, the window behind the others with the inactivity limit on minimized only; each run from the same copy of the save and its LOD store; the mean of the last six `LOD renderer:` lines (the minute after 3 min settled), in the order run:
+  - Without Fog: `main` 1235 us on the render thread and 3893 us on the GPU, this branch 1218 and 3879, `main` again 1167 and 3904. This branch lies between the two runs of `main`.
+  - With Fog 1.12.1: `main` 1164 and 3891, this branch 1157 and 3819 (the `scaled` line, 51.2 to 435.2 blocks at a far plane of 512). Each side drew 22,909 to 22,917 sections.
+  - A static view, not a flight: the heaviest variant of the scenario (a new world, a flight) was not run.
 - Not verified: the rebased build on the other eight pairs, and a wrapped world with Fog.
 
 ## Review
