@@ -68,7 +68,8 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - Then one commit of its own: Fog's scaled fog takes its shares of that capped end, so in a wrapped world it is opaque before the view stops. Its test, `aWrappedWorldsShareFogTurnsOpaqueBeforeItsViewStops`, failed with the parameter added and unused (1 of 13), then passed.
 - `projectCheck`, with the 26.3, 26.1.2 and 1.20.1 `common` nodes compiled, on each of the eight commits.
 - The review of the rebase (an agent without the context) found no defect. Fixed: the 4-block floor of the normal fog's start had lost its test with `PushedFogTest` (whose case, at a far plane of 40, did not reach the floor): `movedStart(20, ENDLESS, 20f, true)` is 16, seen failing with the floor planted at 0; ADR-192's final check now says it ran before the rebase. Left: the extraction commit's message does not say it also merges `PushedFog`, which this section does.
-- Not verified: the rebased build in game, and a wrapped world with Fog.
+- The rebased build (9dd2f3f) in game, 2026-12-11, the same view as the band's: Fabric 26.3 with Iris 1.11.7, Sodium 0.9.2 and Fog 1.12.1, no shader pack: `moved out to the LOD fog distance, 2457.6 to 4096.0 blocks` (the numbers R-23 put in the line), then `scaled ... 12.8 to 108.8`, 433 sections, no band; Fabric 1.21.1 with Fog 1.11.0: `scaled ... 12.8 to 108.8`, 462 sections, the LODs in Fog's tint to the horizon. No mixin failure, no crash. CI green on 9dd2f3f.
+- Not verified: the rebased build on the other eight pairs, and a wrapped world with Fog.
 
 ## Review
 
