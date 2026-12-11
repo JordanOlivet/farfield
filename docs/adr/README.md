@@ -202,3 +202,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
 | [190](190-the-server-dictates-dimensions-left-alone.md) | The server dictates the dimensions left alone: a refusal that names the dimension | 2026-12-06 | active |
 | [191](191-a-world-that-wraps-around-two-frames.md) | A world that wraps around: the game's frame and the world's | 2026-12-08 | active |
+| [194](194-a-compatibility-fix-costs-nothing-on-the-frame-without-its-case.md) | A compatibility fix costs nothing on the frame without its case | 2026-12-11 | active |
