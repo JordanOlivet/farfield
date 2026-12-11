@@ -69,6 +69,37 @@ class TintTableTest {
         assertEquals(3 * STRIDE, table.length());
     }
 
+    /** The second change reads into the array the first one swapped out. */
+    @Test
+    void twoChangesInARowKeepTheLatestTints() {
+        int[] season = {0x00AA00};
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + kind;
+        table.update(2, 3, source, 0);
+        season[0] = 0x00BB00;
+        assertSame(TintTable.Change.CHANGED, table.update(2, 3, source, PERIOD_NANOS));
+        season[0] = 0x00CC00;
+        assertSame(TintTable.Change.CHANGED, table.update(2, 3, source, 2 * PERIOD_NANOS));
+        assertEquals(0xFF00CC02, table.table()[STRIDE + 2]);
+        assertSame(TintTable.Change.NONE, table.update(2, 3, source, 3 * PERIOD_NANOS));
+    }
+
+    /** New slots after a change grow the table; the next read must cover them. */
+    @Test
+    void slotsAddedAfterAChangeAreReadToo() {
+        int[] season = {0x00AA00};
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + slot;
+        table.update(2, 1, source, 0);
+        season[0] = 0x00BB00;
+        assertSame(TintTable.Change.CHANGED, table.update(2, 1, source, PERIOD_NANOS));
+        assertSame(TintTable.Change.BUILT, table.update(9, 1, source, PERIOD_NANOS + 1));
+        season[0] = 0x00CC00;
+        assertSame(TintTable.Change.CHANGED, table.update(9, 1, source, 2 * PERIOD_NANOS + 1));
+        assertEquals(0xFF00CC08, table.table()[8 * STRIDE]);
+        assertEquals(9 * STRIDE, table.length());
+    }
+
     @Test
     void tintsThatStayTheSameAfterThePeriodNeedNoUpload() {
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);

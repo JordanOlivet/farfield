@@ -5,7 +5,7 @@ import java.util.Arrays;
 /**
  * The biome tints the LOD shader reads: per biome slot, {@code stride} ints,
  * the first {@code kinds} of them the slot's tint of each kind (ABGR8), the
- * others white. Built again after {@link #reset()} or when the slots grow,
+ * others white. Built again after {@link #reset()} or when the slot count changes,
  * and read again once per period: a seasons mod changes the colors its
  * resolvers give while the biomes stay.
  */
@@ -52,7 +52,7 @@ public final class TintTable {
     }
 
     /**
-     * Builds the table again when it was reset or the slots grew; otherwise,
+     * Builds the table again when it was reset or the slot count changed; otherwise,
      * once the period has passed, reads the tints again and keeps them if any
      * differ.
      *
