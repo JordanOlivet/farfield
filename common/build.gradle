@@ -28,7 +28,7 @@ apply plugin: legacy ? 'net.neoforged.moddev.legacyforge' : 'net.neoforged.modde
 
 dependencies {
     api project(':core')
-    // 0.8.7 for an injector's order (26.x fog, ADR-192); the loaders' Mixin of 26.x has it.
+    // 0.8.7 so the 26.x nodes compile an injector's order (ADR-192); the shipped jars get it from the loader's Mixin.
     compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.7'
     // The mixin config plugin's interface names ASM's ClassNode (the Iris mixins, ADR-113).
     compileOnly "org.ow2.asm:asm-tree:${asm_version}"
