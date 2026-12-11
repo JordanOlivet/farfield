@@ -6,11 +6,11 @@ A player commented on CurseForge (2026-12-09): "this and another mod called neth
 
 ## What the mod changes
 
-Read from its 1.21.1 jars (NeoForge and Fabric; the 26.3 classes are Java 25 and the JDK's `javap` at hand did not read them):
+From its data pack, its dependencies and what it does in game, on 1.21.1:
 
 - Its data pack replaces `minecraft:the_nether`'s dimension: a dimension type of its own, `has_ceiling: false`, height 256 from 0, and noise settings of its own (an overworld-like router, height 224, default block netherrack, the vanilla Nether biome source).
-- A client mixin injects at the tail of `FogRenderer.setupFog`: in the Nether, for the terrain fog, out of fluids, without a boss bar's fog, blindness or darkness, it sets the fog from `far - clamp(far / 10, 4, 64)` to `far`, cylindrical.
-- A common mixin moves the fortresses; its dependencies: NeoForge 21.1.268 or later, Fabric Loader 0.20.1 and Fabric API 0.116.18 or later on Fabric 1.21.1.
+- In the Nether, out of fluids, without a boss bar's fog, blindness or darkness, it sets the terrain fog at the end of the game's fog setup, from the far plane less a tenth to the far plane (115.2 to 128 blocks at a render distance of 8 in Farfield's log), where the game asks for its thick fog.
+- Its dependencies: NeoForge 21.1.268 or later, Fabric Loader 0.20.1 and Fabric API 0.116.18 or later on Fabric 1.21.1.
 
 With no ceiling, the noise preview, which skips a dimension with a ceiling, builds in this Nether for the first time.
 
@@ -28,9 +28,9 @@ The fix (ADR-193): that fog moves out as the dimension's thick fog does, to the 
 
 ## Verified
 
-- `TerrainFogKindTest`: 10 tests. The new case (`aThickFogAskedThatAModOpenedToTheEdgeMovesOutAsTheThickFog`) was run before the fix and failed (`OTHER` where `THICK_OPENED` was expected), then passed.
+- `TerrainFogKindTest`: 13 tests. The new case (`aThickFogAskedThatAModOpenedToTheEdgeMovesOutAsTheThickFog`) was run before the fix and failed (`OTHER` where `THICK_OPENED` was expected), then passed. Every test was then seen failing under a planted bug, one at a time in `TerrainFogKind`, the file restored after (a scratch script): the fluid check removed, the thick formula at 0.06, the edge bound strict, the edge share at 0.95, the effect check removed, a fog past the far plane read as a mod's thick air, a closer fog read as other, a thicker fog asked read as opened, the edge read as other, the opened fog read as other; each test failed under at least one.
 - `projectCheck` green on both commits; `:common:1.21.11:compileJava` green on the extraction (the 1.21.11 branch takes the same edge test).
-- Dev client, NeoForge 1.21.1, the mod, a new world (seed 12345), minimized, 2026-12-11: in the Nether at 600, 180, 0 looking west, thick fog 512: `Terrain fog moved out to the LOD thick fog distance, a mod's fog by the edge where the game asked for thick fog (ADR-193)`, 184 sections drawn, the Basalt Deltas whole, no grey gap; then `farfield fog thick vanilla` in the same run: `Terrain fog kept, the dimension's thick fog, and taken by the LODs`, 0 sections, the game's terrain fading into the mod's fog as without Farfield. No error in the log.
+- Dev client, NeoForge 1.21.1, the mod, a new world (seed 12345), minimized, 2026-12-11: in the Nether at 600, 180, 0 looking west, thick fog 512: `Terrain fog moved out to the LOD thick fog distance, a mod's fog by the edge where the game asked for thick fog (ADR-193)`, 184 sections drawn, the Basalt Deltas whole, no grey gap; then `farfield fog thick vanilla` in the same run: `Terrain fog kept, the dimension's thick fog, and taken by the LODs`, 0 sections, the game's terrain fading into the mod's fog as without Farfield. No error in the log. After the review, the vanilla case got a line of its own (`kept at the vanilla thick fog distance ... (ADR-193)`), since the dimension's own line read as the Nether's thick fog in a triage; that text change was not run in game.
 
 ## Not verified
 
