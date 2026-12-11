@@ -1,6 +1,9 @@
 package io.lakio.farfield.mixin.iris;
 
+import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.shader.IrisApiFit;
 import org.objectweb.asm.tree.ClassNode;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
@@ -9,12 +12,15 @@ import java.util.Set;
 
 /**
  * Applies the Iris mixins (shader packs, ADR-113) only when Iris is
- * installed and no other LOD mod is (ADR-167): Voxy and Distant Horizons
- * hook the same contracts into Iris themselves.
+ * installed, has the API they are compiled against, and no other LOD mod is
+ * (ADR-167): Voxy and Distant Horizons hook the same contracts into Iris
+ * themselves.
  */
 public final class IrisMixinPlugin implements IMixinConfigPlugin {
 
-    private static final boolean APPLY = present("net/irisshaders/iris/Iris.class")
+    private static final boolean IRIS = present("net/irisshaders/iris/Iris.class");
+    private static final String MISSING = IRIS ? IrisApiFit.missing(IrisMixinPlugin::present) : null;
+    private static final boolean APPLY = IRIS && MISSING == null
             && !io.lakio.farfield.compat.RivalLodMods.any();
 
     private static boolean present(String resource) {
@@ -23,6 +29,11 @@ public final class IrisMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        if (MISSING != null) {
+            LoggerFactory.getLogger(Farfield.MOD_NAME).warn(
+                    "Shader pack hooks not applied: this Iris lacks {}, its API is newer than the one Farfield supports",
+                    MISSING);
+        }
     }
 
     @Override
