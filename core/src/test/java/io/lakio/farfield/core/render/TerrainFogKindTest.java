@@ -58,6 +58,13 @@ class TerrainFogKindTest {
     }
 
     @Test
+    void aThickFogAskedThatAModOpenedToTheEdgeMovesOutAsTheThickFog() {
+        // Nether Overworld 1.0.0 on 1.21.1: the game asks for the Nether's thick fog, and the mod sets
+        // its own from the far plane less a tenth to the far plane, the game's terrain then ending in fog.
+        assertEquals(TerrainFogKind.THICK_OPENED, TerrainFogKind.of(115.2F, 128.0F, FAR, false, true, false));
+    }
+
+    @Test
     void aThickFogAskedThatAModMadeThickerIsLeftAlone() {
         assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(2.0F, 30.0F, FAR, false, true, false));
     }
