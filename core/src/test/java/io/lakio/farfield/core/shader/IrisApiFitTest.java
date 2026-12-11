@@ -15,14 +15,14 @@ class IrisApiFitTest {
     @Test
     void anIrisWithTheApiFarfieldUsesFits() {
         // Iris 1.11.7, as Farfield compiles against it on 26.3.
-        Set<String> classes = Set.of("net/irisshaders/iris/Iris.class", UNIFORM_HOLDER);
+        Set<String> classes = Set.of(UNIFORM_HOLDER);
         assertNull(IrisApiFit.missing(classes::contains));
     }
 
     @Test
     void iris112DoesNotFit() {
         // Iris 1.12.3 on 26.3: the uniform holder is gone, the sampler API takes texture bindings.
-        Set<String> classes = Set.of("net/irisshaders/iris/Iris.class", TEXTURE_BINDING);
+        Set<String> classes = Set.of(TEXTURE_BINDING);
         assertEquals(UNIFORM_HOLDER, IrisApiFit.missing(classes::contains));
     }
 }
