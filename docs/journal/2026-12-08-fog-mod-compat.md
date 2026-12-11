@@ -67,6 +67,7 @@ Validated by the user, who chose the scope: the new rule only when Fog is instal
 - Resolved in the extraction commit, which still changes no behavior against `main`: one class, `FogHandOff`, holds the cap (`movedEnd(distance, reach, farPlane)`, `movedStart(distance, reach, farPlane, normal)` from the capped end, the fog turned off still off); `PushedFog` and its test are gone, their wrapped-world case is in `FogHandOffTest`; `LodRenderer.fogReach()` replaces its `pushFog` and the two fog getters; the `Terrain fog moved out` line keeps the numbers R-23's journal quotes (`307.2 to 512.0 blocks` on a small torus).
 - Then one commit of its own: Fog's scaled fog takes its shares of that capped end, so in a wrapped world it is opaque before the view stops. Its test, `aWrappedWorldsShareFogTurnsOpaqueBeforeItsViewStops`, failed with the parameter added and unused (1 of 13), then passed.
 - `projectCheck`, with the 26.3, 26.1.2 and 1.20.1 `common` nodes compiled, on each of the eight commits.
+- The review of the rebase (an agent without the context) found no defect. Fixed: the 4-block floor of the normal fog's start had lost its test with `PushedFogTest` (whose case, at a far plane of 40, did not reach the floor): `movedStart(20, ENDLESS, 20f, true)` is 16, seen failing with the floor planted at 0; ADR-192's final check now says it ran before the rebase. Left: the extraction commit's message does not say it also merges `PushedFog`, which this section does.
 - Not verified: the rebased build in game, and a wrapped world with Fog.
 
 ## Review
