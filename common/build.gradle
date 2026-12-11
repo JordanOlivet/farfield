@@ -28,7 +28,8 @@ apply plugin: legacy ? 'net.neoforged.moddev.legacyforge' : 'net.neoforged.modde
 
 dependencies {
     api project(':core')
-    compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.5'
+    // 0.8.7 for an injector's order (26.x fog, ADR-192); the loaders' Mixin of 26.x has it.
+    compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.7'
     // The mixin config plugin's interface names ASM's ClassNode (the Iris mixins, ADR-113).
     compileOnly "org.ow2.asm:asm-tree:${asm_version}"
     // fabric and neoforge both bundle mixinextras, so it is safe to use it in common

@@ -36,10 +36,12 @@ public abstract class FogRendererMixin {
     }
 
     /**
-     * A mod that writes its fog once the game has filled the data, after the hook above (ADR-192): this one
-     * runs at the return with the default order, so after a hook there that asked to run before the others.
+     * A mod that writes its fog once the game has filled the data, after the hook above (ADR-192). Its order
+     * puts it after a hook at the return that asked to run before the others (Fog's, 900), and before the
+     * hooks of the default order: Sodium copies the fog there for its terrain shader, and between hooks of
+     * one order the mods' load order decides, which another mod (Iris) changes.
      */
-    @Inject(method = "setupFog", at = @At("RETURN"), require = 0)
+    @Inject(method = "setupFog", at = @At("RETURN"), order = 950, require = 0)
     private void farfield$fogAfterMods(Camera camera, int renderDistance, DeltaTracker deltaTracker,
                                        float darkenWorldAmount, ClientLevel level,
                                        CallbackInfoReturnable<FogData> cir) {
