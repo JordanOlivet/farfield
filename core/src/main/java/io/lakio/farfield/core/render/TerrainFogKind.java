@@ -18,7 +18,10 @@ public enum TerrainFogKind {
     MOD_THICK,
     /** The camera is in water, lava or powder snow: the LODs take the game's fog. */
     FLUID,
-    /** Blindness, darkness, or a thick fog the game did not set as its own: left alone. */
+    /**
+     * Blindness, darkness, a thick fog asked that a mod made thicker, or a fog ending past the far plane:
+     * left alone.
+     */
     OTHER;
 
     /**

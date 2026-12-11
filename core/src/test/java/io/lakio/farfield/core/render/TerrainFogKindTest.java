@@ -25,6 +25,11 @@ class TerrainFogKindTest {
     }
 
     @Test
+    void theEdgeStartsAtNineTenthsOfTheFarPlane() {
+        assertEquals(TerrainFogKind.EDGE, open(10.0F, FAR * 0.9F));
+    }
+
+    @Test
     void aModsFogEndingCloserIsItsThickAir() {
         assertEquals(TerrainFogKind.MOD_THICK, open(10.0F, 80.0F));
     }
@@ -62,6 +67,22 @@ class TerrainFogKindTest {
         // Nether Overworld 1.0.0 on 1.21.1: the game asks for the Nether's thick fog, and the mod sets
         // its own from the far plane less a tenth to the far plane, the game's terrain then ending in fog.
         assertEquals(TerrainFogKind.THICK_OPENED, TerrainFogKind.of(115.2F, 128.0F, FAR, false, true, false));
+    }
+
+    @Test
+    void blindnessUnderAThickFogOpenedToTheEdgeIsLeftAlone() {
+        assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(115.2F, 128.0F, FAR, false, true, true));
+    }
+
+    @Test
+    void theGamesOwnThickFogIsNeverReadAsOpened() {
+        // Every render distance from 2 to 32 chunks: the thick fog ends at most at half the far plane.
+        for (int chunks = 2; chunks <= 32; chunks++) {
+            float far = chunks * 16.0F;
+            float end = Math.min(far, 192.0F) * 0.5F;
+            assertEquals(TerrainFogKind.THICK, TerrainFogKind.of(far * 0.05F, end, far, false, true, false),
+                    "far plane " + far);
+        }
     }
 
     @Test

@@ -75,6 +75,7 @@ public final class TerrainFog {
     private static final int LEFT_ALONE = 16;
     private static final int SCALED = 32;
     private static final int OPENED_MOVED_OUT = 64;
+    private static final int OPENED_KEPT = 128;
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
@@ -88,7 +89,7 @@ public final class TerrainFog {
     private static void log(boolean opened, boolean scaled, boolean pushOut, boolean modThick, boolean thick,
                             boolean fluid, boolean effect, boolean thickAsked, float start, float end,
                             float farPlane, float movedStart, float movedEnd) {
-        int outcome = scaled ? SCALED : opened && pushOut ? OPENED_MOVED_OUT : pushOut ? MOVED_OUT
+        int outcome = scaled ? SCALED : opened ? (pushOut ? OPENED_MOVED_OUT : OPENED_KEPT) : pushOut ? MOVED_OUT
                 : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
@@ -99,6 +100,8 @@ public final class TerrainFog {
                         : opened && pushOut ? "moved out to the LOD thick fog distance, a mod's fog by the edge"
                         + " where the game asked for thick fog (ADR-193), " + movedStart + " to " + movedEnd
                         + " blocks"
+                        : opened ? "kept at the vanilla thick fog distance and taken by the LODs, a mod's fog"
+                        + " by the edge where the game asked for thick fog (ADR-193)"
                         : pushOut ? "moved out to the LOD fog distance, " + movedStart + " to " + movedEnd + " blocks"
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
