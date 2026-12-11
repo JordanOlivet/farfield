@@ -12,7 +12,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [~] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
 - [~] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's
 - [ ] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
-  - [ ] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3; then the reply on #20
+  - [ ] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3; then tell #20 that 1.4.0 is out
   - [ ] R-29.2 Ecliptic Seasons (R-24, PR #32): NeoForge 1.21.1, the LODs' tints through the seasons
   - [ ] R-29.3 Antarchy: the preview's surface rules (R-27, PR #27) on NeoForge and Fabric 1.21.1, NeoForge 26.1.2 and Forge 1.20.1; Elythia's fog (R-26)
   - [ ] R-29.4 Fog (PR #30): the ten pairs it shares with Farfield, and Fog with BCLib on Fabric 1.21.1

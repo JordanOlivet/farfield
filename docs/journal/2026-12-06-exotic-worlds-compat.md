@@ -152,4 +152,4 @@ Review of the fog fix (agent, light): no defect. Fixed: the LODs' own fog applie
 
 PR #29 merged by rebase: the fog's extraction is `23e3c1b`, the cap at the reach `e514c52`. PR #30 (another mod's fog, `fix/fog-mod-compat`) moves the same arithmetic to its own core class: its session resolves the conflict, keeping the cap at the reach and the start and end figures of the `Terrain fog moved out` line.
 
-The reply on #20 waits for the 1.4.0 release: the user answers once every mod made compatible in that version has been tested again with the final jars, which is R-29 (`32c9ced`), Exotic Worlds being R-29.1. R-23 stays in progress for B.3, a world wider than the streaming radius.
+The user answered on #20 the same day, and will tell its author when 1.4.0 is out. Before the tag, every mod made compatible in that version is tested again with the final jars, which is R-29 (`32c9ced`), Exotic Worlds being R-29.1. R-23 stays in progress for B.3, a world wider than the streaming radius.
