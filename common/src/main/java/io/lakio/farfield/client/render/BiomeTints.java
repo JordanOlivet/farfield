@@ -3,6 +3,7 @@ package io.lakio.farfield.client.render;
 import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.core.anvil.KeyRegistry;
+import io.lakio.farfield.core.render.TintTable;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
@@ -10,7 +11,6 @@ import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -26,9 +26,8 @@ final class BiomeTints {
 
     private final List<ColorResolver> resolvers = new ArrayList<>(List.of(
             BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER));
-    private int[] table = new int[0];
-    private int slots;
-    private boolean dirty = true;
+    private final TintTable table = new TintTable(KINDS);
+    private final SlotTints source = new SlotTints();
 
     /** The kind of a resolver, added if new; -1 when all kinds are taken (the caller bakes the color). */
     int kindOf(ColorResolver resolver) {
@@ -36,14 +35,14 @@ final class BiomeTints {
         if (kind < 0 && resolvers.size() < KINDS) {
             kind = resolvers.size();
             resolvers.add(resolver);
-            dirty = true;
+            table.reset();
         }
         return kind;
     }
 
     /** Forgets the table (new level or resource reload); kinds stay, as materials refer to them. */
     void reset() {
-        dirty = true;
+        table.reset();
     }
 
     /**
@@ -52,25 +51,8 @@ final class BiomeTints {
      * @return true if the table changed and must be uploaded
      */
     boolean update(KeyRegistry biomes, Registry<Biome> registry, Biome fallback) {
-        int size = biomes.size() + 1;
-        if (!dirty && size == slots) {
-            return false;
-        }
-        if (table.length < size * KINDS) {
-            table = Arrays.copyOf(table, Math.max(size, slots * 2) * KINDS);
-        }
-        for (int slot = 0; slot < size; slot++) {
-            Biome biome = slot == 0 ? null : lookup(registry, biomes.key(slot - 1));
-            if (biome == null) {
-                biome = fallback;
-            }
-            for (int kind = 0; kind < KINDS; kind++) {
-                table[slot * KINDS + kind] = kind < resolvers.size() ? tint(resolvers.get(kind), biome) : 0xFFFFFFFF;
-            }
-        }
-        slots = size;
-        dirty = false;
-        return true;
+        source.begin(biomes, registry, fallback);
+        return table.update(biomes.size() + 1, resolvers.size(), source);
     }
 
     /** Kinds in use: the first ones of each slot in {@link #table()}. */
@@ -79,12 +61,41 @@ final class BiomeTints {
     }
 
     int[] table() {
-        return table;
+        return table.table();
     }
 
     /** Valid entries of {@link #table()}. */
     int length() {
-        return slots * KINDS;
+        return table.length();
+    }
+
+    /** The tints of a slot's biome; the table asks for a slot's kinds in a row, so its biome is looked up once. */
+    private final class SlotTints implements TintTable.Source {
+
+        private KeyRegistry biomes;
+        private Registry<Biome> registry;
+        private Biome fallback;
+        private int slot;
+        private Biome biome;
+
+        void begin(KeyRegistry biomes, Registry<Biome> registry, Biome fallback) {
+            this.biomes = biomes;
+            this.registry = registry;
+            this.fallback = fallback;
+            slot = -1;
+        }
+
+        @Override
+        public int tint(int slot, int kind) {
+            if (slot != this.slot) {
+                this.slot = slot;
+                biome = slot == 0 ? null : lookup(registry, biomes.key(slot - 1));
+                if (biome == null) {
+                    biome = fallback;
+                }
+            }
+            return BiomeTints.tint(resolvers.get(kind), biome);
+        }
     }
 
     private static Biome lookup(Registry<Biome> registry, String key) {
