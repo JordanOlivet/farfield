@@ -62,14 +62,28 @@ Main moved on while the pull request waited: Fog's compatibility (#30, ADR-192),
 - `TerrainFog.afterSetup` keeps #30's moved and scaled fog, and reads the kind for the rest. The two never fire together: #30 scales a mod's thick air, which needs no thick fog asked, and `THICK_OPENED` needs one. The outcome bits are now 32 for #30's scaled fog, 64 for the opened fog moved out and 128 for the opened fog kept. The moved out line gives the blocks it moved to, as #30's does.
 - `R-24` was taken on main by Ecliptic Seasons (#32): this subject is `R-31`. Main's `R-29.5` already names this pull request for the retest before the tag.
 
-ADR-194 came after the pull request. Without its case, the fix adds no call and no allocation: the kind is a few comparisons of the start, end and far plane the hand-off already read, and an enum constant. The `LOD renderer:` line before and after, which ADR-194 asks of the pull request, was not measured: it needs four client runs.
+ADR-194 came after the pull request. Without its case, the fix adds no call and no allocation: the kind is a few comparisons of the start, end and far plane the hand-off already read, and an enum constant. The `LOD renderer:` line before and after, which ADR-194 asks of the pull request, is measured below.
 
 Checked after the rebase: `projectCheck` green on each of the six commits, `TerrainFogKindTest` 13 tests and 0 failures, and `:common:1.20.1`, `:common:1.21.11` and `:common:26.3` compile. The dev clients of the series above ran before the rebase and were not run again.
+
+## The ADR-194 measurement (2026-12-12)
+
+NeoForge 1.21.1 dev client, main (`1accd7e`) against the branch (`21d3777`), back to back in one session: a new world (seed 12345), the Nether at 600, 180, 0 looking down at 20 degrees, at the worst case (`window height 2019` read in each log, `fov:0.0`, a render distance of 32, `/farfield fog 33554432` and `/farfield fog thick 33554432`). Each row is the mean of the six `LOD renderer:` lines of the 60 seconds after the view settled.
+
+| Run | Sections | Render thread, us per frame (range) | GPU, us per frame |
+|---|---|---|---|
+| main, without the mod | 1,335 | 613 (594 to 633) | 2,223 |
+| branch, without the mod | 1,335 | 638 (614 to 661) | 2,244 |
+| main, with Nether Overworld | 13,239 | 1,031 (985 to 1,210) | 4,278 |
+| branch, with Nether Overworld | 13,239 | 933 (904 to 1,003) | 4,280 |
+
+- Without the mod the branch reads 25 us more on the render thread and 21 us more on the GPU, 4 % and 1 %. The two ranges overlap, and the code the branch adds there is a few float comparisons. No run of the same jar twice (A/A) was made, so the noise floor of this view is not measured; the spread inside each run is 40 to 50 us.
+- With the mod the GPU time is the same: the LODs draw the same 13,239 sections, now under the fog. main logs `Terrain fog left alone ... thick fog asked`, the branch logs the ADR-193 line, moved out to 2.013266E7 to 3.3554432E7 blocks.
 
 ## Not verified
 
 - NeoForge 26.2 and 26.3 (the warning screen above); Fabric covers the same Farfield code on those versions.
 - The mod alone on 1.21.11 (the crash is read from its report, not reproduced without Farfield).
 - The player's own setup: they have not answered yet.
-- The `LOD renderer:` line before and after the fix, which ADR-194 asks of the pull request.
+- An A/A run for the noise floor of the ADR-194 measurement.
 - The rebased branch in a client: the series ran on the branch before the rebase.
