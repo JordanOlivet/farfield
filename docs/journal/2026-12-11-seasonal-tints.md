@@ -20,15 +20,31 @@ A player asked for compatibility with Ecliptic Seasons, a seasons mod: its weath
 
 ## Verified
 
-- `projectCheck` on each commit (BUILD SUCCESSFUL), and `build` of every loader and Minecraft version on the fix (12 jars).
+- `projectCheck` on each commit (BUILD SUCCESSFUL), again on each of the six commits after the rebase on `main` (`git rebase --exec`), and `build` of every loader and Minecraft version on the final commit (12 jars, BUILD SUCCESSFUL in 2m 5s).
 - `TintTableTest`, 7 tests, each seen failing on a planted bug, then passing once it was removed: the old behavior (no read after the build) failed `tintsThatChangeWithTheSameBiomesAreReadAgainAfterThePeriod` (`expected CHANGED, was NONE`); unused kinds at 0 instead of white failed `firstUpdateBuildsEverySlotWithWhiteBeyondTheKindsInUse`, `newSlotsAndResetBuildAgain` and the change test; a build at every update failed `withinThePeriodUnchangedSlotsAskNothing`, `tintsThatStayTheSameAfterThePeriodNeedNoUpload`, `twoChangesInARowKeepTheLatestTints`, `slotsAddedAfterAChangeAreReadToo` and the change test.
+- `tintsNotFollowedAreNeverReadAgainButStillBuilt` (ADR-194), written before the code: with `followChanges` still a stub, it failed on `asked again`; it passes with the gate, and `TintTableTest` holds 8 tests.
 - Dev client, NeoForge 1.21.1, this branch, Ecliptic Seasons 0.15.6.0.1, the same spot and terms: within a second of each term set, the log said `Biome tints changed with the same biomes ...: 54 biomes read again in 142 us` (summer; 54 slots: 53 biomes and the fallback, the line now says slots), `44 us` (autumn), `49 us` (winter). The captures show the LODs in autumn's yellow and winter's olive, matching the game's terrain at their edge, with no reload.
-- Cost on the frame: a read of 54 slots takes 44 to 142 us, once a second; between reads, one clock comparison per frame. Not measured as an A/B of two jars.
-- Not measured: after each change, every resident section is blended again, as after a resource reload, within the blend budget of 1 ms a frame, so frames can pay up to that millisecond until every section is done (how long was not measured), about every two minutes with Ecliptic Seasons. A mod whose colors changed every second would keep that cost; none is known, so nothing limits it.
+- 2026-12-12, after the ADR-194 fix, Ecliptic Seasons 0.15.6.1 (0.15.6 on Forge) in the dev client of each other version it ships for, the same spot and terms (summer, autumn, winter), window minimized: NeoForge 26.1.2 (55 slots read again in 65 to 117 us), NeoForge 26.2 (56 slots, 63 to 68 us; its jar's deprecated `logoFile` key stops NeoForge 26.2 on a warning screen, so the run used a copy of the jar without that key, kept in the scratchpad), NeoForge 26.3 (57 slots, 60 to 62 us), Forge 1.20.1 on the rebased code (remapped through a test init script, a new world of the same seed; 53 to 54 slots, 62 to 346 us). Each log has the `Biome tints follow a mod's colors (com.teamtea.eclipticseasons...)` line at join, one change line per term set, and no error; the captures show the LODs yellow in autumn and olive in winter. On Forge 1.20.1 the game's own terrain near the player stayed green through the three terms (the capture with the LODs off shows it), while the LODs turned: that part is the game's drawing with Ecliptic Seasons on that version, not Farfield's.
+- Fabric 1.21.1 (Ecliptic Seasons has no Fabric build), the rebased code, without the mod: vanilla tints on the LODs, no `Biome tints follow` line and no change line, so nothing is read after the build; no error.
+- ADR-194 measurement, NeoForge 1.21.1 at the worst case (3840x2019, `fov:0.0`, render distance 32, `fog_distance=33554432`; the log said `window height 2019`), `main` (340b010b) against the branch, same run dir, back to back, the means of the 11 or 12 `LOD renderer:` lines of a two-minute window after the view settled (about 23,000 sections drawn):
+
+  | Run | Render thread us | GPU us | `colors` step us per frame | `blends` step us per frame |
+  |---|---|---|---|---|
+  | `main`, without the mod | 1692 | 4041 | 2.7 | 22.0 |
+  | branch, without the mod | 2000 | 4026 | 3.2 | 24.8 |
+  | `main` again, without the mod | 1605 | 4017 | 2.5 | 22.0 |
+  | `main`, with Ecliptic Seasons | 2010 | 4052 | 3.9 | 24.6 |
+  | branch, with Ecliptic Seasons | 1990 | 4058 | 5.5 | 24.8 |
+
+  The GPU times agree within 1 %. The render thread does not: the branch without the mod read 2,000 us against 1,605 and 1,692 for `main`, more than the 87 us between the two runs of `main`, so the ADR's test is not met as measured. The gap is not in the step that holds this change: `colors`, where the tint table is updated, moved by half a microsecond, inside the spread of `main` itself (2.5 to 3.9). It is in `compiled` (594 and 660 us for `main`, 844 for the branch) and `commands`, which this change does not touch, and `main` with the mod read 2,010 us on `main`'s own code: the render thread's mean varies by about 400 us between runs of the same code here, and within one run its lines range from 1,294 to 2,174 us. More runs, alternated, would settle it; not done.
+- With Ecliptic Seasons, the branch's `colors` step costs 5.5 us per frame against 3.9 for `main`: the read once a second (about 100 us over 60 frames).
+- The blend after a change, measured: the branch with the mod, a term set at 18:56:30; the stat line of the next 10 s gives 249 us of blends per frame on average and 1,040 us in its longest frame (the 1 ms budget), and the line after it is back to 23 us: the 23,000 sections were blended again within 10 s. The longest LOD frame of that window, 15,006 us, is below `main`'s in the same window after its own term set (18,968 us).
 
 ## Not verified
 
 - The snow on the LODs: not part of this subject.
 - Leaves whose block color reads the season without going through a resolver (Ecliptic Seasons replaces the spruce and birch leaf colors that way): such a color is most likely taken once, when Farfield builds the block state's look, and would keep that season, also across restarts through the looks cache. Not checked.
-- Fabric and the other Minecraft versions: `BiomeTints` has no versioned code, but the mod was run on NeoForge 1.21.1 only.
+- NeoForge 1.21.11: Ecliptic Seasons has no build for it. Fabric with the mod: none exists.
+- The production jars with the mod: only dev clients ran it.
+- A seasons mod that changes the colors inside the game's own resolvers: not followed (see Done).
 - The player's own install.
