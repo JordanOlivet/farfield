@@ -37,8 +37,13 @@ final class BiomeTints {
     private final List<ColorResolver> resolvers = new ArrayList<>(List.of(
             BiomeColors.GRASS_COLOR_RESOLVER, BiomeColors.FOLIAGE_COLOR_RESOLVER, BiomeColors.WATER_COLOR_RESOLVER));
     private final TintTable table = new TintTable(KINDS, READ_AGAIN_NANOS);
+    private boolean following;
     private final SlotTints source = new SlotTints();
     private final Set<ColorResolver> failed = new HashSet<>();
+
+    BiomeTints() {
+        resolvers.forEach(this::follow);
+    }
 
     /** The kind of a resolver, added if new; -1 when all kinds are taken (the caller bakes the color). */
     int kindOf(ColorResolver resolver) {
@@ -46,6 +51,7 @@ final class BiomeTints {
         if (kind < 0 && resolvers.size() < KINDS) {
             kind = resolvers.size();
             resolvers.add(resolver);
+            follow(resolver);
             table.reset();
         }
         return kind;
@@ -57,15 +63,15 @@ final class BiomeTints {
     }
 
     /**
-     * Rebuilds the table when biomes or kinds were added, and reads the tints
-     * again every {@link #READ_AGAIN_NANOS}: a seasons mod changes them with
-     * the same biomes.
+     * Rebuilds the table when biomes or kinds were added, and, once a resolver
+     * is not the game's own, reads the tints again every {@link #READ_AGAIN_NANOS}:
+     * a seasons mod changes them with the same biomes.
      *
      * @return true if the table changed and must be uploaded
      */
     boolean update(KeyRegistry biomes, Registry<Biome> registry, Biome fallback) {
         source.begin(biomes, registry, fallback);
-        long start = System.nanoTime();
+        long start = following ? System.nanoTime() : 0L;
         int size = biomes.size() + 1;
         TintTable.Change change = table.update(size, resolvers.size(), source, start);
         if (change == TintTable.Change.CHANGED) {
@@ -73,6 +79,21 @@ final class BiomeTints {
                     + "{} biome slots read again in {} us", size, (System.nanoTime() - start) / 1000);
         }
         return change != TintTable.Change.NONE;
+    }
+
+    /**
+     * Follows the tints' changes once a resolver is not the game's own: the game's
+     * give a biome the same color for good, a mod's may change it (Ecliptic Seasons
+     * replaces the grass and foliage ones). Decided once per resolver, so without
+     * such a mod the frame reads nothing again (ADR-194).
+     */
+    private void follow(ColorResolver resolver) {
+        if (!following && !resolver.getClass().getName().startsWith("net.minecraft.")) {
+            following = true;
+            table.followChanges(true);
+            Farfield.LOG.info("Biome tints follow a mod's colors ({}): read again every second",
+                    resolver.getClass().getName());
+        }
     }
 
     /** Kinds in use: the first ones of each slot in {@link #table()}. */
