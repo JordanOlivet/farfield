@@ -88,9 +88,9 @@ final class BiomeTints {
      * such a mod the frame reads nothing again (ADR-194).
      */
     private void follow(ColorResolver resolver) {
-        if (!following && !resolver.getClass().getName().startsWith("net.minecraft.")) {
+        if (!following && !TintTable.isGameClass(resolver.getClass().getName())) {
             following = true;
-            table.followChanges(true);
+            table.followChanges();
             Farfield.LOG.info("Biome tints follow a mod's colors ({}): read again every second",
                     resolver.getClass().getName());
         }
@@ -144,7 +144,7 @@ final class BiomeTints {
         return id == null ? null : Mc.value(registry, id);
     }
 
-    /** White when the resolver fails; warned once per resolver, as the table is read again every second. */
+    /** White when the resolver fails; warned once per resolver, as a followed table is read again every second. */
     private int tint(ColorResolver resolver, Biome biome) {
         int rgb;
         try {

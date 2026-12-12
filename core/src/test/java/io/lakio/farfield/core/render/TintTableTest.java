@@ -3,7 +3,9 @@ package io.lakio.farfield.core.render;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TintTableTest {
 
@@ -31,7 +33,7 @@ class TintTableTest {
     @Test
     void withinThePeriodUnchangedSlotsAskNothing() {
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
-        table.followChanges(true);
+        table.followChanges();
         table.update(4, 3, TintTableTest::tint, 0);
         assertSame(TintTable.Change.NONE, table.update(4, 3, (slot, kind) -> {
             throw new AssertionError("asked again");
@@ -57,7 +59,7 @@ class TintTableTest {
     void tintsThatChangeWithTheSameBiomesAreReadAgainAfterThePeriod() {
         int[] season = {0x00AA00};
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
-        table.followChanges(true);
+        table.followChanges();
         TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + slot;
         table.update(3, 2, source, 0);
 
@@ -76,7 +78,7 @@ class TintTableTest {
     void twoChangesInARowKeepTheLatestTints() {
         int[] season = {0x00AA00};
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
-        table.followChanges(true);
+        table.followChanges();
         TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + kind;
         table.update(2, 3, source, 0);
         season[0] = 0x00BB00;
@@ -92,7 +94,7 @@ class TintTableTest {
     void slotsAddedAfterAChangeAreReadToo() {
         int[] season = {0x00AA00};
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
-        table.followChanges(true);
+        table.followChanges();
         TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0] + slot;
         table.update(2, 1, source, 0);
         season[0] = 0x00BB00;
@@ -107,7 +109,7 @@ class TintTableTest {
     @Test
     void tintsThatStayTheSameAfterThePeriodNeedNoUpload() {
         TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
-        table.followChanges(true);
+        table.followChanges();
         table.update(3, 2, TintTableTest::tint, 0);
         assertSame(TintTable.Change.NONE, table.update(3, 2, TintTableTest::tint, PERIOD_NANOS));
         assertSame(TintTable.Change.NONE, table.update(3, 2, TintTableTest::tint, 2 * PERIOD_NANOS));
@@ -128,5 +130,30 @@ class TintTableTest {
         table.reset();
         assertSame(TintTable.Change.BUILT, table.update(4, 2, TintTableTest::tint, 52 * PERIOD_NANOS));
         assertEquals(tint(3, 1), table.table()[3 * STRIDE + 1]);
+    }
+
+    /** Following starts with a build at the next update, so a deadline set by an unfollowed build never delays it. */
+    @Test
+    void followingTakesTheTintsAtOnceWhateverTheClock() {
+        int[] season = {0x00AA00};
+        TintTable table = new TintTable(STRIDE, PERIOD_NANOS);
+        TintTable.Source source = (slot, kind) -> 0xFF000000 | season[0];
+        table.update(2, 1, source, 0);
+        season[0] = 0xAA5500;
+        table.followChanges();
+        assertSame(TintTable.Change.BUILT, table.update(2, 1, source, -5_000));
+        assertEquals(0xFFAA5500, table.table()[STRIDE]);
+        season[0] = 0x00BB00;
+        assertSame(TintTable.Change.CHANGED, table.update(2, 1, source, -5_000 + PERIOD_NANOS));
+    }
+
+    /** The game's resolvers, under their dev and production names (Fabric's intermediary ones), against a mod's. */
+    @Test
+    void onlyTheGamesOwnClassesAreTheGames() {
+        assertTrue(TintTable.isGameClass("net.minecraft.client.renderer.BiomeColors$$Lambda/0x00000000193eccd8"));
+        assertTrue(TintTable.isGameClass("net.minecraft.class_1163$$Lambda$12/0x0000015e15e9f060"));
+        assertFalse(TintTable.isGameClass(
+                "com.teamtea.eclipticseasons.client.color.season.BiomeColorsHandler$$Lambda/0x00000000193eccd8"));
+        assertFalse(TintTable.isGameClass("net.minecraftforge.client.SomeResolver"));
     }
 }
