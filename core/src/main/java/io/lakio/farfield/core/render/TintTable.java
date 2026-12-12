@@ -48,9 +48,22 @@ public final class TintTable {
         this.periodNanos = periodNanos;
     }
 
-    /** Whether the tints are read again once per period; off until a source may change them. */
-    public void followChanges(boolean follow) {
-        following = follow;
+    /**
+     * Reads the tints again once per period from now on, starting with a build at
+     * the next update: the deadline an unfollowed build left is never trusted.
+     */
+    public void followChanges() {
+        following = true;
+        dirty = true;
+    }
+
+    /**
+     * Whether a resolver's class is the game's own: its dev names and its production
+     * ones (Fabric's {@code net.minecraft.class_NNNN}) are all under {@code net.minecraft.}.
+     * The game's resolvers give a biome one color for good; a mod's may not.
+     */
+    public static boolean isGameClass(String className) {
+        return className.startsWith("net.minecraft.");
     }
 
     /** Builds everything again at the next update (new level, resource reload, a new kind). */
@@ -65,7 +78,7 @@ public final class TintTable {
      *
      * @param size     the biome slots in use
      * @param kinds    the tint kinds in use, at most the stride
-     * @param nowNanos a monotonic clock, {@link System#nanoTime()}; unused when changes are not followed
+     * @param nowNanos a monotonic clock, {@link System#nanoTime()}; any value while changes are not followed
      * @return what changed, so the caller knows whether to upload
      */
     public Change update(int size, int kinds, Source source, long nowNanos) {
