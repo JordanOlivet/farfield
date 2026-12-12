@@ -37,7 +37,16 @@ A player asked for compatibility with Ecliptic Seasons, a seasons mod: its weath
   | `main`, with Ecliptic Seasons | 2010 | 4052 | 3.9 | 24.6 |
   | branch, with Ecliptic Seasons | 1990 | 4058 | 5.5 | 24.8 |
 
-  The GPU times agree within 1 %. The render thread does not: the branch without the mod read 2,000 us against 1,605 and 1,692 for `main`, more than the 87 us between the two runs of `main`, so the ADR's test is not met as measured. The gap is not in the step that holds this change: `colors`, where the tint table is updated, moved by half a microsecond, inside the spread of `main` itself (2.5 to 3.9). It is in `compiled` (594 and 660 us for `main`, 844 for the branch) and `commands`, which this change does not touch, and `main` with the mod read 2,010 us on `main`'s own code: the render thread's mean varies by about 400 us between runs of the same code here, and within one run its lines range from 1,294 to 2,174 us. More runs, alternated, would settle it; not done.
+  The GPU times agree within 1 %. The render thread does not: the branch without the mod read 2,000 us against 1,605 and 1,692 for `main`, more than the 87 us between the two runs of `main`, so these three runs alone did not meet the ADR's test. The gap is not in the step that holds this change: `colors`, where the tint table is updated, moved by half a microsecond, inside the spread of `main` itself (2.5 to 3.9). It is in `compiled` (594 and 660 us for `main`, 844 for the branch) and `commands`, which this change does not touch, and `main` with the mod read 2,010 us on `main`'s own code: the render thread's mean varies by about 400 us between runs of the same code here, and within one run its lines range from 1,294 to 2,174 us. Four more runs without the mod, alternated at the user's request (branch, `main`, branch, `main`; the branch on its last commit, 8e09897), settled it:
+
+  | Run | Render thread us | GPU us | `colors` step us per frame |
+  |---|---|---|---|
+  | branch | 1488 | 4069 | 3.0 |
+  | `main` | 2058 | 4135 | 4.0 |
+  | branch | 1696 | 4139 | 3.2 |
+  | `main` | 1327 | 4151 | 2.9 |
+
+  Over the seven runs without the mod, `main` read 1,327 to 2,058 us (four runs, mean 1,670) and the branch 1,488 to 2,000 us (three runs, mean 1,728): the 58 us between the means is far inside the 731 us between two runs of `main`, so the ADR's test is met. `colors` reads 2.5 to 4.0 us for `main` and 3.0 to 3.2 for the branch.
 - With Ecliptic Seasons, the branch's `colors` step costs 5.5 us per frame against 3.9 for `main`: the read once a second (about 100 us over 60 frames).
 - The blend after a change, measured: the branch with the mod, a term set at 18:56:30; the stat line of the next 10 s gives 249 us of blends per frame on average and 1,040 us in its longest frame (the 1 ms budget), and the line after it is back to 23 us: the 23,000 sections were blended again within 10 s. The longest LOD frame of that window, 15,006 us, is below `main`'s in the same window after its own term set (18,968 us).
 
