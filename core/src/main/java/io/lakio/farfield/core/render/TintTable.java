@@ -5,9 +5,10 @@ import java.util.Arrays;
 /**
  * The biome tints the LOD shader reads: per biome slot, {@code stride} ints,
  * the first {@code kinds} of them the slot's tint of each kind (ABGR8), the
- * others white. Built again after {@link #reset()} or when the slot count changes,
- * and read again once per period: a seasons mod changes the colors its
- * resolvers give while the biomes stay.
+ * others white. Built again after {@link #reset()} or when the slot count changes.
+ * When its changes are followed, it is also read again once per period: a seasons
+ * mod changes the colors its resolvers give while the biomes stay. The game's own
+ * resolvers never do, so without such a mod nothing is read after the build (ADR-194).
  */
 public final class TintTable {
 
@@ -35,6 +36,7 @@ public final class TintTable {
     private int[] scratch = new int[0];
     private int slots;
     private boolean dirty = true;
+    private boolean following;
     private long nextReadNanos;
 
     /**
@@ -46,6 +48,11 @@ public final class TintTable {
         this.periodNanos = periodNanos;
     }
 
+    /** Whether the tints are read again once per period; off until a source may change them. */
+    public void followChanges(boolean follow) {
+        following = follow;
+    }
+
     /** Builds everything again at the next update (new level, resource reload, a new kind). */
     public void reset() {
         dirty = true;
@@ -53,17 +60,17 @@ public final class TintTable {
 
     /**
      * Builds the table again when it was reset or the slot count changed; otherwise,
-     * once the period has passed, reads the tints again and keeps them if any
-     * differ.
+     * when changes are followed and the period has passed, reads the tints again and
+     * keeps them if any differ.
      *
      * @param size     the biome slots in use
      * @param kinds    the tint kinds in use, at most the stride
-     * @param nowNanos a monotonic clock, {@link System#nanoTime()}
+     * @param nowNanos a monotonic clock, {@link System#nanoTime()}; unused when changes are not followed
      * @return what changed, so the caller knows whether to upload
      */
     public Change update(int size, int kinds, Source source, long nowNanos) {
         boolean build = dirty || size != slots;
-        if (!build && nowNanos - nextReadNanos < 0) {
+        if (!build && (!following || nowNanos - nextReadNanos < 0)) {
             return Change.NONE;
         }
         nextReadNanos = nowNanos + periodNanos;
