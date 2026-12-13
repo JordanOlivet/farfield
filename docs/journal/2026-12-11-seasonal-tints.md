@@ -58,3 +58,7 @@ A player asked for compatibility with Ecliptic Seasons, a seasons mod: its weath
 - The production jars with the mod: only dev clients ran it.
 - A seasons mod that changes the colors inside the game's own resolvers: not followed (see Done).
 - The player's own install.
+
+## After the merge: the user's test
+
+2026-12-13, NeoForge 1.21.1 dev client on `main` (589ce907) with Ecliptic Seasons 0.15.6.0.1, played by the user in `farfield-test` (a birch forest near 2459, -2490 and the snowy taiga at 3050, -170), terms set by hand: the near terrain changes, the LODs follow neither the seasonal leaf colors Ecliptic Seasons sets without a biome resolver (birch and spruce) nor its thick snow. The log of that run reads the follow line and no error. The user made both a subject of 1.4.0: R-32 (the leaves) and R-33 (the snow).
