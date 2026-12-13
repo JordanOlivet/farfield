@@ -15,7 +15,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [x] R-28 No preview pregeneration task in a dimension without preview: refused, and the saved ones wait
 - [x] R-30 Fog (IMB11): its fog spreads over the LODs at the same shares of the view, with its colors, on every version the two mods share, and with Iris and Sodium on 26.x (ADR-192, PR #30)
 - [x] R-31 Nether Overworld: no grey gaps between the game's terrain and the LODs in its Nether (ADR-193, PR #31)
-- [ ] R-32 The LODs' leaves follow the seasonal colors a seasons mod gives them without a biome resolver (Ecliptic Seasons: birch and spruce), found in the user's test of R-24
+- [~] R-32 The LODs' leaves follow the seasonal colors a seasons mod gives them without a biome resolver (Ecliptic Seasons: birch and spruce), found in the user's test of R-24
 - [ ] R-33 The LODs take a seasons mod's snow, drawn on the client only (Ecliptic Seasons), found in the user's test of R-24
 - [ ] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
   - [ ] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3; then tell #20 that 1.4.0 is out
