@@ -42,6 +42,9 @@ final class MaterialLooks {
     private final it.unimi.dsi.fastutil.ints.IntArrayList justBuilt = new it.unimi.dsi.fastutil.ints.IntArrayList();
     private LooksCache cache;
     private int fromCache;
+    private final ConstantTints constants = new ConstantTints();
+    /** Built ids whose block color a mod changed: baked again, before the new ones. */
+    private final it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue again = new it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue();
 
     private final FaceTextures textures;
     private final MaterialColors baker;
@@ -52,7 +55,8 @@ final class MaterialLooks {
     }
 
     /**
-     * Builds the looks of new ids within the frame's budget.
+     * Builds the looks of new ids within the frame's budget, after baking
+     * again those whose block color a mod changed ({@link ConstantTints}).
      *
      * @param probeBiome  the biome block colors are probed in (plains)
      * @param budgetNanos time this call may take
@@ -61,7 +65,14 @@ final class MaterialLooks {
     int update(KeyRegistry registry, MaterialClassifier classes, BiomeTints tints, Biome probeBiome,
                long budgetNanos) {
         int size = registry.size();
-        if (size == count) {
+        if (tints.following()) { // without a mod's tints, nothing is read again (ADR-194)
+            for (int id : constants.changed(registry, probeBiome, System.nanoTime())) {
+                if (built(id)) {
+                    again.enqueue(id);
+                }
+            }
+        }
+        if (size == count && again.isEmpty()) {
             wanted.clear();
             return -1;
         }
@@ -73,6 +84,13 @@ final class MaterialLooks {
         boolean[] done = Arrays.copyOf(built, size);
         long deadline = System.nanoTime() + budgetNanos;
         int before = count;
+        int bakedAgain = 0;
+        while (!again.isEmpty() && System.nanoTime() <= deadline) {
+            int id = again.dequeueInt(); // stays built: the mesher keeps its flags
+            buildOne(registry, classes, tints, probeBiome, id, flags, holes, false);
+            justBuilt.add(id);
+            bakedAgain++;
+        }
         while (count < size && System.nanoTime() <= deadline) {
             // What the mesher met first (the sections it meshes, nearest first), then in id order.
             int id = -1;
@@ -92,12 +110,12 @@ final class MaterialLooks {
                 }
                 id = next;
             }
-            buildOne(registry, classes, tints, probeBiome, id, flags, holes);
+            buildOne(registry, classes, tints, probeBiome, id, flags, holes, true);
             done[id] = true;
             count++;
             justBuilt.add(id);
         }
-        if (count == before) {
+        if (count == before && bakedAgain == 0) {
             return -1;
         }
         version++;
@@ -107,19 +125,24 @@ final class MaterialLooks {
         return before;
     }
 
+    /**
+     * @param cached whether the look is taken from the looks cache and put into it: not
+     *               for one baked again, whose color changed since; a cached look baked in
+     *               another season is baked again once followed ({@link ConstantTints})
+     */
     private void buildOne(KeyRegistry registry, MaterialClassifier classes, BiomeTints tints, Biome probeBiome, int id,
-                          boolean[] flags, boolean[] holes) {
+                          boolean[] flags, boolean[] holes, boolean cached) {
         // Kelp's material is its crossed quads; its water's faces take the water's (ADR-065).
         int meshClass = classes.hasPlant(id) ? MaterialClassifier.PLANT : classes.classOf(id);
         String key = registry.key(id);
         int off = id * MaterialColors.STRIDE;
-        LooksCache.Look look = cache == null ? null : cache.get(key);
+        LooksCache.Look look = cache == null || !cached ? null : cache.get(key);
         if (look != null && apply(look, off)) {
             flags[id] = look.tinted();
             fromCache++;
         } else {
             flags[id] = baker.build(colors, key, off, meshClass, tints, probeBiome);
-            if (cache != null) {
+            if (cache != null && cached) {
                 cache.put(key, capture(off, flags[id]));
             }
         }
@@ -257,6 +280,8 @@ final class MaterialLooks {
         built = new boolean[0];
         wanted.clear();
         justBuilt.clear();
+        constants.reset();
+        again.clear();
     }
 
     /** Whether a material's quads must carry their biome; true for materials not built yet. Any thread. */
