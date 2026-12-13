@@ -214,7 +214,7 @@ public final class LodRenderer {
     private static final long FILL_SETTLED_NANOS = 5_000_000_000L;
     /** Time between two stat lines. */
     private static final long STATS_INTERVAL_NANOS = 10_000_000_000L;
-    /** Time per frame for building material looks ({@link MaterialColors})... */
+    /** Time per frame for building material looks ({@link MaterialLooks})... */
     private static final long LOOKS_BUDGET_NANOS = 3_000_000L;
     /** ...up to what keeps the frame at 60 fps when more than this many wait (ADR-062)... */
     private static final int LOOKS_BACKLOG = 64;
@@ -445,7 +445,7 @@ public final class LodRenderer {
     private static final int GAME_DEPTH_UNIT = 12;
 
     private final FaceTextures faceTextures = new FaceTextures();
-    private final MaterialColors colors = new MaterialColors(faceTextures);
+    private final MaterialLooks colors = new MaterialLooks(faceTextures);
     private int atlas;
     private final BiomeTints tints = new BiomeTints();
     private final IntPredicate tintedMaterials = colors::tinted;
@@ -944,7 +944,7 @@ public final class LodRenderer {
         int maxMaterial = -1;
         /** The materials of its quads: drawn once all their looks are built (ADR-078). */
         int[] materials = new int[0];
-        /** {@link MaterialColors#version} {@link #looksReady} was found at. */
+        /** {@link MaterialLooks#version} {@link #looksReady} was found at. */
         int looksVersion = -1;
         boolean looksReady;
         /** Its opaque voxels are in the occupancy buffer (ambient occlusion). */
