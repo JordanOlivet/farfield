@@ -96,6 +96,11 @@ final class BiomeTints {
         }
     }
 
+    /** A mod's tints are followed: its other colors may change too ({@link ConstantTints}). */
+    boolean following() {
+        return following;
+    }
+
     /** Kinds in use: the first ones of each slot in {@link #table()}. */
     int kinds() {
         return resolvers.size();

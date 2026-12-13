@@ -59,8 +59,8 @@ import java.util.Map;
  * then matches the texture's far look. Partial blocks (snow layers, slabs)
  * get the rest of their faces filled with their own color: the finest
  * level draws only their shape's part, coarser levels a full cube that
- * must not show holes. Constant block colors (birch, spruce)
- * are baked in; fluids and models without quads use their particle sprite
+ * must not show holes. Constant block colors (birch, spruce) are baked in,
+ * and again when a mod moves them ({@link ConstantTints}); fluids and models without quads use their particle sprite
  * over the whole face; a failure falls back to the map color without a
  * texture; {@link MaterialLooks} keeps the looks baked.
  */
