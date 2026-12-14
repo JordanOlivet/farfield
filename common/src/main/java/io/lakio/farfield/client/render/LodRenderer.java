@@ -4656,7 +4656,7 @@ public final class LodRenderer {
             }
         }
         atlas = faceTextures.upload();
-        if (tintBuffers.update(tints, world.biomes(), biomes, plains)) {
+        if (tintBuffers.update(tints, world.biomes(), biomes, plains, level)) {
             blendDirty.addAll(resident.keySet()); // their blends hold the old tints
         }
     }

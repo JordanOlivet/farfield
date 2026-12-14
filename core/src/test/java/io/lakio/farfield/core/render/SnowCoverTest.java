@@ -18,15 +18,25 @@ class SnowCoverTest {
         assertEquals(SnowCover.NO_LINE, SnowCover.snowLine(SnowCover.NONE));
     }
 
+    /**
+     * A table entry not written yet reads 0 (a new GPU buffer is cleared, an
+     * out-of-range read gives 0): it must mean no snow, not a line at the bottom.
+     */
+    @Test
+    void zeroMeansNoSnow() {
+        assertEquals(0, SnowCover.cover(0));
+        assertEquals(SnowCover.NO_LINE, SnowCover.snowLine(0));
+        assertEquals(0, SnowCover.NONE);
+    }
+
     /** A mod's values out of range are clamped, never spilled into the other field. */
     @Test
     void outOfRangeValuesAreClamped() {
         assertEquals(100, SnowCover.cover(SnowCover.pack(250, 0)));
         assertEquals(0, SnowCover.cover(SnowCover.pack(-5, 0)));
         assertEquals(0, SnowCover.snowLine(SnowCover.pack(-5, 0)));
-        assertEquals(SnowCover.NO_LINE_BITS - 1 - SnowCover.LINE_OFFSET,
-                SnowCover.snowLine(SnowCover.pack(0, 1_000_000)), "the highest line, not none");
-        assertEquals(-SnowCover.LINE_OFFSET, SnowCover.snowLine(SnowCover.pack(0, -1_000_000)));
+        assertEquals(32766, SnowCover.snowLine(SnowCover.pack(0, 1_000_000)), "the highest line, not none");
+        assertEquals(-32768, SnowCover.snowLine(SnowCover.pack(0, -1_000_000)), "the lowest line, not none");
     }
 
     /** A seasons mod's winter turns a temperate biome's precipitation to snow at every height. */
