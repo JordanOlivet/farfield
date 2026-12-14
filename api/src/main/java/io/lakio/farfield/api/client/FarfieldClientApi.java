@@ -55,6 +55,19 @@ public final class FarfieldClientApi {
         ClientApiState.requestGameDepth(modId);
     }
 
+    /**
+     * Gives Farfield a seasons mod's snow, so the LODs whiten as the game's
+     * terrain does. Without a provider, Farfield guesses it from the game's
+     * precipitation while a mod's seasonal colors are seen; a provider
+     * replaces that guess at once. The last call wins. Since Farfield 1.4.0.
+     *
+     * @param modId    the providing mod's id, for the log
+     * @param provider asked on the render thread, once a second per biome
+     */
+    public static void provideSnow(String modId, SnowProvider provider) {
+        ClientApiState.provideSnow(modId, provider);
+    }
+
     /** This frame's LODs; never null, inactive when there is nothing to read. */
     public static LodFrame lodFrame() {
         return ClientApiState.frame();

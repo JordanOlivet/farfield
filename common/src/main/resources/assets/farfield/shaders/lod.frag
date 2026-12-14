@@ -85,6 +85,7 @@ out vec4 fragColor;
 #endif
 
 #include "biome_tint.glsl"
+#include "snow.glsl"
 
 const uint TILES_PER_ROW = 128u;
 const float TILE = 16.0;
@@ -265,6 +266,18 @@ void main() {
     if (plant && (v_tiles == 0u || distance >= u_textureEnd)) {
         discard;
     }
+#ifndef PLANTS
+    // A seasons mod's snow on the tops of opaque blocks (snow.glsl); u_snow is off without one.
+    if (u_snow && v_direction == 3u && alpha >= 0.99) {
+        vec3 inside = v_voxel - normal * 0.01;
+        ivec3 block = u_cameraBlock + ivec3(floor(u_cameraFrac + v_relative - normal * 0.01));
+        if (snowAt(block, inside.xz, v_slot, v_biome)) {
+            color = SNOW_COLOR;
+            untintedPart = SNOW_COLOR;
+            tintedPart = vec3(0.0);
+        }
+    }
+#endif
     // As vanilla's terrain: texture times shade times lightmap, in sRGB.
     float ao = (u_ambientOcclusion && v_occluders != 0u && !u_translucent) ? ambientOcclusion() : 1.0;
 #ifdef VOXY
