@@ -10,7 +10,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [~] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 - [x] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
-- [~] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's
+- [~] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's; done on 1.20.1 and 1.21.1 (ADR-196, 1.21.11 and later are R-34), remains: the user's test in his install
 - [x] R-27 The preview's surface rules found past another mod's Mixin accessors (Antarchy), a player's request
 - [x] R-28 No preview pregeneration task in a dimension without preview: refused, and the saved ones wait
 - [x] R-30 Fog (IMB11): its fog spreads over the LODs at the same shares of the view, with its colors, on every version the two mods share, and with Iris and Sodium on 26.x (ADR-192, PR #30)

@@ -91,9 +91,10 @@ Started 2026-12-14, once #30 and #31 were merged; the branch was rebased on them
 - Step 1: `ModFogQuestion` in `core` holds the decision. It tells the game's own fog by vanilla's formula, never asked. It says which fogs are asked: a mod's of kind `EDGE` or `MOD_THICK`, where the distance asked lies past the far plane, unless a fog was given up. It carries the question in flight (`ask`, `answer`, `settle`) and keeps the answer with the fog found, the far plane and the distance asked. `FogHandOff` gives the distance asked (the default fog distance when the fog is turned off) and the fog taken from an answer (none with the fog turned off). Eleven tests in `ModFogQuestionTest` and two more in `FogHandOffTest`. Each was seen failing, against stubs or a planted bug removed after.
 - Step 2: on 1.20.1 and 1.21.1 the wrap of the game's call to its fog setup (`LevelRendererMixin`) runs the setup at the distance `TerrainFog.afterSetup` returns, then at the far plane again; `afterAnswer` hands the fog off from the answer. The first question of a session is logged with its fog and answer (`Terrain fog questions: ...`); with the performance logs on, a count follows every 10 s.
 - A fog of Fog by IMB11 is not asked: it keeps ADR-192's rule on every version.
+- Living Horizons, a fog that changes every frame and answers constant (below): after 60 constant answers in a row (`ModFogQuestion.CONSTANT_ANSWERS_LIMIT`) the questions rest, one a second at most (`REST_NANOS`) while the fog keeps answering constant; an answer that follows ends the rest, and the log says so once. The user chose a limit over measuring first or leaving it (2026-12-14). The first version stopped the questions for the session; the second review found that Living Horizons in the Overworld would then leave Elythia's fog unasked for good, so the stop became a rest. The rest is timed by a clock the tests replace. Five tests, each seen failing against a stub or a planted bug.
 - ADR-196 records the rule.
 
-Departure from the plan, to confirm with the user: a constant fog keeps ADR-181's rule, so one that ends in the last tenth still moves out, as before. The plan's wide rule took every answer as it is, which keeps such a fog at the edge. Two reasons. First, a mod that reads the render distance from the game's options rather than from its setup's argument answers the same at any distance, and would then stop moving out where it does today. Second, the case the plan named (a constant fog at 120 blocks under a far plane of 128) has met no mod so far. The question thus changes only the outcome of the fogs that follow the render distance.
+Departure from the plan, confirmed by the user on 2026-12-14: a constant fog keeps ADR-181's rule, so one that ends in the last tenth still moves out, as before. The plan's wide rule took every answer as it is, which keeps such a fog at the edge. Two reasons. First, a mod that reads the render distance from the game's options rather than from its setup's argument answers the same at any distance, and would then stop moving out where it does today. Second, the case the plan named (a constant fog at 120 blocks under a far plane of 128) has met no mod so far. The question thus changes only the outcome of the fogs that follow the render distance.
 
 What Antarchy 2.5.2 does on NeoForge 1.21.1, which the runs below check:
 
@@ -109,4 +110,41 @@ Read in the game's source (26.1.2), and in Antarchy 2.5.2 for 26.3:
 - Antarchy writes Elythia's fog at the setup's return, from the render distance in chunks, and records that fog for its sky there. It runs in the default order, after Farfield's hook at the return (order 950, ADR-192), so the hand-off never sees it. The other mods' hooks run in the same call.
 - Asking the setup a second time would advance the rain twice in a frame and overwrite what Antarchy recorded. Asking only the part after the game's own (the loader's fog event, the hooks at the return) has no generic way on Fabric, where a mod's hook is a mixin anywhere in the setup.
 
-The plan's decision 3 put these versions in this subject only if a way without a second call came out. None did, so they stay out. To propose: a subject of its own, which starts from where the mods write their fog at the return, and from Sodium reading the fog's data at the default order (ADR-170).
+The plan's decision 3 put these versions in this subject only if a way without a second call came out. None did, so they stay out. The user put them in 1.4.0 as a subject of their own, R-34 (2026-12-14). It starts from where the mods write their fog at the return, and from Sodium reading the fog's data at the default order (ADR-170).
+
+## Verified
+
+Dev clients on NeoForge 1.21.1 with Antarchy 2.5.2, 2026-12-14. Each run has a new world of the dev seed, starts minimized, and stands in Elythia at 5000, 230, -3000. `main` (ffc062c) and the branch ran back to back, one at a time. No Farfield error line and no mixin failure in any of the six logs.
+
+- **The look**, at the user's settings: window 854x480, render distance 8, fog distance 4096. Captures at noon, midnight and dusk (time 12800).
+  - `main`: clear at noon. At midnight `Terrain fog kept, thicker than the game's own, and taken by the LODs: the game's fog was 0.0 to 76.8 blocks`, and the frame is black past the near trees. At dusk a wall of fog stands at the edge of the game's terrain.
+  - The branch, at noon: `Terrain fog questions: 1 ...; the last, 32.0 to 115.2 blocks at a far plane of 128.0, came back 32.0 to 3686.4 blocks at 4096.0 (follows the render distance)`, then `Terrain fog taken as the game's setup gives it at the LOD fog distance ... 32.0 to 3686.4 blocks`.
+  - The branch, at midnight: `0.0 to 76.8 ... came back 0.0 to 2457.6 (follows the render distance)`. The far terrain shows in the night, under the aurora. At dusk the view is clear to the horizon.
+- **The fungal reserve biome**, located 45 blocks from that spot (5032, 230, -2968).
+  - Inside it: `Terrain fog kept, thicker than the game's own, and taken by the LODs: the game's fog was 1.6000004 to 32.0 blocks`. Once closed in, its fog answers the same at 4096, so it is constant. The capture is a thick fog, as the user met it.
+  - 600 blocks out the view is clear. Leaving the biome, its fog eased out over about 2 s: 244 questions, one a frame, read as following.
+- **The cost** (ADR-194), at the worst case. Window 3840x2019 (`window height 2019` in the `LOD detail:` line), `fov:0.0`, render distance 32 (`Changing view distance to 32`), fog distance 33,554,432, fog hidden. Means of the 7 `LOD renderer:` lines of each 70 s window, noon then dusk with the daylight cycle running:
+
+| Run | Noon, render thread | Noon, GPU | Dusk, render thread | Dusk, GPU | Questions in the dusk window |
+|---|---|---|---|---|---|
+| `main`, no Antarchy, Overworld | 503.6 us | 3530 us | 491.1 us | 3526 us | 0 |
+| branch, no Antarchy, Overworld | 510.0 us | 3511 us | 503.0 us | 3514 us | 0 |
+| branch, Antarchy, Elythia | 729.7 us | 2377 us | 727.4 us | 2495 us | 1207 |
+| `main`, Antarchy, Elythia | 727.9 us | 2423 us | 738.0 us | 2534 us | 0 |
+
+- What the table shows:
+  - Without the mod the branch asks nothing, and the gaps stay inside each run's own spread (480 to 547 us on `main`, 494 to 523 on the branch).
+  - With the mod, noon asks once and then reuses the answer, and the dusk asks once a frame (1207 questions in 70 s) at no visible cost on the line.
+  - The question itself runs in the game's fog setup, outside the span this line measures: its cost is two more calls of that setup on a frame that asks, not measured apart.
+- **With the fog hidden** (the cost runs), Elythia's day fog went with the game's: `taken ... 2.6843546E8 to 5.368709E8 blocks`. At dusk `main` logged `Terrain fog kept, thicker than the game's own ... 30.386826 to 453.05676 blocks`: the fog came back on the game's terrain although the player hid it.
+
+- **BCLib and Living Horizons** (step 4, 2026-12-14), `main` against the branch, render distance 8, fog distance 4096. The forest by -925, 150, 1390 at noon, at a low sun (time 12300) and at midnight. No Farfield error line, no mixin failure, 293 sections drawn in each run.
+  - BCLib 21.0.13 with WorldWeaver and WunderLib, Fabric 1.21.1, its custom fog rendering on. Its fog follows the setup's distance: `32.0 to 128.0 blocks ... came back 1024.0 to 4096.0 blocks at 4096.0 (follows the render distance)`. It is taken as it comes back, so it starts at 1024 blocks where `main` moved it out from 2457.6. The far hills take a little more haze: 2.6 % of the pixels changed at noon, 2.4 % at a low sun, 0.4 % at night. No seam and no wall.
+  - Living Horizons 1.14.3, NeoForge 1.21.1. Its fog came back the same at 4096 (`27.864723 to 128.0 ... (constant)`), so it was moved out as on `main` (`2457.6 to 4096.0`). The captures match `main`, apart from its haze moving between shots (1.7 % of the pixels). But its fog changes a little every frame, so it was asked every frame: 1083, 1187 and 987 questions per 10 s. Run again with the limit (then a stop for the session): the second count line was followed by `a mod's fog changed at each of the last 60 questions and came back the same each time`, and no more questions. The rest that replaced the stop did not run in a client.
+
+## Not verified
+
+- BCLib and Living Horizons on 1.20.1, and BCLib on NeoForge: only the pairs above ran.
+- Antarchy on Fabric 1.21.1 and on Forge 1.20.1. The same wrap runs there, but only NeoForge 1.21.1 ran.
+- 1.21.11 and later: not done (study above).
+- The user's own test in his install.
