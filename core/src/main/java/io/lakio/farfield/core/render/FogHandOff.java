@@ -90,4 +90,27 @@ public final class FogHandOff {
         }
         return end / farPlane * movedEnd(distance, reach, farPlane);
     }
+
+    /**
+     * The distance another mod's fog is asked at, in the place of the far plane (ADR-196): the moved
+     * fog's end. With the fog turned off, the default fog distance's, so that a fog that follows the
+     * render distance is still told from a constant one, and goes with the fog.
+     */
+    public static float askedDistance(int distance, double reach, float farPlane) {
+        return movedEnd(distance == RenderConfig.FOG_OFF ? RenderConfig.DEFAULT_FOG_DISTANCE : distance, reach,
+                farPlane);
+    }
+
+    /**
+     * Where a mod's fog that follows the render distance starts (ADR-196): where the game's setup put it
+     * when asked at {@link #askedDistance}; past anything drawn with the fog turned off, as the game's.
+     */
+    public static float followedStart(float answerStart, int distance) {
+        return distance == RenderConfig.FOG_OFF ? NO_FOG : answerStart;
+    }
+
+    /** Where that fog is opaque. */
+    public static float followedEnd(float answerEnd, int distance) {
+        return distance == RenderConfig.FOG_OFF ? NO_FOG * 2 : answerEnd;
+    }
 }

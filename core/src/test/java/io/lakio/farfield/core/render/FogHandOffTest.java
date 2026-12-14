@@ -100,6 +100,27 @@ class FogHandOffTest {
     }
 
     @Test
+    void aModsFogIsAskedAtTheFogDistance() {
+        assertEquals(4096f, FogHandOff.askedDistance(4096, ENDLESS, FAR_PLANE));
+        assertEquals(512f, FogHandOff.askedDistance(4096, 512, FAR_PLANE));
+    }
+
+    @Test
+    void withTheFogTurnedOffAModsFogIsAskedAtTheDefaultDistance() {
+        // Asked somewhere finite, so a fog that follows the render distance is told from a constant one.
+        assertEquals((float) RenderConfig.DEFAULT_FOG_DISTANCE,
+                FogHandOff.askedDistance(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE));
+    }
+
+    @Test
+    void aFogThatFollowsTheRenderDistanceGoesWithTheFogTurnedOff() {
+        assertEquals(FogHandOff.movedStart(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE, true),
+                FogHandOff.followedStart(32f, RenderConfig.FOG_OFF));
+        assertEquals(FogHandOff.movedEnd(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE),
+                FogHandOff.followedEnd(3686.4f, RenderConfig.FOG_OFF));
+    }
+
+    @Test
     void theFogTurnedOffStartsPastAnythingDrawn() {
         float start = FogHandOff.movedStart(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE, true);
         assertTrue(start >= RenderConfig.MAX_FOG_DISTANCE * 8.0);
