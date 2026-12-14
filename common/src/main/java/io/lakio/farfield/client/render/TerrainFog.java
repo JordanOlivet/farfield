@@ -12,6 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 //? if <1.21.11 {
 import com.mojang.blaze3d.systems.RenderSystem;
+import io.lakio.farfield.core.render.ModFogQuestion;
 //?}
 //? if >=1.21.11 {
 /*import io.lakio.farfield.compat.GameFog;
@@ -42,7 +43,13 @@ import org.joml.Vector4f;
  *
  * <p>Minecraft 1.20.1 and 1.21.1 ({@link #afterSetup}): the fog is the shader
  * fog of {@code RenderSystem}; vanilla's normal branch ends it exactly at the
- * far plane, its thick branch at {@code min(far, 192) / 2}. The hand-off runs
+ * far plane, its thick branch at {@code min(far, 192) / 2}. There another
+ * mod's fog, one that is not the game's own, is asked about first (ADR-196):
+ * the game's setup runs once more with the LOD fog distance in the place of
+ * the far plane. A fog that follows the render distance comes back further,
+ * and the game's terrain and the LODs take that answer; a constant one comes
+ * back the same and keeps the rule above. The answer is kept while the fog
+ * found, the far plane and the distance asked do not change. The hand-off runs
  * once the game's call to its fog setup has returned
  * ({@code LevelRendererMixin}, ADR-183), so after every mod's change to that
  * fog: one made at the end of the setup, and one that sets a fog of its own
@@ -76,6 +83,7 @@ public final class TerrainFog {
     private static final int SCALED = 32;
     private static final int OPENED_MOVED_OUT = 64;
     private static final int OPENED_KEPT = 128;
+    private static final int FOLLOWED = 256;
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
@@ -86,17 +94,19 @@ public final class TerrainFog {
     private static final boolean SHARE_FOG_MOD = Services.PLATFORM.isModLoaded("fog");
 
     /** One line for each outcome met in a session: a hand-off that logs nothing cannot be checked. */
-    private static void log(boolean opened, boolean scaled, boolean pushOut, boolean modThick, boolean thick,
-                            boolean fluid, boolean effect, boolean thickAsked, float start, float end,
+    private static void log(boolean followed, boolean opened, boolean scaled, boolean pushOut, boolean modThick,
+                            boolean thick, boolean fluid, boolean effect, boolean thickAsked, float start, float end,
                             float farPlane, float movedStart, float movedEnd) {
-        int outcome = scaled ? SCALED : opened ? (pushOut ? OPENED_MOVED_OUT : OPENED_KEPT) : pushOut ? MOVED_OUT
-                : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
+        int outcome = followed ? FOLLOWED : scaled ? SCALED : opened ? (pushOut ? OPENED_MOVED_OUT : OPENED_KEPT)
+                : pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
         }
         logged |= outcome;
         Farfield.LOG.info("Terrain fog {}: the game's fog was {} to {} blocks, its far plane {} blocks{}",
-                scaled ? "scaled to the LOD fog distance, a mod's set as shares of the render distance"
+                followed ? "taken as the game's setup gives it at the LOD fog distance, a mod's fog that"
+                        + " follows the render distance (ADR-196), " + movedStart + " to " + movedEnd + " blocks"
+                        : scaled ? "scaled to the LOD fog distance, a mod's set as shares of the render distance"
                         : opened && pushOut ? "moved out to the LOD thick fog distance, a mod's fog by the edge"
                         + " where the game asked for thick fog (ADR-193), " + movedStart + " to " + movedEnd
                         + " blocks"
@@ -112,25 +122,124 @@ public final class TerrainFog {
     }
 
     //? if <1.21.11 {
+    /** What the game's fog setup said of another mod's fog (ADR-196). */
+    private static final ModFogQuestion QUESTION = new ModFogQuestion();
+    // The question in flight, from afterSetup to afterAnswer: the fog's kind and the LOD fog distance.
+    private static TerrainFogKind askedKind;
+    private static int askedDistance;
+    // The questions' first rest is logged, once a session.
+    private static boolean loggedRest;
+    // The questions asked since the last count logged, and when that was; the first is always logged.
+    private static int questions;
+    private static boolean counted;
+    private static long countedAtNanos;
+    private static final long COUNT_EVERY_NANOS = 10_000_000_000L;
+
     /**
+     * The hand-off, once the game's call to its terrain fog setup has returned. Another mod's fog that is
+     * not the game's own is asked about first (ADR-196): the caller then runs the setup at the distance
+     * returned, calls {@link #answered}, runs it again at the far plane, which also puts the game's values
+     * back, and calls {@link #afterAnswer}.
+     *
      * @param farPlaneDistance the distance the game gave its terrain fog setup
      * @param shouldCreateFog  the game asked for thick fog (the dimension's, a boss bar's)
+     * @return the distance to run the setup at, in the place of the far plane, or 0: nothing to ask
      */
-    public static void afterSetup(Camera camera, float farPlaneDistance, boolean shouldCreateFog) {
+    public static float afterSetup(Camera camera, float farPlaneDistance, boolean shouldCreateFog) {
         float start = RenderSystem.getShaderFogStart();
         float end = RenderSystem.getShaderFogEnd();
         boolean fluid = camera.getFluidInCamera() != FogType.NONE;
         boolean effect = camera.getEntity() instanceof LivingEntity living
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
         TerrainFogKind kind = TerrainFogKind.of(start, end, farPlaneDistance, fluid, shouldCreateFog, effect);
+        int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
+        boolean drawn = LodRenderer.drawsBeyondVanilla();
+        boolean followed = false;
+        // A fog set as shares of the render distance keeps its own rule (ADR-192).
+        if (drawn && !SHARE_FOG_MOD) {
+            float asked = FogHandOff.askedDistance(distance, LodRenderer.fogReach(), farPlaneDistance);
+            if (QUESTION.asks(kind, start, end, farPlaneDistance, asked)) {
+                if (!QUESTION.kept(start, end, farPlaneDistance, asked)) {
+                    QUESTION.ask(start, end, farPlaneDistance, asked);
+                    askedKind = kind;
+                    askedDistance = distance;
+                    return asked;
+                }
+                followed = QUESTION.follows();
+            }
+        }
+        handOff(start, end, farPlaneDistance, shouldCreateFog, fluid, effect, kind, distance, drawn, followed);
+        return 0;
+    }
+
+    /** The game's setup ran at the distance asked: its fog is the answer. */
+    public static void answered() {
+        QUESTION.answer(RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
+    }
+
+    /**
+     * The game's setup ran again at the far plane: the answer is kept and handed off as the fog of this
+     * frame, or the question is given up and the fog keeps the rule of its distances.
+     */
+    public static void afterAnswer(Camera camera, float farPlaneDistance, boolean shouldCreateFog) {
+        float start = RenderSystem.getShaderFogStart();
+        float end = RenderSystem.getShaderFogEnd();
+        float foundStart = QUESTION.foundStart();
+        float foundEnd = QUESTION.foundEnd();
+        boolean steady = QUESTION.settle(start, end);
+        count(foundStart, foundEnd, farPlaneDistance);
+        if (!steady) {
+            Farfield.LOG.info("Terrain fog: a mod's fog came back elsewhere once asked again at the far plane ({} to"
+                    + " {} blocks, then {} to {}): it changes each time it is set up, so no fog is asked about"
+                    + " again in this session, and it keeps the rule of its distances alone (ADR-196)",
+                    foundStart, foundEnd, start, end);
+            // Given up: this asks nothing, and reads the fog the setup left.
+            afterSetup(camera, farPlaneDistance, shouldCreateFog);
+            return;
+        }
+        if (QUESTION.rested() && !loggedRest) {
+            loggedRest = true;
+            Farfield.LOG.info("Terrain fog: a mod's fog changed at each of the last {} questions and came back the"
+                    + " same each time: it does not follow the render distance and keeps the rule of its distances,"
+                    + " and while it answers so, a fog is asked about once a second at most (ADR-196)",
+                    ModFogQuestion.CONSTANT_ANSWERS_LIMIT);
+        }
+        // Asked only of a mod's fog by the edge or closer, so out of any fluid and without an effect.
+        handOff(start, end, farPlaneDistance, shouldCreateFog, false, false, askedKind, askedDistance, true,
+                QUESTION.follows());
+    }
+
+    /**
+     * The questions asked: the first one of a session, then a count every 10 s with the performance logs
+     * on, since a fog that changes every frame (a dusk) asks once a frame.
+     */
+    private static void count(float foundStart, float foundEnd, float farPlaneDistance) {
+        questions++;
+        long now = System.nanoTime();
+        if (counted && (!RenderSettings.performanceLogs() || now - countedAtNanos < COUNT_EVERY_NANOS)) {
+            return;
+        }
+        Farfield.LOG.info("Terrain fog questions: {} since the last count; the last, {} to {} blocks at a far plane"
+                + " of {}, came back {} to {} blocks at {} ({})", questions, foundStart, foundEnd, farPlaneDistance,
+                QUESTION.answerStart(), QUESTION.answerEnd(), QUESTION.asked(),
+                QUESTION.givenUp() ? "given up" : QUESTION.follows() ? "follows the render distance" : "constant");
+        questions = 0;
+        counted = true;
+        countedAtNanos = now;
+    }
+
+    private static void handOff(float start, float end, float farPlaneDistance, boolean shouldCreateFog,
+                                boolean fluid, boolean effect, TerrainFogKind kind, int distance, boolean drawn,
+                                boolean followed) {
         boolean thick = kind == TerrainFogKind.THICK || kind == TerrainFogKind.THICK_OPENED;
         boolean normal = kind == TerrainFogKind.EDGE;
         boolean modThick = kind == TerrainFogKind.MOD_THICK;
-        int distance = shouldCreateFog ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
-        boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
-                && LodRenderer.drawsBeyondVanilla();
-        boolean scaled = modThick && SHARE_FOG_MOD && LodRenderer.drawsBeyondVanilla();
-        if (pushOut) {
+        boolean pushOut = !followed && (normal || (thick && distance != RenderConfig.FOG_VANILLA)) && drawn;
+        boolean scaled = modThick && SHARE_FOG_MOD && drawn;
+        if (followed) {
+            RenderSystem.setShaderFogStart(FogHandOff.followedStart(QUESTION.answerStart(), distance));
+            RenderSystem.setShaderFogEnd(FogHandOff.followedEnd(QUESTION.answerEnd(), distance));
+        } else if (pushOut) {
             double reach = LodRenderer.fogReach();
             RenderSystem.setShaderFogStart(FogHandOff.movedStart(distance, reach, farPlaneDistance, normal));
             RenderSystem.setShaderFogEnd(FogHandOff.movedEnd(distance, reach, farPlaneDistance));
@@ -139,10 +248,12 @@ public final class TerrainFog {
             RenderSystem.setShaderFogStart(FogHandOff.scaledStart(start, end, farPlaneDistance, distance, reach));
             RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance, reach));
         }
-        LodRenderer.setFogState(pushOut || scaled, fluid || (modThick && !scaled) || (thick && !pushOut),
-                shouldCreateFog);
-        log(kind == TerrainFogKind.THICK_OPENED, scaled, pushOut, modThick, thick, fluid, effect, shouldCreateFog,
-                start, end, farPlaneDistance, RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd());
+        // A fog that follows the render distance keeps its shape: the LODs take the game's fog as it is.
+        LodRenderer.setFogState(pushOut || scaled,
+                followed || fluid || (modThick && !scaled) || (thick && !pushOut), shouldCreateFog);
+        log(followed, kind == TerrainFogKind.THICK_OPENED, scaled, pushOut, modThick, thick, fluid, effect,
+                shouldCreateFog, start, end, farPlaneDistance, RenderSystem.getShaderFogStart(),
+                RenderSystem.getShaderFogEnd());
     }
     //?}
 
@@ -191,7 +302,7 @@ public final class TerrainFog {
         movedNormal = pushOut && normal;
         LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
-        log(false, false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
+        log(false, false, false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
                 data.environmentalStart, data.environmentalEnd);
     }
     *///?}
@@ -217,7 +328,7 @@ public final class TerrainFog {
         data.renderDistanceEnd = FogHandOff.scaledEnd(end, metFarPlane, distance, reach);
         GameFog.set(data.renderDistanceStart, data.renderDistanceEnd,
                 data.color.x(), data.color.y(), data.color.z(), data.color.w());
-        log(false, true, true, false, false, false, false, false, start, end, metFarPlane,
+        log(false, false, true, true, false, false, false, false, false, start, end, metFarPlane,
                 data.renderDistanceStart, data.renderDistanceEnd);
     }
     *///?}
