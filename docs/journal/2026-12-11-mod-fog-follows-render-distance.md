@@ -83,3 +83,30 @@ What it changes here:
 - Always scaling a mod's fog by its share of the far plane: a constant swamp fog at 40 blocks would move out past 1,000 blocks.
 - A list of mods: never finished.
 - Asking on every frame, at twice the render distance, to work a rule out: paid by everyone, and wrong where a mod clamps its fog.
+
+## Done
+
+Started 2026-12-14, once #30 and #31 were merged; the branch was rebased on them with no conflict.
+
+- Step 1: `ModFogQuestion` in `core` holds the decision. It tells the game's own fog by vanilla's formula, never asked. It says which fogs are asked: a mod's of kind `EDGE` or `MOD_THICK`, where the distance asked lies past the far plane, unless a fog was given up. It carries the question in flight (`ask`, `answer`, `settle`) and keeps the answer with the fog found, the far plane and the distance asked. `FogHandOff` gives the distance asked (the default fog distance when the fog is turned off) and the fog taken from an answer (none with the fog turned off). Eleven tests in `ModFogQuestionTest` and two more in `FogHandOffTest`. Each was seen failing, against stubs or a planted bug removed after.
+- Step 2: on 1.20.1 and 1.21.1 the wrap of the game's call to its fog setup (`LevelRendererMixin`) runs the setup at the distance `TerrainFog.afterSetup` returns, then at the far plane again; `afterAnswer` hands the fog off from the answer. The first question of a session is logged with its fog and answer (`Terrain fog questions: ...`); with the performance logs on, a count follows every 10 s.
+- A fog of Fog by IMB11 is not asked: it keeps ADR-192's rule on every version.
+- ADR-196 records the rule.
+
+Departure from the plan, to confirm with the user: a constant fog keeps ADR-181's rule, so one that ends in the last tenth still moves out, as before. The plan's wide rule took every answer as it is, which keeps such a fog at the edge. Two reasons. First, a mod that reads the render distance from the game's options rather than from its setup's argument answers the same at any distance, and would then stop moving out where it does today. Second, the case the plan named (a constant fog at 120 blocks under a far plane of 128) has met no mod so far. The question thus changes only the outcome of the fogs that follow the render distance.
+
+What Antarchy 2.5.2 does on NeoForge 1.21.1, which the runs below check:
+
+- Elythia's fog is computed from the distance the game gives its fog setup: by day from 32 blocks to 90 % of it, by night from 0 to 60 %. The question will read it as following the render distance, by day and by night.
+- The thick fog the user met at noon is the fungal reserve biome's. On entering it, the biome's fog closes in over about 2 s, toward an end of at most 32 blocks whatever the render distance. Once closed it is constant, and kept as the user wants. While it closes in, it is a mix of the two and reads as following, once a frame.
+- Its easing goes by the game's ticks, not by the calls, so asking again gives the same fog.
+
+## Study of 1.21.11 and later (step 5)
+
+Read in the game's source (26.1.2), and in Antarchy 2.5.2 for 26.3:
+
+- The game's setup does two things at each call that a second call would repeat. It advances the rain's fog toward its target by the frame's time, and it computes the fog's color.
+- Antarchy writes Elythia's fog at the setup's return, from the render distance in chunks, and records that fog for its sky there. It runs in the default order, after Farfield's hook at the return (order 950, ADR-192), so the hand-off never sees it. The other mods' hooks run in the same call.
+- Asking the setup a second time would advance the rain twice in a frame and overwrite what Antarchy recorded. Asking only the part after the game's own (the loader's fog event, the hooks at the return) has no generic way on Fabric, where a mod's hook is a mixin anywhere in the setup.
+
+The plan's decision 3 put these versions in this subject only if a way without a second call came out. None did, so they stay out. To propose: a subject of its own, which starts from where the mods write their fog at the return, and from Sodium reading the fog's data at the default order (ADR-170).
