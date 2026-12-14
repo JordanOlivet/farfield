@@ -82,6 +82,7 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Living Horizons | Its haze, light and sun glare reach the distant terrain, with nothing to set. |
 | BCLib (BetterEnd, BetterNether) | The fog it draws in place of the game's moves out with the distant terrain, in the Overworld and in the End, so the far view stays clear. |
 | Fog (IMB11) | Its fog spreads over the distant terrain at the same shares of your view, with its colors, and stays thicker in rain and underground. |
+| Antarchy | On 1.21.1, Elythia's fog spreads over the distant terrain by day and by night, as it follows your view; the thick fog of its fungal reserve stays thick. |
 
 ### World generation, in the preview
 
