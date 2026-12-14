@@ -26,10 +26,10 @@ uint snowDraw(ivec3 block) {
 bool snowAt(ivec3 block, vec2 voxel, uint home, uint quadBiome) {
     uint column = columnBiome(home, ivec2(floor(voxel / 4.0)));
     uint biome = column != 0u ? column - 1u : quadBiome;
-    uint packed = snowCovers[biome];
-    uint line = packed >> 16;
+    uint entry = snowCovers[biome];
+    uint line = entry >> 16;
     if (line != 0u && block.y >= int(line) - 32769) {
         return true;
     }
-    return (packed & 0xFFu) > snowDraw(block);
+    return (entry & 0xFFu) > snowDraw(block);
 }
