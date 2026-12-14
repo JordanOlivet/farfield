@@ -320,7 +320,7 @@ public final class LodRenderer {
     private long arenaLowSince = -1;
     private GlBuffer sectionInfo;
     private GlBuffer colorBuffer;
-    private GlBuffer biomeBuffer;
+    private final TintBuffers tintBuffers = new TintBuffers();
     /** Opaque voxels per section slot ({@link #OCCUPANCY_INTS} ints), for ambient occlusion. */
     private GlBuffer occupancy;
     /** Per section slot, the slots of its resident same-level neighbors ({@link #NEIGHBOR_INTS}). */
@@ -885,7 +885,6 @@ public final class LodRenderer {
         final int translucent;
         final int debugLevels;
         final int ambientOcclusion;
-        final int biomeBlend;
         final int atlas;
         final int atlasSize;
         final int textureEnd;
@@ -922,7 +921,6 @@ public final class LodRenderer {
             translucent = program.uniform("u_translucent");
             debugLevels = program.uniform("u_debugLevels");
             ambientOcclusion = program.uniform("u_ambientOcclusion");
-            biomeBlend = program.uniform("u_biomeBlend");
             atlas = program.uniform("u_atlas");
             atlasSize = program.uniform("u_atlasSize");
             textureEnd = program.uniform("u_textureEnd");
@@ -1319,7 +1317,7 @@ public final class LodRenderer {
         long slots = Math.max(1024, rememberedSlots);
         sectionInfo = new GlBuffer(Math.max(4096, slots) * SECTION_BYTES);
         colorBuffer = new GlBuffer(4096L * MaterialColors.STRIDE * 4);
-        biomeBuffer = new GlBuffer(256L * BiomeTints.KINDS * 4);
+        tintBuffers.create();
         // Not cleared: a slot's voxels are read only when its section info or a neighbor table says it holds
         // them, and its blends only behind the stamp its first upload writes. Clearing 384 MB made the
         // first upload of a session wait 110 ms.
@@ -4658,12 +4656,7 @@ public final class LodRenderer {
             }
         }
         atlas = faceTextures.upload();
-        if (tints.update(world.biomes(), biomes, plains)) {
-            long needed = (long) tints.length() * 4;
-            if (needed > biomeBuffer.size()) {
-                biomeBuffer.grow(Math.max(needed, biomeBuffer.size() * 2), 0);
-            }
-            biomeBuffer.upload(0, java.util.Arrays.copyOf(tints.table(), tints.length()));
+        if (tintBuffers.update(tints, world.biomes(), biomes, plains)) {
             blendDirty.addAll(resident.keySet()); // their blends hold the old tints
         }
     }
@@ -5071,8 +5064,7 @@ public final class LodRenderer {
                     RenderSettings.ambientOcclusion() ? "on" : "off");
         }
         glUniform1i(s.ambientOcclusion, occlusion);
-        // Vanilla's Biome Blend option (0 off, else the radius in blocks), as the game's terrain.
-        glUniform1i(s.biomeBlend, mc.options.biomeBlendRadius().get());
+        tintBuffers.use(s.program);
         glUniform1i(s.atlas, ATLAS_UNIT);
         glUniform1i(s.gameDepth, GAME_DEPTH_UNIT);
         glUniform2f(s.atlasSize, faceTextures.width(), Math.max(1, faceTextures.height()));
@@ -5174,7 +5166,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, quads.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sectionInfo.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, biomeBuffer.id());
+        tintBuffers.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, neighborSlots.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, drawnSections.id());
@@ -5277,7 +5269,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, quads.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sectionInfo.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, biomeBuffer.id());
+        tintBuffers.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, neighborSlots.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, drawnSections.id());
