@@ -27,7 +27,7 @@ final class MaterialLooks {
     /** Looks built, and the next id the in-order pass looks at. */
     private int count;
     private int next;
-    /** Changes whenever a look is built. */
+    /** Changes whenever a new look is built, not when one is baked again (its id stays built). */
     private int version;
     /** Published to the mesher threads; replaced, never modified. */
     private volatile boolean[] tinted = new boolean[0];
@@ -60,16 +60,14 @@ final class MaterialLooks {
      *
      * @param probeBiome  the biome block colors are probed in (plains)
      * @param budgetNanos time this call may take
-     * @return the first id built, or -1 if none
+     * @return -1 if no look was built or baked again, else 0 or more (the count of looks built before)
      */
     int update(KeyRegistry registry, MaterialClassifier classes, BiomeTints tints, Biome probeBiome,
                long budgetNanos) {
         int size = registry.size();
         if (tints.following()) { // without a mod's tints, nothing is read again (ADR-194)
-            for (int id : constants.changed(registry, probeBiome, System.nanoTime())) {
-                if (built(id)) {
-                    again.enqueue(id);
-                }
+            for (int id : constants.changed(registry, this::built, probeBiome, System.nanoTime())) {
+                again.enqueue(id);
             }
         }
         if (size == count && again.isEmpty()) {
@@ -86,8 +84,10 @@ final class MaterialLooks {
         int before = count;
         int bakedAgain = 0;
         while (!again.isEmpty() && System.nanoTime() <= deadline) {
-            int id = again.dequeueInt(); // stays built: the mesher keeps its flags
+            int id = again.dequeueInt(); // stays built: resident meshes keep the flags they were made with
+            boolean wasTinted = flags[id];
             buildOne(registry, classes, tints, probeBiome, id, flags, holes, false);
+            flags[id] = wasTinted;
             justBuilt.add(id);
             bakedAgain++;
         }
@@ -118,7 +118,9 @@ final class MaterialLooks {
         if (count == before && bakedAgain == 0) {
             return -1;
         }
-        version++;
+        if (count != before) {
+            version++;
+        }
         tinted = flags;
         cutout = holes;
         built = done;
@@ -209,7 +211,7 @@ final class MaterialLooks {
         return ids;
     }
 
-    /** Changes whenever a look is built. */
+    /** Changes whenever a new look is built, not when one is baked again (its id stays built). */
     int version() {
         return version;
     }

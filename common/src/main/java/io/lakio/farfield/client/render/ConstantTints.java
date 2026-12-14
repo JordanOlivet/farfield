@@ -21,18 +21,24 @@ import net.minecraft.world.level.block.state.BlockState;
 final class ConstantTints {
 
     private static final long READ_AGAIN_NANOS = 1_000_000_000L;
-    /** Block states looked at per frame: the first frame that follows has a whole world's. */
-    private static final int LOOKED_AT_PER_FRAME = 512;
+    /** Block states looked at per frame: the first frames that follow have a whole world's. */
+    private static final int LOOKED_AT_PER_FRAME = 256;
+    /** Followed colors read per frame: a second's read is spread over frames. */
+    private static final int READ_PER_FRAME = 128;
     private static final int NO_COLOR = -1;
+    private static final int[] NONE = new int[0];
 
-    private final FollowedColors followed = new FollowedColors(READ_AGAIN_NANOS);
+    private final FollowedColors followed = new FollowedColors(READ_AGAIN_NANOS, READ_PER_FRAME);
     private final TintProbe probe = new TintProbe();
     private final java.util.Set<String> failed = new java.util.HashSet<>();
     private int lookedAt;
     private boolean logged;
 
-    /** The ids whose block color changed since their look was baked, or was never read. */
-    int[] changed(KeyRegistry registry, Biome probeBiome, long nowNanos) {
+    /**
+     * The ids whose block color changed since their look was baked, or was never
+     * read: only built ones ({@code built}), the others are read once they are.
+     */
+    int[] changed(KeyRegistry registry, java.util.function.IntPredicate built, Biome probeBiome, long nowNanos) {
         BlockColors blockColors = Minecraft.getInstance().getBlockColors();
         int end = Math.min(registry.size(), lookedAt + LOOKED_AT_PER_FRAME);
         for (; lookedAt < end; lookedAt++) {
@@ -45,10 +51,13 @@ final class ConstantTints {
             Farfield.LOG.info("LOD looks follow the block colors a mod may change without a biome (such as its"
                     + " season's leaves): read again every second");
         }
-        int[] ids = followed.changed(id -> color(blockColors, registry.key(id), probeBiome), nowNanos);
-        if (ids.length > 0) {
-            Farfield.LOG.info("LOD looks: {} block colors changed or read first (a mod's, such as its season), "
-                    + "baked again", ids.length);
+        if (!followed.due(nowNanos)) {
+            return NONE;
+        }
+        int[] ids = followed.changed(id -> color(blockColors, registry.key(id), probeBiome), built, nowNanos);
+        int moved = followed.takeMoved();
+        if (moved > 0) {
+            Farfield.LOG.info("LOD looks: {} block colors changed (a mod's, such as its season), baked again", moved);
         }
         return ids;
     }
