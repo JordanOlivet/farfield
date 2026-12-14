@@ -1,6 +1,7 @@
 package io.lakio.farfield.api.internal;
 
 import io.lakio.farfield.api.client.LodFrame;
+import io.lakio.farfield.api.client.SnowProvider;
 
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -35,6 +36,24 @@ public final class ClientApiState {
     /** The mods that asked for the LOD depth in the game's depth buffer, in the order they asked. */
     public static Set<String> gameDepthConsumers() {
         return GAME_DEPTH;
+    }
+
+    private static volatile SnowProvider snowProvider;
+    private static volatile String snowProviderMod;
+
+    public static void provideSnow(String modId, SnowProvider provider) {
+        snowProviderMod = modId == null ? "unnamed" : modId;
+        snowProvider = provider;
+    }
+
+    /** The mod's snow, or null while none was given. */
+    public static SnowProvider snowProvider() {
+        return snowProvider;
+    }
+
+    /** The mod that gave {@link #snowProvider}. */
+    public static String snowProviderMod() {
+        return snowProviderMod;
     }
 
     public static LodFrame frame() {
