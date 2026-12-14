@@ -205,3 +205,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [192](192-a-fog-set-as-shares-of-the-render-distance.md) | A fog set as shares of the render distance | 2026-12-09 | active |
 | [193](193-a-mods-edge-fog-where-the-game-asked-for-thick-fog.md) | A mod's edge fog where the game asked for thick fog | 2026-12-11 | active |
 | [194](194-a-compatibility-fix-costs-nothing-on-the-frame-without-its-case.md) | A compatibility fix costs nothing on the frame without its case | 2026-12-11 | active |
+| [195](195-a-seasons-mods-snow-on-the-lods-from-its-data-or-the-precipitation.md) | A seasons mod's snow on the LODs, from its data or the precipitation | 2026-12-14 | active |
