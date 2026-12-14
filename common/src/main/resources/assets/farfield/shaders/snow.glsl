@@ -4,8 +4,8 @@
 uniform bool u_snow;           // a provider was given or a mod's seasons are seen; off: nothing read
 
 // Per biome slot: SnowCover's packing, cover in bits 0-7 (0 to 100), the
-// snow line + 32768 in bits 16-31, 0xFFFF for none.
-layout(std430, binding = 9) readonly buffer SnowCovers {
+// snow line + 32769 in bits 16-31, 0 for none (so an entry not written is no snow).
+layout(std430, binding = 11) readonly buffer SnowCovers {
     uint snowCovers[];
 };
 
@@ -28,7 +28,7 @@ bool snowAt(ivec3 block, vec2 voxel, uint home, uint quadBiome) {
     uint biome = column != 0u ? column - 1u : quadBiome;
     uint packed = snowCovers[biome];
     uint line = packed >> 16;
-    if (line != 0xFFFFu && block.y >= int(line) - 32768) {
+    if (line != 0u && block.y >= int(line) - 32769) {
         return true;
     }
     return (packed & 0xFFu) > snowDraw(block);

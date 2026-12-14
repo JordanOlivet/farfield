@@ -62,7 +62,7 @@ public final class FarfieldClientApi {
      * replaces that guess at once. The last call wins. Since Farfield 1.4.0.
      *
      * @param modId    the providing mod's id, for the log
-     * @param provider asked on the render thread, once a second per biome
+     * @param provider asked on the render thread, once a second per biome; not null
      */
     public static void provideSnow(String modId, SnowProvider provider) {
         ClientApiState.provideSnow(modId, provider);

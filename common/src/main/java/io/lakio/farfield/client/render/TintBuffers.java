@@ -24,7 +24,7 @@ final class TintBuffers {
     /** The tints' binding in {@code biome_tint.glsl}. */
     private static final int TINTS_BINDING = 3;
     /** The snow's binding in {@code snow.glsl}. */
-    private static final int SNOW_BINDING = 9;
+    private static final int SNOW_BINDING = 11;
 
     private GlBuffer tints;
     private GlBuffer snow;
@@ -44,9 +44,9 @@ final class TintBuffers {
      *
      * @return true when the tints changed: the sections' blends hold the old ones
      */
-    boolean update(BiomeTints biomeTints, KeyRegistry biomes, Registry<Biome> registry, Biome fallback) {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level != null && seasonSnow.update(biomeTints, biomes, registry, fallback, level)) {
+    boolean update(BiomeTints biomeTints, KeyRegistry biomes, Registry<Biome> registry, Biome fallback,
+                   ClientLevel level) {
+        if (seasonSnow.update(biomeTints, biomes, registry, fallback, level)) {
             upload(snow, seasonSnow.table(), seasonSnow.length());
         }
         if (!biomeTints.update(biomes, registry, fallback)) {
@@ -70,12 +70,16 @@ final class TintBuffers {
                 p -> new int[] {p.uniform("u_biomeBlend"), p.uniform("u_snow")});
         // Vanilla's Biome Blend option (0 off, else the radius in blocks), as the game's terrain.
         glUniform1i(at[0], Minecraft.getInstance().options.biomeBlendRadius().get());
-        glUniform1i(at[1], seasonSnow.on() ? 1 : 0); // off without a seasons mod: the shader reads nothing
+        if (seasonSnow.on()) { // without a seasons mod u_snow keeps its 0: the shader reads nothing
+            glUniform1i(at[1], 1);
+        }
     }
 
     /** Binds the buffers for a draw. */
     void bind() {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, TINTS_BINDING, tints.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SNOW_BINDING, snow.id());
+        if (seasonSnow.on()) {
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SNOW_BINDING, snow.id());
+        }
     }
 }

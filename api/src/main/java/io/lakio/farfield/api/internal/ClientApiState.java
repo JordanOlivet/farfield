@@ -38,22 +38,27 @@ public final class ClientApiState {
         return GAME_DEPTH;
     }
 
-    private static volatile SnowProvider snowProvider;
-    private static volatile String snowProviderMod;
+    /** A provider and the mod that gave it, replaced together. */
+    private record Snow(String modId, SnowProvider provider) {
+    }
+
+    private static volatile Snow snow;
 
     public static void provideSnow(String modId, SnowProvider provider) {
-        snowProviderMod = modId == null ? "unnamed" : modId;
-        snowProvider = provider;
+        snow = new Snow(modId == null ? "unnamed" : modId,
+                java.util.Objects.requireNonNull(provider, "the snow provider"));
     }
 
     /** The mod's snow, or null while none was given. */
     public static SnowProvider snowProvider() {
-        return snowProvider;
+        Snow s = snow;
+        return s == null ? null : s.provider();
     }
 
-    /** The mod that gave {@link #snowProvider}. */
+    /** The mod that gave {@link #snowProvider}, or null. */
     public static String snowProviderMod() {
-        return snowProviderMod;
+        Snow s = snow;
+        return s == null ? null : s.modId();
     }
 
     public static LodFrame frame() {
