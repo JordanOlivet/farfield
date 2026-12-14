@@ -85,8 +85,9 @@ out vec4 fragColor;
 #endif
 
 #include "biome_tint.glsl"
+// Not under a shader pack: its programs draw the LODs (GlProgram inlines only a bare #include line).
 #ifndef VOXY
-#include "snow.glsl" // not under a shader pack: its programs draw the LODs
+#include "snow.glsl"
 #endif
 
 const uint TILES_PER_ROW = 128u;
