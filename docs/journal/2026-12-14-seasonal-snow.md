@@ -87,3 +87,17 @@ Two shader faults showed only in game, as the shaders compile at the client's st
 - With the mod, a back-to-back `main` against branch pair: not run; the branch's winter runs sit at `main`'s level without the mod.
 - Other versions (1.20.1, 1.21.11, 26.x): compiled, not run. A shader pack (the snow is left out there by design), the production jar, the player's install.
 
+## After the merge: the other versions and a longer winter
+
+2026-12-14, dev clients from `main` `ffc062cf` (R-24, R-32 and R-33 merged), minimized, Ecliptic Seasons beside Farfield, at 2560, 140, -2880 facing south (the birch forest about 300 blocks away, on LOD levels), the term set to summer, autumn, then `heavy_snow`; visual checks, the machine shared with the other sessions in turn:
+
+| Version | Ecliptic Seasons | Lines in the log | Autumn, LOD birches | Winter, LOD tops | Error lines |
+|---|---|---|---|---|---|
+| NeoForge 26.1.2 | 0.15.6.1 | tints, leaves and snow followed; `19 block colors changed` at each term | red-brown | snow | 0 |
+| NeoForge 26.2 | 0.15.6.1 (without its `logoFile` key) | the same | red-brown | snow | 0 |
+| NeoForge 26.3 | 0.15.6.1 | the same | red-brown | snow | 0 |
+| Forge 1.20.1 | 0.15.6, a new world of the same seed | the same (17, 12 and 24 colors changed) | red-brown | snow | 0 |
+
+On Forge 1.20.1 the game's own terrain stays green through the terms, as in R-24: the mod's, not Farfield's.
+
+A longer winter, NeoForge 1.21.1 in the user's world, with the test bridge giving Ecliptic Seasons' own values through `provideSnow` (`LOD snow from snowbridge's snow provider`): `heavy_snow`, snowfall for 8 minutes, captures every 2 minutes. The LODs stay white throughout; the game's terrain near the camera stays green all along, under falling snow, and after it. With the dev world's day cycle stopped (`doDaylightCycle false`), the mod's own near snow did not build up in 8 minutes; whether it meets the LODs in a winter played with the day cycle on stays unverified, and the edge between them shows until then.

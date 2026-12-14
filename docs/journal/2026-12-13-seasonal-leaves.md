@@ -62,3 +62,8 @@ Left as they are:
 - The production jar and the player's own install.
 - The atlas growth over a long session with many season changes (tiles baked again stay until a reset): bounded, not measured.
 - The longest LOD frame after a term set with the mod, one run per side: a re-bake of 56 looks within the looks' budget; whether 5,890 against 4,570 us is the change or noise would need more runs.
+
+## After the merge
+
+2026-12-14, from `main` `ffc062cf`: the LOD birches turn red-brown in autumn on NeoForge 26.1.2, 26.2, 26.3 and Forge 1.20.1 too, the 26.x tint source path included; the runs are in `2026-12-14-seasonal-snow.md`, "After the merge".
+
