@@ -39,7 +39,8 @@ public abstract class LevelRendererMixin {
 
     /**
      * The fog hand-off (ADR-183): once the game's call to its terrain fog setup has returned, so after
-     * every mod's change to that fog, a mod that cancels the setup included. See {@link TerrainFog}.
+     * every mod's change to that fog, a mod that cancels the setup included. Another mod's fog is asked about
+     * through the same call (ADR-196). See {@link TerrainFog}.
      * In 1.21.1 the sky's fog setup is in a lambda, so this call is the terrain's.
      */
     @WrapOperation(method = "renderLevel",
@@ -50,7 +51,14 @@ public abstract class LevelRendererMixin {
                                      boolean shouldCreateFog, float partialTick, Operation<Void> original) {
         original.call(camera, fogMode, farPlaneDistance, shouldCreateFog, partialTick);
         if (fogMode == FogRenderer.FogMode.FOG_TERRAIN) {
-            TerrainFog.afterSetup(camera, farPlaneDistance, shouldCreateFog);
+            float asked = TerrainFog.afterSetup(camera, farPlaneDistance, shouldCreateFog);
+            if (asked > 0) {
+                // Another mod's fog (ADR-196): the setup at the LOD fog distance, then at the far plane again.
+                original.call(camera, fogMode, asked, shouldCreateFog, partialTick);
+                TerrainFog.answered();
+                original.call(camera, fogMode, farPlaneDistance, shouldCreateFog, partialTick);
+                TerrainFog.afterAnswer(camera, farPlaneDistance, shouldCreateFog);
+            }
         }
     }
 
