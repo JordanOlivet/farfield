@@ -106,3 +106,5 @@ The same winter with the day cycle on (`doDaylightCycle true`), at the user's re
 
 The snowy taiga at 3050, -170, where the user saw the mod's thick snow on the near terrain, with the test bridge (the mod's own values), `heavy_snow`, then `summer_solstice`: in the cold biomes (snowy plains, snowy taiga) the game's terrain and the LODs are both white and meet without an edge, the game's snow being real blocks there. In the temperate taiga beside them the LODs carry the mod's far snow while the game's spruce forest near the camera has none: the edge shows, as at the birch forest. Right after the term is set to summer, the LOD taiga keeps its speckles of snow: the mod's snow depth, which Farfield reads, melts over time and not at the term's change.
 
+The user's decision, 2026-12-14 ("on laisse"): the LODs keep showing the mod's own far-terrain snow in the temperate biomes, the edge with its near terrain included; nothing to change on Farfield's side.
+
