@@ -19,6 +19,7 @@ Run the check as `.\gradlew.bat projectCheck`, never as Gradle's `check`: with S
 - Static analysis (ADR-188): Error Prone fails a Java compilation on its own error rules and on the seven rules named in `buildSrc/src/main/groovy/farfield-static-analysis.gradle`; its warnings are off. It is not applied to the 1.20.1 nodes: on a Java 17 compiler's processor path it fails that compiler at once. `checkPython` runs `ruff check` (pinned) over the Python files of `ruff.toml`.
 - A finding is fixed; a rule is never turned off for one line without its reason on that line. In a file of `ratchet-baseline.txt`, a fix may not add a line: say the same in the same lines (a field typed `ConcurrentHashMap` instead of `Map` tells the rule a removal while iterating is safe).
 - To list every finding at once (the first failing node stops the others), name the seven rules with `warn(...)` instead of `error(...)` for one run; `allErrorsAsWarnings` alone does not lower a rule named explicitly. Restore the convention after.
+- A planted bug proves a new test fails only when the test itself is the red line. A red build can come from Error Prone or a compile error instead: read the failing test's name in the Gradle output or `core/build/test-results` before counting it as seen failing, and replant if it was another failure.
 - Report the check with its command and its output. A check not run is "not verified", with the reason.
 
 Evidence of the design: the CLAUDE.md section on the check (ADR-186, ADR-187) and the ci-workflows pin, checked against the pushed head.
