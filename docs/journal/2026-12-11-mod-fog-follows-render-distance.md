@@ -142,9 +142,10 @@ Dev clients on NeoForge 1.21.1 with Antarchy 2.5.2, 2026-12-14. Each run has a n
   - BCLib 21.0.13 with WorldWeaver and WunderLib, Fabric 1.21.1, its custom fog rendering on. Its fog follows the setup's distance: `32.0 to 128.0 blocks ... came back 1024.0 to 4096.0 blocks at 4096.0 (follows the render distance)`. It is taken as it comes back, so it starts at 1024 blocks where `main` moved it out from 2457.6. The far hills take a little more haze: 2.6 % of the pixels changed at noon, 2.4 % at a low sun, 0.4 % at night. No seam and no wall.
   - Living Horizons 1.14.3, NeoForge 1.21.1. Its fog came back the same at 4096 (`27.864723 to 128.0 ... (constant)`), so it was moved out as on `main` (`2457.6 to 4096.0`). The captures match `main`, apart from its haze moving between shots (1.7 % of the pixels). But its fog changes a little every frame, so it was asked every frame: 1083, 1187 and 987 questions per 10 s. Run again with the limit (then a stop for the session): the second count line was followed by `a mod's fog changed at each of the last 60 questions and came back the same each time`, and no more questions. The rest that replaced the stop did not run in a client.
 
+- **The user's test**, 2026-12-18: a NeoForge 1.21.1 dev client with the branch's tip and Antarchy, a new world, in creative mode. The user went through Elythia by day, in the fungal reserve, at night and at dawn, with the fog distance raised to 16,384 blocks, and found it all good. The log agrees: by day `came back 32.0 to 14745.6 blocks at 16384.0 (follows the render distance)`, the fungal reserve `1.6 to 32.0 ... (constant)` and kept, at dawn `7.706663 to 11014.144` taken. No Farfield error, no mixin failure.
+
 ## Not verified
 
 - BCLib and Living Horizons on 1.20.1, and BCLib on NeoForge: only the pairs above ran.
 - Antarchy on Fabric 1.21.1 and on Forge 1.20.1. The same wrap runs there, but only NeoForge 1.21.1 ran.
 - 1.21.11 and later: not done (study above).
-- The user's own test in his install.
