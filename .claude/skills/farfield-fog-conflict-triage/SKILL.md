@@ -1,6 +1,6 @@
 ---
 name: farfield-fog-conflict-triage
-description: Use when LOD fog is cut short by BCLib, IMB11's Fog, Nether Overworld or another fog mod, or grey gaps show between the game's terrain and the LODs in the Nether.
+description: Use when LOD fog is cut short by BCLib, IMB11's Fog, Antarchy's Elythia, Living Horizons, a fog that follows the render distance, Nether Overworld or another fog mod, or grey gaps show between the game's terrain and the LODs in the Nether.
 category: minecraft-modding
 ---
 
