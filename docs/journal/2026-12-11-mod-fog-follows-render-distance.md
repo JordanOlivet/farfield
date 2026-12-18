@@ -112,6 +112,8 @@ Read in the game's source (26.1.2), and in Antarchy 2.5.2 for 26.3:
 
 The plan's decision 3 put these versions in this subject only if a way without a second call came out. None did, so they stay out. The user put them in 1.4.0 as a subject of their own, R-34 (2026-12-14). It starts from where the mods write their fog at the return, and from Sodium reading the fog's data at the default order (ADR-170).
 
+Commits on `main` (PR #36, merged by rebase on 2026-12-18): `fadf6435` (the decision in `core`), `f7e21c0a` (the question asked through the wrap), then the docs `ee467ea5`, `9b257080`, `ef58b599`.
+
 ## Verified
 
 Dev clients on NeoForge 1.21.1 with Antarchy 2.5.2, 2026-12-14. Each run has a new world of the dev seed, starts minimized, and stands in Elythia at 5000, 230, -3000. `main` (ffc062c) and the branch ran back to back, one at a time. No Farfield error line and no mixin failure in any of the six logs.
