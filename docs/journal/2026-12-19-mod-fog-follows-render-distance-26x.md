@@ -68,3 +68,12 @@ No question and no second call: the game's own call of its fog setup is given th
 - 1.21.11 and 26.2: no Antarchy build; the code is the same as on 26.1.2 and 26.3, compiled, not run with a mod.
 - `main` was not run on 26.1.2.
 - The user's own test in a dev client.
+
+## Review
+
+A review agent read the diff with the rules, without this session's context.
+
+- Fixed: with a fog distance under 512 blocks, BCLib's End fog, which it shortens to the distance the setup is given, would have read as a mod's thick air and stayed at the edge of the game's terrain (a regression against `main`, where it moved out). The edge of a mod's shortened ambience fog is now measured against the distance the setup was given (`FogHandOff.isModThickAmbience`, three unit tests; the first seen failing with the edge at the game's far plane planted back). When the distance was not given, the far plane the game wrote stands in, so a hook that did not apply leaves the old rule.
+- Fixed: ADR-197 no longer says the loader's fog event reads the distance given (NeoForge's fog event carries none). R-34 is `[~]` until the points below are run.
+- Left, in ADR-197's limits: a mod's ambience fog that follows the render distance at a share well under it, set while the game fills the fog (BCLib denser than 1), now moves out with the game's own and loses its density; it was never run before either. The distance is chosen on every frame the LODs are drawn, one attribute read and two effect lookups, against ADR-194's letter; the worst case's timing shows no cost.
+- Left to run: 1.21.11 and 26.2 in a dev client (the given line, no mixin failure); Living Horizons on 26.3, whose fog the LODs now take from the return.
