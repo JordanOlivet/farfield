@@ -14,4 +14,6 @@ Status: accepted, 2026-12-19. Brings ADR-196's rule to Minecraft 1.21.11, 26.1.2
   - Antarchy 2.5.2 in Elythia, render distance 8, fog distance 4096, on NeoForge and Fabric 26.1.2 and 26.3 (Fabric 26.3 with Sodium 0.9.4): the setup was given 256 chunks, and Antarchy wrote its day fog at `32.0 to 3686.4 blocks`, ADR-196's answer on 1.21.1. On 26.3 the far hills show in its haze where `main` stopped on a sharp edge, and the fungal reserve's constant fog closes in around the player.
   - Without a mod, Fabric 26.3 with Sodium: 463, 145 and 0 sections drawn in the forest, the End and the Nether, as on `main`.
   - At the worst case (NeoForge 26.3, 3840x2019, render distance 32, fog hidden), the `LOD renderer:` line stays within each run's spread against `main`, without the mod (1273 against 1315 us at noon, 1238 against 1250 at dusk, back to back) and with it.
-  - Not checked: Living Horizons on 26.3, and 1.21.11 and 26.2, which have no Antarchy build.
+  - 1.21.11 and 26.2 (no Antarchy build), NeoForge and Fabric, without a mod: the setup was given 256 chunks, no mixin failure, 485, 145 and 1 sections drawn.
+  - Living Horizons 1.14.3 on NeoForge and Fabric 26.3: it writes its fog at the return (about 66 to 3300 blocks), the LODs take it, and the frames match `main`'s (0.6 % of the pixels at noon, none at night).
+  - Not checked: a mod's fog on 1.21.11 and 26.2.
