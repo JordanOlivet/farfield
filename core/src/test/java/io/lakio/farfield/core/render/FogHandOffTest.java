@@ -128,4 +128,34 @@ class FogHandOffTest {
         // Off in a world that wraps around too.
         assertEquals(start, FogHandOff.movedStart(RenderConfig.FOG_OFF, 512, FAR_PLANE, true));
     }
+
+    @Test
+    void theFogSetupIsGivenTheFogDistanceInChunks() {
+        assertEquals(256, FogHandOff.setupChunks(8, 4096, ENDLESS));
+        // Rounded up, so a fog that follows the render distance reaches the LOD fog's end.
+        assertEquals(257, FogHandOff.setupChunks(8, 4100, ENDLESS));
+    }
+
+    @Test
+    void theFogSetupIsGivenWhereAWrappedWorldStopsTheView() {
+        assertEquals(32, FogHandOff.setupChunks(8, 4096, 512));
+    }
+
+    @Test
+    void theFogSetupIsNeverGivenLessThanTheRenderDistance() {
+        assertEquals(8, FogHandOff.setupChunks(8, 64, ENDLESS));
+    }
+
+    @Test
+    void aThickFogLeftAtVanillaKeepsTheRenderDistance() {
+        assertEquals(8, FogHandOff.setupChunks(8, RenderConfig.FOG_VANILLA, ENDLESS));
+    }
+
+    @Test
+    void withTheFogTurnedOffTheFogSetupIsGivenADistancePastAnythingDrawn() {
+        int chunks = FogHandOff.setupChunks(8, RenderConfig.FOG_OFF, ENDLESS);
+        assertTrue(chunks * 16f >= FogHandOff.movedEnd(RenderConfig.FOG_OFF, ENDLESS, FAR_PLANE));
+        // The game and the mods multiply it by 16 as an int.
+        assertTrue(chunks * 16L <= Integer.MAX_VALUE);
+    }
 }

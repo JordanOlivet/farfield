@@ -11,6 +11,8 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -25,6 +27,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(FogRenderer.class)
 public abstract class FogRendererMixin {
+
+    /**
+     * The render distance the setup reads: while the fog moves out with the LODs, the LOD fog's end
+     * (ADR-197). Every mod's change to the fog in this call reads it, at the setup's return too.
+     */
+    @ModifyVariable(method = "setupFog", at = @At("HEAD"), argsOnly = true, require = 0)
+    private int farfield$lodFogChunks(int renderDistance, Camera camera, int gameRenderDistance,
+                                      DeltaTracker deltaTracker) {
+        return TerrainFog.setupChunks(camera, renderDistance, deltaTracker.getGameTimeDeltaPartialTick(false));
+    }
+
+    /** The fog's color, from the game's own render distance (ADR-197). */
+    @ModifyArg(method = "setupFog", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/fog/FogRenderer;computeFogColor(Lnet/minecraft/client/Camera;FLnet/minecraft/client/multiplayer/ClientLevel;IFLorg/joml/Vector4f;)V"),
+            index = 3, require = 0)
+    private int farfield$colorChunks(int renderDistance) {
+        return TerrainFog.colorChunks(renderDistance);
+    }
 
     @Inject(method = "setupFog", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/renderer/fog/FogData;renderDistanceEnd:F",
@@ -46,5 +66,16 @@ public abstract class FogRendererMixin {
                                        float darkenWorldAmount, ClientLevel level,
                                        CallbackInfoReturnable<FogData> cir) {
         TerrainFog.afterSetupReturn(cir.getReturnValue());
+    }
+
+    /**
+     * A mod that writes its fog at the setup's return in the default order, after the hooks above: it read
+     * the distance the setup was given (ADR-197), and the LODs take its fog.
+     */
+    @Inject(method = "setupFog", at = @At("RETURN"), order = 1100, require = 0)
+    private void farfield$fogAfterDefaultOrder(Camera camera, int renderDistance, DeltaTracker deltaTracker,
+                                               float darkenWorldAmount, ClientLevel level,
+                                               CallbackInfoReturnable<FogData> cir) {
+        TerrainFog.afterModsReturn(cir.getReturnValue());
     }
 }

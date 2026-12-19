@@ -269,12 +269,63 @@ public final class TerrainFog {
     private static float metFarPlane;
     private static boolean movedNormal;
 
+    // What afterEnvironment left for afterModsReturn, on 26.1 and later: the ambience fog it wrote, and
+    // whether the dimension has thick fog.
+    private static float leftAmbienceStart;
+    private static float leftAmbienceEnd;
+    private static boolean metThick;
+
+    // The render distance the game gave its fog setup, and the one Farfield gave it in its place, in
+    // chunks: the same when the fog does not move out with the LODs (ADR-197).
+    private static int gameChunks;
+    private static int givenChunks;
+    private static boolean loggedGiven;
+
+    // The render distance, in chunks, the game's fog setup is given (ADR-197). While the LODs are drawn,
+    // in open air and without blindness or darkness, the end of the fog moved out with them: every mod's
+    // change to the fog in that setup reads it, so a fog that follows the render distance comes out at
+    // the LOD fog distance and a constant one comes out the same. The game's own elsewhere, and while a
+    // mod sets its fog as shares of the render distance (ADR-192): that mod's fog is scaled instead.
+    public static int setupChunks(Camera camera, int chunks, float partialTick) {
+        gameChunks = chunks;
+        givenChunks = chunks;
+        if (SHARE_FOG_MOD || !LodRenderer.drawsBeyondVanilla() || camera.getFluidInCamera() != FogType.NONE
+                || camera.entity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS))) {
+            return chunks;
+        }
+        boolean thick = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
+                < THICK_END;
+        int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
+        givenChunks = FogHandOff.setupChunks(chunks, distance, LodRenderer.fogReach());
+        if (!loggedGiven && givenChunks != chunks) {
+            loggedGiven = true;
+            Farfield.LOG.info("Terrain fog setup given {} chunks in the place of the render distance's {}, so a"
+                    + " mod's fog that follows the render distance comes out at the LOD fog distance (ADR-197)",
+                    givenChunks, chunks);
+        }
+        return givenChunks;
+    }
+
+    // The render distance the fog's color is computed from: the game's own (ADR-197).
+    public static int colorChunks(int chunks) {
+        return chunks == givenChunks ? gameChunks : chunks;
+    }
+
     // data: the frame's fog, the ambience's and the render distance's filled in by the game (and by the
     // mods that change the ambience's as the game fills it); color: its color.
     public static void afterEnvironment(Camera camera, FogData data, float partialTick, Vector4f color) {
+        float farPlane = data.renderDistanceEnd;
+        if (givenChunks != gameChunks) {
+            // The setup was given the LOD fog distance (ADR-197): the game's own render distance fog, and
+            // its sky's, as the game's render distance makes them.
+            farPlane = gameChunks * 16f;
+            data.renderDistanceStart = FogHandOff.gameStart(farPlane);
+            data.renderDistanceEnd = farPlane;
+            data.skyEnd = Math.min(data.skyEnd, farPlane);
+        }
         float start = data.environmentalStart;
         float end = data.environmentalEnd;
-        float farPlane = data.renderDistanceEnd;
         boolean fluid = camera.getFluidInCamera() != FogType.NONE;
         boolean effect = camera.entity() instanceof LivingEntity living
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
@@ -300,6 +351,9 @@ public final class TerrainFog {
         leftEnd = data.renderDistanceEnd;
         metFarPlane = farPlane;
         movedNormal = pushOut && normal;
+        leftAmbienceStart = data.environmentalStart;
+        leftAmbienceEnd = data.environmentalEnd;
+        metThick = thick;
         LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
         log(false, false, false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
@@ -308,7 +362,29 @@ public final class TerrainFog {
     *///?}
 
     //? if >=26.1 {
-    /*// Once the game's fog setup has filled its data, so after a mod that writes the render distance's
+    /*private static boolean loggedWritten;
+
+    // Once every hook of the game's fog setup has run, those of the default order included (ADR-197). A
+    // mod that wrote the ambience fog there, after the hand-off, wrote it from the distance the setup was
+    // given: the game's terrain has that fog, a constant one or one that follows the render distance, and
+    // the LODs take it as it is.
+    public static void afterModsReturn(FogData data) {
+        if (givenChunks == gameChunks
+                || (data.environmentalStart == leftAmbienceStart && data.environmentalEnd == leftAmbienceEnd)) {
+            return;
+        }
+        LodRenderer.setFogState(false, true, metThick);
+        GameFog.set(data.environmentalStart, data.environmentalEnd,
+                data.color.x(), data.color.y(), data.color.z(), data.color.w());
+        if (!loggedWritten) {
+            loggedWritten = true;
+            Farfield.LOG.info("Terrain fog written by a mod at the end of the game's setup, from the LOD fog"
+                    + " distance, and taken by the LODs (ADR-197): {} to {} blocks, where the hand-off left {} to"
+                    + " {}", data.environmentalStart, data.environmentalEnd, leftAmbienceStart, leftAmbienceEnd);
+        }
+    }
+
+    // Once the game's fog setup has filled its data, so after a mod that writes the render distance's
     // fog and the color at the end of that setup, as shares of the render distance (ADR-192): its fog
     // keeps its shares over the LOD fog distance, and the LODs take it with its color. Every fog it
     // writes is scaled, one ending by the edge of the game's terrain too, so its start does not jump
