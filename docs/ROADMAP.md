@@ -16,14 +16,14 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [x] R-32 The LODs' leaves follow the seasonal colors a seasons mod gives them without a biome resolver (Ecliptic Seasons: birch and spruce), found in the user's test of R-24
 - [x] R-33 The LODs take a seasons mod's snow, drawn on the client only (Ecliptic Seasons), found in the user's test of R-24
 - [x] R-34 Another mod's fog that follows the render distance on 1.21.11 and later, where the game's fog setup cannot be asked twice (Antarchy's Elythia on 26.x), found in R-26's study (ADR-197)
-- [ ] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
+- [~] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
   - [ ] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3; then tell #20 that 1.4.0 is out
   - [ ] R-29.2 Ecliptic Seasons (R-24, PR #32; R-32; R-33): NeoForge 1.21.1, the LODs' tints, leaves and snow through the seasons
-  - [ ] R-29.3 Antarchy: the preview's surface rules (R-27, PR #27) on NeoForge and Fabric 1.21.1, NeoForge 26.1.2 and Forge 1.20.1; Elythia's fog (R-26)
+  - [ ] R-29.3 Antarchy: the preview's surface rules (R-27, PR #27) on NeoForge and Fabric 1.21.1, NeoForge 26.1.2 and Forge 1.20.1; Elythia's fog (R-26, R-34) on NeoForge 1.21.1, NeoForge and Fabric 26.1.2 and 26.3, and on Fabric 1.21.1 and Forge 1.20.1, never run there
   - [ ] R-29.4 Fog (PR #30): the ten pairs it shares with Farfield, and Fog with BCLib on Fabric 1.21.1
   - [ ] R-29.5 Nether Overworld (PR #31): the Nether's thick fog on Forge 1.20.1, Fabric 1.20.1, NeoForge and Fabric 1.21.1, Fabric 26.2 and 26.3
   - [ ] R-29.6 Iris 1.12 (PR #33): no crash with a shader pack on 26.3, Fabric and NeoForge
-  - [ ] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib and Living Horizons, on the pairs of their last test
+  - [ ] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib and Living Horizons, on the pairs of their last test; BCLib also on NeoForge 1.21.1 and on the 26.x versions it ships for, never run there with these fog changes
 
 ## v1.5.0
 
