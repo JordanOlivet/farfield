@@ -262,11 +262,7 @@ public final class TerrainFog {
     //?}
 
     //? if >=1.21.11 {
-    /*// A dimension whose own ambience fog ends closer than this has thick fog (the Nether's ends at 96,
-    // rain's at 768 or more).
-    private static final float THICK_END = 512f;
-
-    // What afterEnvironment left for afterSetupReturn: the render distance's fog it wrote, the far plane
+    /*// What afterEnvironment left for afterSetupReturn: the render distance's fog it wrote, the far plane
     // it met, and whether it moved a normal fog out.
     private static float leftStart;
     private static float leftEnd;
@@ -299,7 +295,7 @@ public final class TerrainFog {
             return chunks;
         }
         boolean thick = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
-                < THICK_END;
+                < FogHandOff.THICK_AMBIENCE_END;
         int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         givenChunks = FogHandOff.setupChunks(chunks, distance, LodRenderer.fogReach());
         if (!loggedGiven && givenChunks != chunks) {
@@ -336,10 +332,12 @@ public final class TerrainFog {
         boolean open = !fluid && !effect;
         // The dimension's own fog distance, as the game reads it before any mod.
         boolean thick = open
-                && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick) < THICK_END;
-        // A mod shortened the ambience fog: by the edge of the terrain it is the edge's fog, closer its own thick air.
-        boolean shortened = open && !thick && end < THICK_END;
-        boolean modThick = shortened && !FogHandOff.isEdgeFog(end, farPlane);
+                && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
+                < FogHandOff.THICK_AMBIENCE_END;
+        // A mod shortened the ambience fog: by the edge of the distance the setup was given it is the edge's
+        // fog, closer its own thick air.
+        boolean modThick = open && !thick
+                && FogHandOff.isModThickAmbience(end, givenChunks != gameChunks ? givenChunks * 16f : farPlane);
         boolean normal = open && !thick && !modThick;
         int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))

@@ -158,4 +158,24 @@ class FogHandOffTest {
         // The game and the mods multiply it by 16 as an int.
         assertTrue(chunks * 16L <= Integer.MAX_VALUE);
     }
+
+    @Test
+    void anAmbienceFogShortenedToTheGivenDistanceIsTheEdgesFog() {
+        // BCLib shortens the End's ambience fog to the distance the setup was given: 384 blocks.
+        assertFalse(FogHandOff.isModThickAmbience(384f, 384f));
+        assertFalse(FogHandOff.isModThickAmbience(115.2f, FAR_PLANE));
+    }
+
+    @Test
+    void anAmbienceFogShortenedCloserIsAModsThickAir() {
+        assertTrue(FogHandOff.isModThickAmbience(64f, FAR_PLANE));
+        assertTrue(FogHandOff.isModThickAmbience(200f, 384f));
+    }
+
+    @Test
+    void anAmbienceFogEndingFarIsNotThick() {
+        // The game's own ambience fog, and rain's, end at 768 blocks or more.
+        assertFalse(FogHandOff.isModThickAmbience(1024f, FAR_PLANE));
+        assertFalse(FogHandOff.isModThickAmbience(768f, 4096f));
+    }
 }
