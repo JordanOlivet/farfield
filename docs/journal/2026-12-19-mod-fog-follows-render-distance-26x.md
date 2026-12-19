@@ -62,10 +62,12 @@ No question and no second call: the game's own call of its fog setup is given th
 
 - What the table shows: the branch and `main` stay inside each other's spread, with and without the mod. Two runs were set aside: `main` without the mod at 14:26, during which another session generated a world on the PC (1392 and 1508 us), and the branch's first run at 14:34, 30 min apart from `main`'s clean one (1377 and 1370 us); the branch's run again right after `main`'s gave the line above. With the fog hidden, Antarchy's fog came back `32.0 to 4.831838E8 blocks`: it goes with the fog.
 
+- After the review, on the branch's tip (32ac74b), the same day:
+  - 1.21.11 and 26.2, NeoForge and Fabric, without a mod (no Antarchy build there), the forest, the End and the Nether: `Terrain fog setup given 256 chunks in the place of the render distance's 8` in each log, no Farfield error, no mixin failure, 485, 145 or 146, and 1 sections drawn.
+  - Living Horizons 1.14.3 on NeoForge and Fabric 26.3 (the jars the user fetched from CurseForge; Fabric with `-Pfabric_loader_version=0.20.1`, which it asks for, and Sodium), `main` against the branch, the forest at noon, at a low sun (time 12300) and at midnight. It enters the world on 26.3, where 1.14.1 and 1.14.2 failed on their shader: `Living Horizons is ready`, no GLSL error, 463 sections drawn. On the branch it writes its fog at the setup's return, `65.4 to 3268.8 blocks` on Fabric and `66.8 to 3338.0` on NeoForge, and the LODs take it. The frames are the same as `main`'s: 0.6 % of the pixels changed at noon, 0.2 % at a low sun, none at night, on each loader; its haze over the LODs does not double.
+
 ## Not verified
 
-- Living Horizons on 26.3, whose fog is derived at the end of the setup from the distances Farfield moved: its 1.12.0 jar is on CurseForge only, and the script could not fetch it (HTTP 522). Its look with the new hook at the return is not checked; R-29.7 covers it before the tag.
-- 1.21.11 and 26.2: no Antarchy build; the code is the same as on 26.1.2 and 26.3, compiled, not run with a mod.
 - `main` was not run on 26.1.2.
 - The user's own test in a dev client.
 
@@ -77,4 +79,4 @@ A review agent read the diff with the rules, without this session's context.
 - Fixed: ADR-197 no longer says the loader's fog event reads the distance given (NeoForge's fog event carries none). R-34 is `[~]` until the points below are run.
 - Left, in ADR-197's limits: a mod's ambience fog that follows the render distance at a share well under it, set while the game fills the fog (BCLib denser than 1), now moves out with the game's own and loses its density; it was never run before either. The distance is chosen on every frame the LODs are drawn, one attribute read and two effect lookups, against ADR-194's letter; the worst case's timing shows no cost.
 - The fix had a review of its own: a mod that measures its fog from the game's options rather than from the setup would have written it by the edge of the game's far plane, and read as thick air against the given distance. The edge's fog now ends by either edge (a fourth unit test, seen failing with the far plane's edge removed). The choice of the given distance over the far plane sits in `common` and no unit test reaches it.
-- Left to run: 1.21.11 and 26.2 in a dev client (the given line, no mixin failure); Living Horizons on 26.3, whose fog the LODs now take from the return.
+- Run after the review: 1.21.11 and 26.2 in dev clients, and Living Horizons on 26.3 (Verified above).
