@@ -24,6 +24,11 @@ public final class FogHandOff {
     private FogHandOff() {
     }
 
+    /** Where the game's own terrain fog starts: the far plane less a tenth of it, 4 to 64 blocks. */
+    public static float gameStart(float farPlane) {
+        return farPlane - Math.max(4f, Math.min(64f, farPlane / 10f));
+    }
+
     /** Whether a fog ending at {@code end} hides the edge of the game's terrain, as the game's own does. */
     public static boolean isEdgeFog(float end, float farPlane) {
         return end >= farPlane * EDGE_FOG && end <= farPlane;
@@ -45,7 +50,7 @@ public final class FogHandOff {
         float end = movedEnd(distance, reach, farPlane);
         float start = end * 0.6f;
         if (normal) {
-            start = Math.max(start, farPlane - Math.max(4f, Math.min(64f, farPlane / 10f)));
+            start = Math.max(start, gameStart(farPlane));
         }
         return Math.min(start, end);
     }
