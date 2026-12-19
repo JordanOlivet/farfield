@@ -58,7 +58,7 @@ public final class ModFogQuestion {
      * plane less a tenth of it (4 to 64 blocks) to the far plane, computed as the game does.
      */
     public static boolean isGameOwn(float start, float end, float farPlane) {
-        return end == farPlane && start == farPlane - Math.max(4.0F, Math.min(64.0F, farPlane / 10.0F));
+        return end == farPlane && start == FogHandOff.gameStart(farPlane);
     }
 
     /**
