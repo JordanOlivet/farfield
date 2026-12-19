@@ -207,3 +207,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [194](194-a-compatibility-fix-costs-nothing-on-the-frame-without-its-case.md) | A compatibility fix costs nothing on the frame without its case | 2026-12-11 | active |
 | [195](195-a-seasons-mods-snow-on-the-lods-from-its-data-or-the-precipitation.md) | A seasons mod's snow on the LODs, from its data or the precipitation | 2026-12-14 | active |
 | [196](196-a-mods-fog-that-follows-the-render-distance-told-by-asking-the-game.md) | A mod's fog that follows the render distance, told by asking the game | 2026-12-14 | active |
+| [197](197-a-mods-fog-that-follows-the-render-distance-on-1-21-11-and-later.md) | A mod's fog that follows the render distance, on 1.21.11 and later | 2026-12-19 | active |
