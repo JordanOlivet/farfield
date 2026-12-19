@@ -153,3 +153,19 @@ Review of the fog fix (agent, light): no defect. Fixed: the LODs' own fog applie
 PR #29 merged by rebase: the fog's extraction is `23e3c1b`, the cap at the reach `e514c52`. PR #30 (another mod's fog, `fix/fog-mod-compat`) moves the same arithmetic to its own core class: its session resolves the conflict, keeping the cap at the reach and the start and end figures of the `Terrain fog moved out` line.
 
 The user answered on #20 the same day, and will tell its author when 1.4.0 is out. Before the tag, every mod made compatible in that version is tested again with the final jars, which is R-29 (`32c9ced`), Exotic Worlds being R-29.1. R-23 stays in progress for B.3, a world wider than the streaming radius.
+
+## B.3 in a client run (2026-12-19)
+
+The server's checks (the radius on index and section requests, and the push test of where the client draws its level) measure the distance to the nearest copy, but no run had shown it: the small torus is 1,024 blocks wide and the default radius is 4,096, so every section was in range by either distance. The user chose to lower the radius rather than build a world wider than 8,192 blocks.
+
+Setup: the Fabric 1.21.1 dev server on a new `torus_small` world (Exotic Worlds 1.5.5, its SHA-512 checked, Fabric Loader 0.20.1), `streaming_radius=256` in its config for the run, the two strips by the east edge generated with `forceload` (x 400 to 511, and -512 to -289, z -96 to 95) before the client joined. A streamed dev client with a render distance of 2 and an empty mirror, driven by Rehearsal, window minimized: spectator, noon, `tp 470 200 0`, looking east 35 degrees down, so nearly all the ground in view lies past the edge, at -504 to -298 in the world's frame: about 1,000 blocks away by the raw distance, 40 to 250 by the shortest.
+
+Three runs on the same world, each with an emptied mirror:
+
+- Radius 256, the code of `main`: the terrain past the edge drawn up to the radius, 92 sections drawn; the level colors show levels 0 to 2. Server log: `LOD streaming ready: radius 256 blocks`, then sections sent each 10 s.
+- Radius 4,096, the same view: the same ground, and beyond it the terrain generated around the spawn, up to the 512-block reach; 114 sections drawn.
+- Radius 256 with the raw distance planted back in the three checks (`boxDistanceSquared(null, ...)`): the ground past the edge is gone, only a strip of near terrain stays at the foot of the frame; 52 sections drawn. The run can fail. The plant was removed and `git status` was clean after.
+
+Captures and logs stayed in the session's scratchpad. After the runs: the run dirs' configs and options restored, the mod's jar and the test world removed, the client's mirror put back, no game JVM and no `tail` left.
+
+Not verified: NeoForge and 26.x for B.3 (the checks are in `common`, shared by every node); a world wider than the radius at its default value.
