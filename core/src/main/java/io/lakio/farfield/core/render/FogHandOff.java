@@ -142,12 +142,14 @@ public final class FogHandOff {
 
     /**
      * Whether an ambience fog a mod shortened, in a dimension without thick fog of its own, is a thick
-     * air the mod wants rather than the edge's fog (ADR-184): it ends closer than the edge of the render
-     * distance the setup was given, which is the LOD fog's end on 1.21.11 and later (ADR-197).
+     * air the mod wants rather than the edge's fog (ADR-184): it ends closer than the edge of the game's
+     * far plane and of the render distance the setup was given, which is the LOD fog's end on 1.21.11 and
+     * later (ADR-197). A mod may measure its fog from either: from the setup's, or from the game's options.
      *
-     * @param setupDistance the render distance the game's fog setup was given, in blocks
+     * @param farPlaneBlocks      the game's render distance, in blocks
+     * @param setupDistanceBlocks the render distance the game's fog setup was given, in blocks
      */
-    public static boolean isModThickAmbience(float end, float setupDistance) {
-        return end < THICK_AMBIENCE_END && !isEdgeFog(end, setupDistance);
+    public static boolean isModThickAmbience(float end, float farPlaneBlocks, float setupDistanceBlocks) {
+        return end < THICK_AMBIENCE_END && !isEdgeFog(end, farPlaneBlocks) && !isEdgeFog(end, setupDistanceBlocks);
     }
 }

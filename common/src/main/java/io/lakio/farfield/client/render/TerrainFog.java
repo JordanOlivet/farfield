@@ -334,10 +334,10 @@ public final class TerrainFog {
         boolean thick = open
                 && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
                 < FogHandOff.THICK_AMBIENCE_END;
-        // A mod shortened the ambience fog: by the edge of the distance the setup was given it is the edge's
-        // fog, closer its own thick air.
-        boolean modThick = open && !thick
-                && FogHandOff.isModThickAmbience(end, givenChunks != gameChunks ? givenChunks * 16f : farPlane);
+        // A mod shortened the ambience fog: by the edge of the game's terrain or of the distance the setup was
+        // given it is the edge's fog, closer its own thick air.
+        boolean modThick = open && !thick && FogHandOff.isModThickAmbience(end, farPlane,
+                givenChunks != gameChunks ? givenChunks * 16f : farPlane);
         boolean normal = open && !thick && !modThick;
         int distance = thick ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
         boolean pushOut = (normal || (thick && distance != RenderConfig.FOG_VANILLA))
