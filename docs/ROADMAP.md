@@ -38,7 +38,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
   - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
-- [ ] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader
+- [x] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader: 1.14.3 enters the world on NeoForge and Fabric 26.3 with no shader error, and the LODs take its fog (2026-12-19, journal 2026-12-19-mod-fog-follows-render-distance-26x; ticked on the user's word)
 - [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
 - [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows (plan: plans/milestone-2.md, C.2)
 - [ ] R-9 A cheap preview beyond 4,096 blocks (plan: plans/milestone-2.md, E.2)
