@@ -118,4 +118,19 @@ public final class FogHandOff {
     public static float followedEnd(float answerEnd, int distance) {
         return distance == RenderConfig.FOG_OFF ? NO_FOG * 2 : answerEnd;
     }
+
+    /**
+     * The render distance, in chunks, the game's fog setup is given while the LODs are drawn, on 1.21.11
+     * and later (ADR-197): the moved fog's end, rounded up, so a mod's fog that follows the render
+     * distance comes out at the LOD fog distance, and a constant one comes out the same. A thick fog left
+     * at vanilla keeps the game's render distance, as the moved fog never ends before the far plane.
+     *
+     * @param chunks   the game's render distance, in chunks
+     * @param distance the player's fog distance in blocks, {@link RenderConfig#FOG_OFF} or
+     *                 {@link RenderConfig#FOG_VANILLA}
+     * @param reach    how far the world lets a view reach, in blocks (ADR-191)
+     */
+    public static int setupChunks(int chunks, int distance, double reach) {
+        return (int) Math.ceil(movedEnd(distance, reach, chunks * 16f) / 16f);
+    }
 }
