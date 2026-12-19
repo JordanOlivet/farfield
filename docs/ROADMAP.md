@@ -6,8 +6,6 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 ## v1.4.0
 
-- [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
-- [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [~] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 - [x] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
 - [x] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's; done on 1.20.1 and 1.21.1 (ADR-196, 1.21.11 and later are R-34)
@@ -29,6 +27,8 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 ## v1.5.0
 
+- [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
+- [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
 
 ## Not scheduled
