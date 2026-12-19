@@ -68,7 +68,11 @@ import org.joml.Vector4f;
  * a mod that shortens the ambience fog of a dimension without thick fog (to
  * the render distance in the End, as BCLib does) is another mod's fog, with
  * the rule above, and not the Nether's (ADR-184). The fog the LODs read goes
- * to {@code GameFog}.
+ * to {@code GameFog}. A mod's fog that follows the render distance is not
+ * asked about there: the game's setup is given the LOD fog's end in the place
+ * of the render distance ({@code setupChunks}, ADR-197), so every mod's change
+ * to the fog in that call follows the LODs, and the LODs take a fog a mod
+ * wrote at the setup's return ({@code afterModsReturn}, 26.1 and later).
  */
 public final class TerrainFog {
 
