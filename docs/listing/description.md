@@ -82,7 +82,9 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Living Horizons | Its haze, light and sun glare reach the distant terrain, with nothing to set. |
 | BCLib (BetterEnd, BetterNether) | The fog it draws in place of the game's moves out with the distant terrain, in the Overworld and in the End, so the far view stays clear. |
 | Fog (IMB11) | Its fog spreads over the distant terrain at the same shares of your view, with its colors, and stays thicker in rain and underground. |
-| Antarchy | On 1.21.1, Elythia's fog spreads over the distant terrain by day and by night, as it follows your view; the thick fog of its fungal reserve stays thick. |
+| Antarchy | Elythia's fog spreads over the distant terrain by day and by night, as it follows your view; the thick fog of its fungal reserve stays thick. |
+| Ecliptic Seasons | The distant terrain follows the seasons: its grass, foliage and leaves take the season's colors, and snow covers it where the season snows (not under a shader pack). |
+| Nether Overworld | Its Nether fog moves out with the distant terrain to your thick fog distance, with no grey gap between the game's terrain and the far view. |
 
 ### World generation, in the preview
 
@@ -92,7 +94,8 @@ Every mod below was run beside Farfield. Many others work too: these are the one
 | Nullscape | The End's floating islands are previewed layer by layer, as the real ones stand. |
 | C2ME | The preview builds beside its faster world generation. |
 | ModernFix | The preview's ground matches the real one with its optimizations on. |
-| Exotic Worlds | On a world that wraps around, the distant terrain carries on past the edge: you see the other side of the world, out to half its width. The preview stays off there, so only explored terrain shows. Tested on Fabric 1.21.1. |
+| Exotic Worlds | On a world that wraps around, the distant terrain carries on past the edge: you see the other side of the world, out to half its width. The preview stays off there, so only explored terrain shows. |
+| Antarchy | Elythia is previewed to the horizon with its own ground, and the other dimensions' previews keep theirs beside the mod. Thoraxis and Cavaryn lie under a ceiling: only explored terrain shows there, as in the Nether. |
 
 ### Nothing to set
 
