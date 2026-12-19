@@ -133,4 +133,21 @@ public final class FogHandOff {
     public static int setupChunks(int chunks, int distance, double reach) {
         return (int) Math.ceil(movedEnd(distance, reach, chunks * 16f) / 16f);
     }
+
+    /**
+     * An ambience fog ending closer than this is thick: a dimension's own (the Nether's 96 blocks; the
+     * Overworld's ends at 1024, rain's at 768 or more), or one a mod shortened (ADR-184).
+     */
+    public static final float THICK_AMBIENCE_END = 512f;
+
+    /**
+     * Whether an ambience fog a mod shortened, in a dimension without thick fog of its own, is a thick
+     * air the mod wants rather than the edge's fog (ADR-184): it ends closer than the edge of the render
+     * distance the setup was given, which is the LOD fog's end on 1.21.11 and later (ADR-197).
+     *
+     * @param setupDistance the render distance the game's fog setup was given, in blocks
+     */
+    public static boolean isModThickAmbience(float end, float setupDistance) {
+        return end < THICK_AMBIENCE_END && !isEdgeFog(end, setupDistance);
+    }
 }
