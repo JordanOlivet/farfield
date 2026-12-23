@@ -23,7 +23,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [x] R-29.4 Fog (PR #30): the ten pairs it shares with Farfield, and Fog with BCLib on Fabric 1.21.1
   - [x] R-29.5 Nether Overworld (PR #31): the Nether's thick fog on Forge 1.20.1, Fabric 1.20.1, NeoForge and Fabric 1.21.1, Fabric 26.2 and 26.3
   - [x] R-29.6 Iris 1.12 (PR #33): no crash with a shader pack on 26.3, Fabric and NeoForge
-  - [ ] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib and Living Horizons, on the pairs of their last test; BCLib also on NeoForge 1.21.1 and on the 26.x versions it ships for, never run there with these fog changes
+  - [x] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib on Fabric 1.20.1, 1.21.1, 26.1.2, 26.2 and 26.3 and NeoForge 26.3 (it has no NeoForge 1.21.1 build), Living Horizons on NeoForge 1.21.1 and 26.3 and Fabric 26.3
 
 ## v1.5.0
 
