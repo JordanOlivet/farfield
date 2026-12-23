@@ -1076,7 +1076,7 @@ public final class LodRenderer {
      * Set by the fog mixin for every terrain frame (ADR-033, ADR-034).
      *
      * @param pushed          the terrain fog was moved out to the player's fog distance
-     * @param followVanilla   the LODs take the game's fog as it is (thick fog kept, fluids,
+     * @param followVanilla   the LODs take the game's fog as it is (thick fog kept, fluids, effects,
      *                        a mod's thick fog or one that follows the render distance, ADR-196)
      * @param thickDimension  the dimension has thick fog (the Nether)
      */

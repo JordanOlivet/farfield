@@ -29,7 +29,7 @@ import org.joml.Vector4f;
  * set to vanilla; then, and in water, lava or powder snow, the LODs take the
  * game's fog (ADR-033). A boss bar's fog, which the game sets up as thick
  * fog, is not created while LODs are drawn ({@code BossHealthOverlayMixin},
- * ADR-179). Blindness and darkness are left alone.
+ * ADR-179). The fog of blindness and darkness is kept, and the LODs take it (ADR-198).
  *
  * <p>Another mod's fog (ADR-181): one that still ends in the last tenth
  * before the far plane hides the edge of the game's terrain, as the game's
@@ -88,6 +88,7 @@ public final class TerrainFog {
     private static final int OPENED_MOVED_OUT = 64;
     private static final int OPENED_KEPT = 128;
     private static final int FOLLOWED = 256;
+    private static final int EFFECT_KEPT = 512;
     /** The outcomes already logged: each one once a session, with the fog it met. */
     private static int logged;
 
@@ -102,7 +103,8 @@ public final class TerrainFog {
                             boolean thick, boolean fluid, boolean effect, boolean thickAsked, float start, float end,
                             float farPlane, float movedStart, float movedEnd) {
         int outcome = followed ? FOLLOWED : scaled ? SCALED : opened ? (pushOut ? OPENED_MOVED_OUT : OPENED_KEPT)
-                : pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID : LEFT_ALONE;
+                : pushOut ? MOVED_OUT : modThick ? MOD_THICK : thick ? THICK_KEPT : fluid ? FLUID
+                : effect ? EFFECT_KEPT : LEFT_ALONE;
         if ((logged & outcome) != 0 || !LodRenderer.drawsBeyondVanilla()) {
             return;
         }
@@ -120,9 +122,10 @@ public final class TerrainFog {
                         : modThick ? "kept, thicker than the game's own, and taken by the LODs"
                         : thick ? "kept, the dimension's thick fog, and taken by the LODs"
                         : fluid ? "kept in a fluid and taken by the LODs"
+                        : effect ? "kept under blindness or darkness and taken by the LODs (ADR-198)"
                         : "left alone",
                 start, end, farPlane,
-                thickAsked ? ", thick fog asked" : effect ? ", blindness or darkness" : "");
+                thickAsked ? ", thick fog asked" : "");
     }
 
     //? if <1.21.11 {
