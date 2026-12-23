@@ -16,6 +16,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [x] R-32 The LODs' leaves follow the seasonal colors a seasons mod gives them without a biome resolver (Ecliptic Seasons: birch and spruce), found in the user's test of R-24
 - [x] R-33 The LODs take a seasons mod's snow, drawn on the client only (Ecliptic Seasons), found in the user's test of R-24
 - [x] R-34 Another mod's fog that follows the render distance on 1.21.11 and later, where the game's fog setup cannot be asked twice (Antarchy's Elythia on 26.x), found in R-26's study (ADR-197)
+- [~] R-36 The LODs hidden by the Darkness and Blindness effects on 1.20.1 and 1.21.1, as the game's terrain is (#40)
 - [~] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
   - [~] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3, run on 2026-12-23 with its 1.6.2; remains: tell #20 that 1.4.0 is out, after the tag
   - [x] R-29.2 Ecliptic Seasons (R-24, PR #32; R-32; R-33): NeoForge 1.21.1, the LODs' tints, leaves and snow through the seasons
@@ -30,6 +31,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
+- [ ] R-37 Rehearsal's `wait stable` often never settles on 26.x and on NeoForge 1.21.1, with nothing meshing and nothing wanted in view: find whether the cause is Farfield's state or Rehearsal's test of it (journal 2026-12-19-release-1.4.0)
 
 ## Not scheduled
 
