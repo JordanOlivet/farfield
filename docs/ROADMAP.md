@@ -16,6 +16,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows ; a shader pack at a very long draw distance (Photon), never tried, is checked there (plan: plans/milestone-2.md, C.2)
 - [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
 - [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
+- [~] R-38 The scripts of the 1.4.0 retests (one client per loader and version on a copy of a world, with another mod's jars, the run dir put back, then the evidence and the captures) as one tested tool in `dev/rehearsal/`
 
 ## Not scheduled
 
@@ -26,7 +27,6 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
-- [ ] R-38 The scripts of the 1.4.0 retests (one client per loader and version on a copy of a world, with another mod's jars, the run dir put back, then the evidence and the captures) as one tested tool in `dev/rehearsal/`
 
 ## Dropped
 
