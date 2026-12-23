@@ -38,7 +38,7 @@ Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Rele
 
 ## v1.4.0 (2026-12-23, tag v1.4.0)
 
-- [~] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
+- [x] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 - [x] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
 - [x] R-26 Another mod's fog that follows the render distance moves out with the LODs, a constant one stays (Antarchy's Elythia), found in a test of the user's; done on 1.20.1 and 1.21.1 (ADR-196, 1.21.11 and later are R-34)
 - [x] R-27 The preview's surface rules found past another mod's Mixin accessors (Antarchy), a player's request
@@ -49,8 +49,8 @@ Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Rele
 - [x] R-33 The LODs take a seasons mod's snow, drawn on the client only (Ecliptic Seasons), found in the user's test of R-24
 - [x] R-34 Another mod's fog that follows the render distance on 1.21.11 and later, where the game's fog setup cannot be asked twice (Antarchy's Elythia on 26.x), found in R-26's study (ADR-197)
 - [x] R-36 The LODs hidden by the Darkness and Blindness effects on 1.20.1 and 1.21.1, as the game's terrain is (#40)
-- [~] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
-  - [~] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3, run on 2026-12-23 with its 1.6.2; remains: tell #20 that 1.4.0 is out, after the tag
+- [x] R-29 Every mod made compatible in 1.4.0 tested again with the release's final jars, before the tag
+  - [x] R-29.1 Exotic Worlds (R-23): the eight pairs of its plan's E.1, Fabric and NeoForge on 1.21.1, 26.1.2, 26.2 and 26.3, run on 2026-12-23 with its 1.6.2; #20 told that 1.4.0 is out
   - [x] R-29.2 Ecliptic Seasons (R-24, PR #32; R-32; R-33): NeoForge 1.21.1, the LODs' tints, leaves and snow through the seasons
   - [x] R-29.3 Antarchy: the preview's surface rules (R-27, PR #27) on NeoForge and Fabric 1.21.1, NeoForge 26.1.2 and Forge 1.20.1; Elythia's fog (R-26, R-34) on NeoForge 1.21.1, NeoForge and Fabric 26.1.2 and 26.3, and on Fabric 1.21.1 and Forge 1.20.1 for the first time
   - [x] R-29.4 Fog (PR #30): the ten pairs it shares with Farfield, and Fog with BCLib on Fabric 1.21.1

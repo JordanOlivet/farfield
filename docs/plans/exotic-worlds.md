@@ -40,7 +40,7 @@ Fabric 1.21.1, Exotic Worlds 1.5.5, a dev server with a `torus_small` world (X a
 - [x] C.1 Preview, as D.1 decides: not built on a world that wraps around, so no spawn pregen and no tiles either (seen in single player, 2026-12-08).
 - [x] C.2 Client mode (a server without Farfield): chunks received in the client's frame are folded before they are stored (seen in a client mode run, 2026-12-08).
 - [x] E.1 Tests: unit tests of A.2 in `core`; a dev run on Fabric 1.21.1 with a flight across the edge (both sides drawn, no reload at the crossing), then one run on each of the eight pairs. Done 2026-12-10: Fabric with a streamed client on 1.21.1, 26.1.2, 26.2 and 26.3, NeoForge single player on the same four; the NeoForge 1.21.1 run found leftover preview tiles drawn, fixed and run again (journal, "E.1").
-- [~] E.2 Docs (ADR-191, the listing's line, the status, the reply on #20, posted by the user on 2026-12-11; remains: the listing pasted on the stores at the release): an ADR for the frame and folding rule, the compat line of the listing, the reply on #20.
+- [x] E.2 Docs (ADR-191, the listing's line, the status, the reply on #20, posted by the user on 2026-12-11; the listing on both stores since the release of 1.4.0, 2026-12-23): an ADR for the frame and folding rule, the compat line of the listing, the reply on #20.
 
 ## Risks
 
