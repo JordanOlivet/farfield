@@ -59,9 +59,12 @@ class TerrainFogKindTest {
     }
 
     @Test
-    void blindnessOrDarknessIsLeftAlone() {
-        assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(0.0F, 5.0F, FAR, false, false, true));
-        assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(115.2F, 128.0F, FAR, false, false, true));
+    void theLodsTakeTheFogOfBlindnessOrDarkness() {
+        // Vanilla's: blindness from 1.25 to 5 blocks, darkness from 11.25 to 15 at its darkest, both
+        // eased from the far plane.
+        assertTrue(TerrainFogKind.of(1.25F, 5.0F, FAR, false, false, true).takenByLods(false));
+        assertTrue(TerrainFogKind.of(11.25F, 15.0F, FAR, false, false, true).takenByLods(false));
+        assertTrue(TerrainFogKind.of(96.0F, 128.0F, FAR, false, false, true).takenByLods(false));
     }
 
     @Test
@@ -72,8 +75,9 @@ class TerrainFogKindTest {
     }
 
     @Test
-    void blindnessUnderAThickFogOpenedToTheEdgeIsLeftAlone() {
-        assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(115.2F, 128.0F, FAR, false, true, true));
+    void theLodsTakeTheFogOfBlindnessWhereTheGameAskedForThickFog() {
+        assertTrue(TerrainFogKind.of(1.25F, 5.0F, FAR, false, true, true).takenByLods(false));
+        assertTrue(TerrainFogKind.of(115.2F, 128.0F, FAR, false, true, true).takenByLods(false));
     }
 
     @Test

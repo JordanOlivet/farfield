@@ -18,10 +18,9 @@ public enum TerrainFogKind {
     MOD_THICK,
     /** The camera is in water, lava or powder snow: the LODs take the game's fog. */
     FLUID,
-    /**
-     * Blindness, darkness, a thick fog asked that a mod made thicker, or a fog ending past the far plane:
-     * left alone.
-     */
+    /** The player has blindness or darkness: the LODs take the game's fog, which hides them (ADR-198). */
+    EFFECT,
+    /** A thick fog asked that a mod made thicker, or a fog ending past the far plane: left alone. */
     OTHER;
 
     /**
@@ -42,7 +41,7 @@ public enum TerrainFogKind {
             return THICK;
         }
         if (effect) {
-            return OTHER;
+            return EFFECT;
         }
         if (thickAsked) {
             return FogHandOff.isEdgeFog(end, farPlane) ? THICK_OPENED : OTHER;
@@ -60,7 +59,7 @@ public enum TerrainFogKind {
      */
     public boolean takenByLods(boolean moved) {
         return switch (this) {
-            case FLUID -> true;
+            case FLUID, EFFECT -> true;
             case THICK, THICK_OPENED, MOD_THICK -> !moved;
             case EDGE, OTHER -> false;
         };

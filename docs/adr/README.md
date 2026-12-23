@@ -43,8 +43,8 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [030](030-biome-blending-of-lod-tints.md) | Biome blending of LOD tints | 2026-10-16 | active |
 | [031](031-release-versions-and-channel.md) | Release versions and channel | 2026-10-16 | active |
 | [032](032-client-mode-as-built.md) | Client mode, as built | 2026-10-16 | active |
-| [033](033-lods-in-thick-dimension-fog.md) | LODs in thick dimension fog | 2026-10-16 | active, amended by 034, 179 |
-| [034](034-fog-distances-chosen-by-the-player.md) | Fog distances chosen by the player | 2026-10-16 | active, amended by 136, 179, 181, 183, 184 |
+| [033](033-lods-in-thick-dimension-fog.md) | LODs in thick dimension fog | 2026-10-16 | active, amended by 034, 179, 198 |
+| [034](034-fog-distances-chosen-by-the-player.md) | Fog distances chosen by the player | 2026-10-16 | active, amended by 136, 179, 181, 183, 184, 198 |
 | [035](035-naming-a-remote-world.md) | Naming a remote world | 2026-10-17 | active |
 | [036](036-shaped-blocks-drawn-as-their-boxes.md) | Shaped blocks drawn as their boxes | 2026-10-18 | active |
 | [037](037-terrain-not-generated-yet.md) | Terrain not generated yet: spike S6 and proposal | 2026-10-18 | active |
@@ -208,3 +208,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [195](195-a-seasons-mods-snow-on-the-lods-from-its-data-or-the-precipitation.md) | A seasons mod's snow on the LODs, from its data or the precipitation | 2026-12-14 | active |
 | [196](196-a-mods-fog-that-follows-the-render-distance-told-by-asking-the-game.md) | A mod's fog that follows the render distance, told by asking the game | 2026-12-14 | active |
 | [197](197-a-mods-fog-that-follows-the-render-distance-on-1-21-11-and-later.md) | A mod's fog that follows the render distance, on 1.21.11 and later | 2026-12-19 | active |
+| [198](198-the-lods-take-the-fog-of-blindness-and-darkness.md) | The LODs take the fog of blindness and darkness | 2026-12-23 | active |
