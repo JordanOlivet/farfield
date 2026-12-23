@@ -265,10 +265,17 @@ tasks.register('checkPython', Exec) {
     commandLine 'uvx', 'ruff@0.17.6', 'check', '.'
 }
 
+tasks.register('checkPythonTests', Exec) {
+    group = 'farfield'
+    description = 'Unit tests of the tools of dev/rehearsal: no game, no network once uv has cached Pillow.'
+    commandLine 'uv', 'run', '--no-project', '--python', '>=3.12', '--with', 'pillow==12.2.0',
+            'python', '-B', '-m', 'unittest', 'discover', '-s', 'dev/rehearsal/tests', '-t', 'dev/rehearsal'
+}
+
 // The engine's tests and the 1.21.1 common node's compilation run Error Prone (ADR-188) over
 // api, core and the shared Minecraft-facing code; CI's build compiles the other nodes.
 tasks.register('projectCheck') {
     group = 'farfield'
-    description = "The project's check: static analysis, the engine's unit tests, the file size ratchet, the ADR numbers, white space hygiene, the roadmap."
-    dependsOn ':core:test', ':common:1.21.1:compileJava', 'checkPython', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace', 'checkRoadmap'
+    description = "The project's check: static analysis, the unit tests of the engine and of the Python tools, the file size ratchet, the ADR numbers, white space hygiene, the roadmap."
+    dependsOn ':core:test', ':common:1.21.1:compileJava', 'checkPython', 'checkPythonTests', 'checkFileSizes', 'checkAdrNumbers', 'checkWhitespace', 'checkRoadmap'
 }

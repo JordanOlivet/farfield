@@ -6,7 +6,9 @@ category: minecraft-modding
 
 # Load another mod's jar beside Farfield in a dev run
 
-Keep the other mod's jar in the scratchpad and add it to the run through a test-only Gradle init script passed with `-I`. Never commit the script, and never copy the jar into the repository.
+Use the tool first: `uv run dev/rehearsal/mod-check.py run <scene.cmd> <loader>:<mc>... --kit <dir>` runs one client per pair with the kit's jars, puts the run dir back and reports (R-38, 2026-12-23). A kit is a folder of `runs/` with `<loader>-<mc>/mods/*.jar`, and when needed `config/`, `shaderpacks/` and `versions.properties` (`neoforge_version`, `fabric_loader_version`, ... for that run only); fill `mods/` with `dev/rehearsal/fetch-mods.py` (`latest`, `--strip-logo`). `--server` adds a dev server the client joins, `--production` runs the Forge 1.20.1 production client. The tool does the remapping of a Forge dev run, the version pins and the restore described below; the bullets stay for what a mod itself needs, and for a run by hand.
+
+By hand: keep the other mod's jar in the scratchpad and add it to the run through a test-only Gradle init script passed with `-I`. Never commit the script, and never copy the jar into the repository.
 
 - The script adds a `flatDir` repository to the loader project and a `modRuntimeOnly` dependency on the jar's `group:name:version`. Written for `:forge:1.20.1` on 2026-11-30 (`p.path == ':forge:1.20.1'`); Forge 1.20.1 is the only Forge node.
 - Pick the jar whose file name holds the loader and the Minecraft version under test. A jar of another loader does not load.
