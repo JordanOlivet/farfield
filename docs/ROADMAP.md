@@ -22,7 +22,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [x] R-29.3 Antarchy: the preview's surface rules (R-27, PR #27) on NeoForge and Fabric 1.21.1, NeoForge 26.1.2 and Forge 1.20.1; Elythia's fog (R-26, R-34) on NeoForge 1.21.1, NeoForge and Fabric 26.1.2 and 26.3, and on Fabric 1.21.1 and Forge 1.20.1 for the first time
   - [x] R-29.4 Fog (PR #30): the ten pairs it shares with Farfield, and Fog with BCLib on Fabric 1.21.1
   - [x] R-29.5 Nether Overworld (PR #31): the Nether's thick fog on Forge 1.20.1, Fabric 1.20.1, NeoForge and Fabric 1.21.1, Fabric 26.2 and 26.3
-  - [ ] R-29.6 Iris 1.12 (PR #33): no crash with a shader pack on 26.3, Fabric and NeoForge
+  - [x] R-29.6 Iris 1.12 (PR #33): no crash with a shader pack on 26.3, Fabric and NeoForge
   - [ ] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib and Living Horizons, on the pairs of their last test; BCLib also on NeoForge 1.21.1 and on the 26.x versions it ships for, never run there with these fog changes
 
 ## v1.5.0
