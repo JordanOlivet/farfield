@@ -253,8 +253,7 @@ public final class TerrainFog {
             RenderSystem.setShaderFogEnd(FogHandOff.scaledEnd(end, farPlaneDistance, distance, reach));
         }
         // A fog that follows the render distance keeps its shape: the LODs take the game's fog as it is.
-        LodRenderer.setFogState(pushOut || scaled,
-                followed || fluid || (modThick && !scaled) || (thick && !pushOut), shouldCreateFog);
+        LodRenderer.setFogState(pushOut || scaled, followed || kind.takenByLods(pushOut || scaled), shouldCreateFog);
         log(followed, kind == TerrainFogKind.THICK_OPENED, scaled, pushOut, modThick, thick, fluid, effect,
                 shouldCreateFog, start, end, farPlaneDistance, RenderSystem.getShaderFogStart(),
                 RenderSystem.getShaderFogEnd());
