@@ -18,4 +18,6 @@ Run the dev servers one at a time, never in parallel, and gate each launch on no
 7a. Production jars are a separate row set from dev runs. On Fabric, run the built jars on production servers (intermediary names, no dev mappings) for at least the versions the jar ships to; dev runs do not prove the runtime names of the production jar. Put the production runs in the journal's verified list and the dev-only pairs in "Not verified" with the reason.
 8. A fix that answers another mod's case is proven as an A/B on each pair: run the pair without the fix, then with it, on the same world, and put both summary lines in the row. Both lines matching with no warning and no mixin failure is the proof that the fix costs nothing where its case is absent. Restate "not verified" for the combinations never run (for example both fixes together on the current commits) until a run covers them.
 
+A series of clients rather than servers, or a server with a client that joins it: `dev/rehearsal/mod-check.py` (its `--help`), which gates each launch, restores the run dirs and reports by itself.
+
 Mod jars loaded beside Farfield: see `farfield-other-mod-dev-run`.
