@@ -3,6 +3,8 @@ package io.lakio.farfield.core.render;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TerrainFogKindTest {
 
@@ -88,5 +90,27 @@ class TerrainFogKindTest {
     @Test
     void aThickFogAskedThatAModMadeThickerIsLeftAlone() {
         assertEquals(TerrainFogKind.OTHER, TerrainFogKind.of(2.0F, 30.0F, FAR, false, true, false));
+    }
+
+    @Test
+    void theLodsTakeAFluidsFogAndTheThickFogsNotMovedOut() {
+        assertTrue(TerrainFogKind.FLUID.takenByLods(false));
+        assertTrue(TerrainFogKind.THICK.takenByLods(false));
+        assertTrue(TerrainFogKind.THICK_OPENED.takenByLods(false));
+        assertTrue(TerrainFogKind.MOD_THICK.takenByLods(false));
+    }
+
+    @Test
+    void theLodsKeepTheirOwnFogOnceTheGamesMovedOut() {
+        assertFalse(TerrainFogKind.EDGE.takenByLods(true));
+        assertFalse(TerrainFogKind.THICK.takenByLods(true));
+        assertFalse(TerrainFogKind.THICK_OPENED.takenByLods(true));
+        assertFalse(TerrainFogKind.MOD_THICK.takenByLods(true));
+    }
+
+    @Test
+    void theLodsKeepTheirOwnFogUnderTheEdgesFogAndOneLeftAlone() {
+        assertFalse(TerrainFogKind.EDGE.takenByLods(false));
+        assertFalse(TerrainFogKind.OTHER.takenByLods(false));
     }
 }

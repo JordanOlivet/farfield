@@ -52,4 +52,17 @@ public enum TerrainFogKind {
         }
         return end < farPlane ? MOD_THICK : OTHER;
     }
+
+    /**
+     * Whether the LODs take the game's fog as it is, in the place of their own far fog.
+     *
+     * @param moved the fog was moved out, or scaled, to the LOD fog distance
+     */
+    public boolean takenByLods(boolean moved) {
+        return switch (this) {
+            case FLUID -> true;
+            case THICK, THICK_OPENED, MOD_THICK -> !moved;
+            case EDGE, OTHER -> false;
+        };
+    }
 }
