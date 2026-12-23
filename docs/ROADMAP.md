@@ -47,6 +47,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
 - [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
 - [ ] R-25 The shader pack LODs with Iris 1.12 and later (26.3), whose new sampler and uniform API Farfield's hooks do not support: they stay off there (PR #33); until then the LODs are still drawn under the pack, unseen, about 0.5 ms a frame on the render thread and 0.2 ms on the GPU at 854x480 (R-29.6)
+- [ ] R-35 A mod's fog that thickens slowly past 90 % of the far plane (Living Horizons on 1.21.1): Farfield then keeps it at the edge of the game's terrain and the LODs should go behind it, read in a log and not seen yet; the rule is ADR-181's (journal 2026-12-19-release-1.4.0, R-29.7)
 
 ## Dropped
 
