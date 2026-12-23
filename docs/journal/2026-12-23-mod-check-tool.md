@@ -48,3 +48,9 @@
 
 - `shader-pack.cmd` through the tool, and `--production` past its time limit.
 - A kill while the game itself runs: only the Gradle build was cut.
+- Also run before the last changes only: the server and the two Forge modes (see "Verified").
+
+## Closed (2026-12-24)
+
+- Merged by rebase as `eace61a1` (PR #42, CI green with the 50 Python tests, one of them skipped there: it ends a real Windows process). `7f8e4f27` completes the skill with where Forge names its mods.
+- The two folders of the retests' scripts and their handoff notes are deleted, on the user's word. Kept on this machine, outside the repository: the script that tags a release once its CI is green and follows its publication.
