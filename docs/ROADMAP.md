@@ -4,7 +4,38 @@ All of Farfield's planned work, in order: one section per coming version, then "
 
 States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (with the reason).
 
-## v1.4.0
+## v1.5.0
+
+- [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
+- [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
+- [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
+- [ ] R-37 Rehearsal's `wait stable` often never settles on 26.x and on NeoForge 1.21.1, with nothing meshing and nothing wanted in view: find whether the cause is Farfield's state or Rehearsal's test of it (journal 2026-12-19-release-1.4.0)
+- [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
+- [ ] R-25 The shader pack LODs with Iris 1.12 and later (26.3), whose new sampler and uniform API Farfield's hooks do not support: they stay off there (PR #33); until then the LODs are still drawn under the pack, unseen, about 0.5 ms a frame on the render thread and 0.2 ms on the GPU at 854x480 (R-29.6)
+- [ ] R-35 A mod's fog that thickens slowly past 90 % of the far plane (Living Horizons on 1.21.1): Farfield then keeps it at the edge of the game's terrain and the LODs should go behind it, read in a log and not seen yet; the rule is ADR-181's (journal 2026-12-19-release-1.4.0, R-29.7)
+- [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows ; a shader pack at a very long draw distance (Photon), never tried, is checked there (plan: plans/milestone-2.md, C.2)
+- [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
+- [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
+
+## Not scheduled
+
+- [~] R-1 Custom clouds behind the LODs (#9)
+  - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
+  - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
+  - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
+- [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
+- [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
+- [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
+
+## Dropped
+
+- [-] R-5 The preview built by a dedicated server: the faint grid lines on frozen sea (plan: plans/milestone-2.md, B.3): the lines were never seen again; a new subject if they show again
+
+## Released
+
+Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Releases, `docs/releases/` and the plans of `docs/plans/`.
+
+## v1.4.0 (2026-12-23, tag v1.4.0)
 
 - [~] R-23 Exotic Worlds: the LODs and the preview on a world that wraps around (#20, plan: plans/exotic-worlds.md)
 - [x] R-24 The LODs' biome tints follow a seasons mod's grass and foliage colors as the season changes (Ecliptic Seasons), a user's request
@@ -25,39 +56,8 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [x] R-29.5 Nether Overworld (PR #31): the Nether's thick fog on Forge 1.20.1, Fabric 1.20.1, NeoForge and Fabric 1.21.1, Fabric 26.2 and 26.3
   - [x] R-29.6 Iris 1.12 (PR #33): no crash with a shader pack on 26.3, Fabric and NeoForge
   - [x] R-29.7 Mods made compatible before 1.4.0 whose fog path these subjects change: BCLib on Fabric 1.20.1, 1.21.1, 26.1.2, 26.2 and 26.3 and NeoForge 26.3 (it has no NeoForge 1.21.1 build), Living Horizons on NeoForge 1.21.1 and 26.3 and Fabric 26.3
-
-## v1.5.0
-
-- [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
-- [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
-- [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
-- [ ] R-37 Rehearsal's `wait stable` often never settles on 26.x and on NeoForge 1.21.1, with nothing meshing and nothing wanted in view: find whether the cause is Farfield's state or Rehearsal's test of it (journal 2026-12-19-release-1.4.0)
-
-## Not scheduled
-
-- [~] R-1 Custom clouds behind the LODs (#9)
-  - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
-  - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
-  - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
-- [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
 - [x] R-3 Living Horizons 1.14.x on 26.3, once its author fixes its shader: 1.14.3 enters the world on NeoForge and Fabric 26.3 with no shader error, and the LODs take its fog (2026-12-19, journal 2026-12-19-mod-fog-follows-render-distance-26x; ticked on the user's word)
-- [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
-- [ ] R-8 Farfield's own shader pack contract: packs with neither contract, LOD shadows (plan: plans/milestone-2.md, C.2)
-- [ ] R-9 A cheap preview beyond 4,096 blocks (plan: plans/milestone-2.md, E.2)
-- [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
-- [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
-- [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
-- [ ] R-22 `NoisePreview` (1,801 lines) and `StreamClient` (1,025) split below the 600-line threshold, a refactoring with no behavior change
-- [ ] R-25 The shader pack LODs with Iris 1.12 and later (26.3), whose new sampler and uniform API Farfield's hooks do not support: they stay off there (PR #33); until then the LODs are still drawn under the pack, unseen, about 0.5 ms a frame on the render thread and 0.2 ms on the GPU at 854x480 (R-29.6)
-- [ ] R-35 A mod's fog that thickens slowly past 90 % of the far plane (Living Horizons on 1.21.1): Farfield then keeps it at the edge of the game's terrain and the LODs should go behind it, read in a log and not seen yet; the rule is ADR-181's (journal 2026-12-19-release-1.4.0, R-29.7)
-
-## Dropped
-
-- [-] R-5 The preview built by a dedicated server: the faint grid lines on frozen sea (plan: plans/milestone-2.md, B.3): the lines were never seen again; a new subject if they show again
-
-## Released
-
-Versions released before this roadmap, up to 1.3.0 (2026-12-01): the GitHub Releases, `docs/releases/` and the plans of `docs/plans/`.
+- [x] R-9 A cheap preview beyond 4,096 blocks: done since 2026-11-11, the preview reaches the world border (ADR-126, ADR-133, ADR-136, ADR-138; plan: plans/milestone-2.md, E.2)
 
 ## v1.3.2 (2026-12-06, tag v1.3.2)
 
