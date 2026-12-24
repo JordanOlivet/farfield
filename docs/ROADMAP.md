@@ -8,7 +8,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 - [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
-- [ ] R-18 The preview and the LODs in every dimension, set aside by the user (#3, plan: plans/milestone-2.md, G.4)
+- [ ] R-18 The preview and the LODs in every dimension: the Nether first, and with it the modded dimensions under a ceiling, such as Antarchy's Thoraxis and Cavaryn (#3, plan: plans/milestone-2.md, G.4)
 - [ ] R-37 Rehearsal's `wait stable` often never settles on 26.x and on NeoForge 1.21.1, with nothing meshing and nothing wanted in view: find whether the cause is Farfield's state or Rehearsal's test of it (journal 2026-12-19-release-1.4.0)
 - [~] R-4 26.x: Sodium 0.9, Iris 1.11, a real install, and the store text on what was not tested (plan: plans/milestone-2.md, H.8)
 - [ ] R-25 The shader pack LODs with Iris 1.12 and later (26.3), whose new sampler and uniform API Farfield's hooks do not support: they stay off there (PR #33); until then the LODs are still drawn under the pack, unseen, about 0.5 ms a frame on the render thread and 0.2 ms on the GPU at 854x480 (R-29.6)
