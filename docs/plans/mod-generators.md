@@ -1,0 +1,77 @@
+# The preview on a mod's own generator (R-39)
+
+Status: accepted by the user on 2026-12-26.
+
+Goal: in a world whose terrain comes from a mod's own generator, the preview reaches the quality it has in the overworld: the right heights, ground, vegetation and villages. Asked in issue #43 for Archipelago World (NeoForge 1.21.1). Nothing here names that mod: every step goes through methods of the game that a generator overrides.
+
+Legend: `[ ]` todo · `[~]` in progress (the text says what remains) · `[x]` done and verified · `[-]` dropped (with the reason).
+
+## What was found (2026-12-26)
+
+Read from the mod's published jar (MIT licence, no public repository) and from Farfield's code. Not reproduced in the game yet.
+
+- The mod's generator extends the game's noise generator, so `PreviewDimension.refusal` accepts it, but it fills its chunks from an algorithm of its own. The preview reads the noise router, which that generator ignores: it draws a terrain the world never has, under the mod's biomes.
+- The generator answers `getBaseHeight` from its own terrain. It also changes the ground after the surface rules (`buildSurface`), and thins the vegetation after the features (`applyBiomeDecoration`).
+- Its villages use a structure placement of its own. `PreviewVillages` reads the game's random spread only.
+- Cost of its terrain, measured outside the game on one seed, with settings close to its defaults: 0.7 to 9 us a sample, against 25 to 42 us for the preview's own search (ADR-133). Five threads gave the same 40 tiles as one. The 4-block grid is off by 0.1 block on average.
+- Water above the sea covers about 0.4 % of its land.
+- It also has a sky mode, of floating islands: `getBaseHeight` gives their top only, `getBaseColumn` their underside too, and there is no sea under them. Not measured.
+
+## Approach
+
+A generator is "its own" when its class overrides the game's terrain fill. For such a generator the preview asks the generator instead of the noise. The game's own generator keeps today's path, unchanged.
+
+The method names differ between loaders at run time, so the override is recognized by the shape of its parameters, as `OwnMethods` does for the surface rules. An override may also just call the game's and add to it: A.2 therefore compares the two heights on a few columns, and keeps today's path when they agree.
+
+## Decisions
+
+- [x] D.1 Decided 2026-12-26: A and B ship in 1.5.0, C too if its comparison with real chunks is good.
+- [x] D.2 Decided 2026-12-26: a generator that fills its own terrain but gives no usable height (not overridden, or too slow) gets no preview in that dimension, with the reason in the log, rather than a false terrain.
+- [x] D.3 Decided 2026-12-26: water above the sea and stacked layers (an island over a ground) go to R-18. Both change the tile format, so it changes once. On floating islands that water can be a much larger share than the 0.4 % measured here.
+
+## Steps
+
+### A. The right terrain (fixes the issue)
+
+- [ ] A.1 Extraction, no behavior change: the surface search leaves `NoisePreview` (1,801 lines, in the ratchet) for a class of its own. Part of R-22.
+- [ ] A.2 Recognize a generator with its own terrain, time its `getBaseHeight` when the dimension opens, and log one line that says which path the dimension takes and why.
+- [ ] A.3 Heights from the generator at every tile level, for the tiles, the villages and the biome samples.
+- [ ] A.4 Tiles built from another source of terrain are built again: the preview folder records its source, and only a dimension whose source changed is dropped. No format bump, so no other world rebuilds its tiles.
+- [ ] A.5 Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
+- [ ] A.6 The sea only where the generator lays one: today the preview fills everything under the sea level with water, which would draw a false sea under a sky world.
+- [ ] A.7 Villages from any structure placement, asked chunk by chunk when it is not the game's random spread.
+
+### B. The ground
+
+- [ ] B.1 Extraction, no behavior change: the stand-in ground leaves `PreviewFeatures` (1,342 lines, in the ratchet).
+- [ ] B.2 When the generator overrides `buildSurface`, level-0 tiles run that method on the stand-in chunk, with the stand-in region and the noise chunk prepared beforehand, so nothing asks the real world for structures. A failure falls back to the rules alone and is logged once.
+- [ ] B.3 Coarse tiles: levels 1 and 2 follow, since their ground is measured on level-0 tiles. From level 3 the rules run alone, and the difference is measured.
+
+### C. The vegetation
+
+- [ ] C.1 When the generator overrides `applyBiomeDecoration`, call that method on the stand-in region. A mixin on the game's own method runs the preview's decoration in its place when the region is the stand-in one, so the cost guard, the excluded features and "no structures" still hold, and the mod's thinning runs after it. A block it removes already disappears from the tile.
+- [ ] C.2 A failure in the mod's part keeps the features already placed, and is logged once.
+
+### E. Proof and docs
+
+- [ ] E.1 Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
+- [ ] E.2 The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
+- [ ] E.3 Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
+- [ ] E.4 The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
+- [ ] E.5 Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
+- [ ] E.6 An ADR for the rule (the generator is asked, never a list of mods), the listing's line, the reply on #43 for the user to post.
+
+Pull requests: A alone, then B, then C, one after the other.
+
+## What stays different
+
+- As in the overworld today: no overhangs or ravines, and villages of approximate houses.
+- Until R-18 (D.3): no lakes and rivers above the sea, and a tile holds its highest layer only, so a ground under a floating island is not drawn.
+- Generators that do not extend the game's noise generator stay without preview. That is R-18's subject (milestone-2, G.4).
+
+## Risks
+
+- C.1 is the most fragile step: another mod may hook the same method. If it does not hold, A and B stand without it and the preview shows more trees than the world.
+- A generator may not support calls from several threads. Archipelago World's terrain does; its biome source was not measured.
+- A mod may let the player change its settings on an existing world. The tiles then stay as they were built until the preview is rebuilt.
+- R-18 and R-22 touch the same files: A.1 and B.1 go in before either starts.
