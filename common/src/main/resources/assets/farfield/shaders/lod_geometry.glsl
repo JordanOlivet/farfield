@@ -38,6 +38,7 @@ const uint BOX_OFFSET = 19u;
 uniform ivec3 u_cameraBlock;
 uniform vec3 u_cameraFrac;
 uniform bool u_translucent; // translucent pass (water, glass, ice)
+uniform int u_seaLevel;     // the first free block above the dimension's sea
 
 // Inset of a plant's diagonals in its voxel, as vanilla's cross model (0.8 to 15.2 sixteenths).
 const float CROSS_INSET = 0.05;
@@ -146,6 +147,13 @@ LodCorner lodCorner(uint sectionIndex, uint vertexId) {
             // Fluids also lose the last ninth of a block, in blocks, as on level 0:
             // the sea surface lies at the same height on every level.
             if (u_translucent) {
+                // A fill is rounded up to an eighth of the voxel: from level 4 on, a sea at
+                // 63 stood a block above the finer level beside it, and the view passed
+                // through that gap on the seam to the unlit sea floor (black dotted lines).
+                float aboveSea = float(s.originLevel.y - u_seaLevel) + p.y * scale;
+                if (aboveSea > 0.0 && aboveSea < scale / 8.0) {
+                    p.y -= aboveSea / scale;
+                }
                 float height = uintBitsToFloat(colors[material * COLOR_STRIDE + HEIGHT_OFFSET]);
                 if (height < 1.0) {
                     p.y -= (1.0 - height) / scale;
