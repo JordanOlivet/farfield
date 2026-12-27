@@ -474,7 +474,7 @@ public final class PreviewVoxels {
                     }
                     int material;
                     int blocks;
-                    if (bottom < height) {
+                    if (bottom < height && !(water >= 0 && PreviewSea.coversGround(height, sea, bottom, s))) {
                         blocks = Math.min(s, height - bottom);
                         if (height - 1 < bottom + s) {
                             // A dug column's floor is the ground the lake laid bare: the filler.
