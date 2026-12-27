@@ -99,14 +99,28 @@ final class FeatureSandbox implements WorldGenLevel {
      *                    and biomes set, at a status before features (its world-gen heightmaps kept)
      */
     FeatureSandbox(ServerLevel level, LongFunction<ChunkAccess> chunkSource) {
+        this(level, chunkSource, null);
+    }
+
+    /** With {@code biomes} as the world's biome lookup; null: the stand-in chunks' own. */
+    FeatureSandbox(ServerLevel level, LongFunction<ChunkAccess> chunkSource, @Nullable BiomeManager biomes) {
         this.level = level;
         this.generator = level.getChunkSource().getGenerator();
         this.chunkSource = chunkSource;
-        this.biomeManager = new BiomeManager(this, BiomeManager.obfuscateSeed(level.getSeed()));
+        this.biomeManager = biomes != null ? biomes
+                : new BiomeManager(this, BiomeManager.obfuscateSeed(level.getSeed()));
         ChunkGeneratorAccessor accessor = (ChunkGeneratorAccessor) generator;
         this.steps = accessor.farfield$featuresPerStep().get();
         this.settings = accessor.farfield$generationSettingsGetter();
         this.world = SandboxRegion.over(this, level);
+    }
+
+    /** The world with {@code chunk} alone in it, at its center: what a generation step of that chunk is given. */
+    WorldGenLevel only(ChunkAccess chunk) {
+        chunks.clear();
+        decorating = chunk.getPos();
+        chunks.put(ChunkPos.asLong(Mc.chunkX(decorating), Mc.chunkZ(decorating)), chunk);
+        return world;
     }
 
     /** The chunk whose features run now. */

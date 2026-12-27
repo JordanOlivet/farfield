@@ -54,6 +54,8 @@ final class PreviewGround {
     /** The generator's surface rules lay the ground; null: the tile's guessed tops (another generator, or a failure). */
     private NoiseBasedChunkGenerator surface;
     private net.minecraft.world.level.biome.BiomeManager surfaceBiomes;
+    /** The surface step of a generator with its own terrain, in place of the rules alone; null: the rules alone. */
+    private GeneratorSurface own;
     /** The biome source's biomes by quart, for the surface rules: each sampled once a tile. */
     private final Long2ObjectOpenHashMap<net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome>> quarts =
             new Long2ObjectOpenHashMap<>();
@@ -100,6 +102,7 @@ final class PreviewGround {
             // (grass lines across a gravel beach, ADR-104).
             this.surfaceBiomes = new SurfaceInputs.SurfaceBiomes(this::quartBiome,
                     net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(level.getSeed()));
+            this.own = GeneratorSurface.of(level, noise, surfaceBiomes, fluid, seaLevel);
         }
     }
 
@@ -149,6 +152,11 @@ final class PreviewGround {
      * guessed tops from then on.
      */
     void surfaceChunk(int chunkX, int chunkZ, int[] heights, int lowest, BlockState below) {
+        if (own != null) {
+            // The whole step, not a column at a time: nothing tells which columns the generator changes.
+            standInChunk(chunkX, chunkZ, heights, lowest, below);
+            return;
+        }
         if (!columnsTried) {
             columnsTried = true;
             columns = SurfaceColumns.create(level, surface, noiseChunk(chunkX, chunkZ), surfaceBiomes::getBiome,
@@ -268,7 +276,13 @@ final class PreviewGround {
             long r0 = System.nanoTime();
             readCells(ground, heights);
             readCellsNanos += System.nanoTime() - r0;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
+            if (own != null) {
+                own.failed(e);
+                own = null;
+                surfaceChunk(chunkX, chunkZ, heights, lowest, below);
+                return;
+            }
             if (SURFACE_FAILED.add(level.dimension().location().toString())) {
                 Farfield.LOG.warn("Noise preview of {}: the surface rules failed in the preview's stand-in"
                         + " world; tops guessed from the biomes from now on", level.dimension().location(), e);
@@ -333,6 +347,10 @@ final class PreviewGround {
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void layGround(ProtoChunk chunk) {
+        if (own != null) {
+            own.lay(chunk);
+            return;
+        }
         //? if >=26.3 {
         /*// 26.3 (ADR-171): the material rules run column by column on the stand-in, as for the cells.
         layGroundByColumns(chunk);

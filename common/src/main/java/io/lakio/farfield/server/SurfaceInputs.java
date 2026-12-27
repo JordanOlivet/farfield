@@ -31,6 +31,17 @@ final class SurfaceInputs {
     @SuppressWarnings({"unchecked", "rawtypes"})
     static NoiseChunk surfaceNoise(ServerLevel level, NoiseBasedChunkGenerator surface, BlockState fluid,
                                    int seaLevel, int chunkX, int chunkZ) {
+        return noise(level, surface, fluid, seaLevel, chunkX, chunkZ, false);
+    }
+
+    /** The same with the game's estimate of the preliminary surface, for {@link GeneratorSurface}. */
+    static NoiseChunk estimatingNoise(ServerLevel level, NoiseBasedChunkGenerator surface, BlockState fluid,
+                                      int seaLevel, int chunkX, int chunkZ) {
+        return noise(level, surface, fluid, seaLevel, chunkX, chunkZ, true);
+    }
+
+    private static NoiseChunk noise(ServerLevel level, NoiseBasedChunkGenerator surface, BlockState fluid,
+                                    int seaLevel, int chunkX, int chunkZ, boolean estimates) {
         //? if >=26.3 {
         /*return null; // 26.3: the material rules read the densities themselves (SurfaceColumns)
         *///?} else {
@@ -41,7 +52,10 @@ final class SurfaceInputs {
             Aquifer.FluidStatus sea = new Aquifer.FluidStatus(seaLevel,
                     fluid != null ? fluid : Blocks.AIR.defaultBlockState());
             Beardifier none = Mc.emptyBeardifier();
-            return new SurfaceNoise(16 / clamped.getCellWidth(), random, chunkX << 4, chunkZ << 4, clamped,
+            return estimates
+                    ? new NoiseChunk(16 / clamped.getCellWidth(), random, chunkX << 4, chunkZ << 4, clamped,
+                    none, noiseSettings, (x, y, z) -> sea, Blender.empty())
+                    : new SurfaceNoise(16 / clamped.getCellWidth(), random, chunkX << 4, chunkZ << 4, clamped,
                     none, noiseSettings, (x, y, z) -> sea, level.getMinBuildHeight());
         }
         //?}
