@@ -509,7 +509,7 @@ public final class PreviewVoxels {
                         // floor takes the light of the water in front of it): its highest block's.
                         // A ground voxel filled only partly lights the faces seen above its fill
                         // (a neighbor's side): the water's light too, not full light.
-                        section.skyLight().set(i, vy, k, seaSkyLight(Math.min(bottom + s, sea) - 1, sea, bottom + s > sea));
+                        section.skyLight().set(i, vy, k, PreviewSea.skyLight(Math.min(bottom + s, sea) - 1, sea, bottom + s > sea));
                     }
                 }
                 if (level == 0 && shown.plants() && top == tile.plantGround() && top >= 0 && (water < 0 || height >= sea)
@@ -540,7 +540,7 @@ public final class PreviewVoxels {
             }
         }
         if (section != null) {
-            seaLight(section, seas, oy, s, layerAxis, layerIndex);
+            PreviewSea.light(section, seas, oy, s, layerAxis, layerIndex);
         }
         if (layerAxis < 0 && !far) {
             // Layers only hide a neighbor's water faces: trees there are left out (a
@@ -1428,48 +1428,6 @@ public final class PreviewVoxels {
     }
 
     /**
-     * Gives every voxel under a preview sea, ground and the hollows under it
-     * included, the light of the water at its depth. Ground and hollows are
-     * never meant to be seen, but a face beside them still takes their light:
-     * left at full light, the side of a coarse column standing over the finer
-     * terrain beside it, on the seam between two levels, lit far brighter
-     * than the sea floor around (light specks along the seam, coming and going
-     * as the camera moves).
-     */
-    private static void seaLight(LodSection section, int[] seas, int oy, int s, int layerAxis, int layerIndex) {
-        for (int k = 0; k < S; k++) {
-            if (layerAxis == 2 && k != layerIndex) {
-                continue;
-            }
-            for (int i = 0; i < S; i++) {
-                int sea = seas[k * S + i];
-                if (sea == NONE || layerAxis == 0 && i != layerIndex) {
-                    continue;
-                }
-                for (int vy = 0; vy < S; vy++) {
-                    int bottom = oy + vy * s;
-                    if (bottom >= sea) {
-                        break;
-                    }
-                    if (layerAxis == 1 && vy != layerIndex) {
-                        continue;
-                    }
-                    section.skyLight().set(i, vy, k, seaSkyLight(Math.min(bottom + s, sea) - 1, sea, bottom + s > sea));
-                }
-            }
-        }
-    }
-
-    /**
-     * Sky light of block {@code y} of a sea whose first free block is {@code
-     * sea}: 14 in the top block, one less per block down. {@code withAir}: the
-     * voxel also holds air above the sea, whose full light the mip rule keeps.
-     */
-    static int seaSkyLight(int y, int sea, boolean withAir) {
-        return withAir ? 15 : Math.max(0, 15 - (sea - y));
-    }
-
-    /**
      * The lower of a column's height and a neighbor's: a real neighbor's
      * ground, else its preview footprint's lowest block ({@code low}); a
      * neighbor without either is ignored.
@@ -1506,7 +1464,7 @@ public final class PreviewVoxels {
                 // The preview's land faces show against the fluid mask (it hides only water
                 // faces) and take its light: the real fluid's, not full light (light bands
                 // where the preview meets real sea).
-                section.skyLight().set(i, vy, k, seaSkyLight(Math.min(bottom + s, top) - 1, top, bottom + s > top));
+                section.skyLight().set(i, vy, k, PreviewSea.skyLight(Math.min(bottom + s, top) - 1, top, bottom + s > top));
             }
         }
         return section;
