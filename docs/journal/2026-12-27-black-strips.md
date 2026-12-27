@@ -73,3 +73,7 @@ An agent without this session's context read the diff. Fixed: the lowest voxel o
 
 - A shader pack, and the other loaders and versions in a client: the shaders and the voxels are the same source, only compiled there.
 - Two dashes of about five pixels at the horizon, not looked for: one east, one far south.
+
+## Closed
+
+Merged on 2026-12-27 as #45 (`11c46744` the strips, `5b08ad57` the sea's height, `1b4d9dfa` after the review), the user having seen the captures and the comparison with the real terrain. Two subjects found go to the roadmap: R-42, the render thread's time, and R-43, the flat land drawn as sea.
