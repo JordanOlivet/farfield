@@ -29,6 +29,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)
+- [ ] R-41 `mod-check.py` calls a run clean although the game refused the scene's commands: a world made by a dedicated server allows none, so every teleport failed and all the captures showed the same place (journal 2026-12-26-mod-generators)
 
 ## Dropped
 
