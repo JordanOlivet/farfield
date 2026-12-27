@@ -61,7 +61,7 @@ NeoForge 1.21.1, `mod-check.py` with the mod's jar, copies of the dev server's w
 | Islands over a sea (`sky_islands`), 750, 750 | the island is drawn as a tower down to the sea; the real one floats | 6.46 % |
 
 - The tower: the stored undersides are right (193 floating samples at level 0), but the mesh takes a column down solid as soon as one sample of its place goes down solid, so the ring of cells between the island and the seabed closes it. Letting the island float there would show a hole in the sea under it, since a sample holds one layer. It goes to R-18 with the second layer. The mode is off in the mod's own preset.
-- Black strips along distant coasts, in the preview: seen as well in the game's own overworld with the code before this change (test world, 208, 230, 2700). Not looked into here.
+- Black strips along distant coasts, in the preview: seen as well in the game's own overworld with the code before this change (test world, 208, 230, 2700). Not looked into here: R-40.
 - A first series was worthless: the worlds came from a dedicated server, without commands, so every teleport was refused and the tool still said "clean". The captures gave it away. `allowCommands` was set in the copies.
 
 ## Not verified
