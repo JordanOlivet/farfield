@@ -2,6 +2,7 @@ package io.lakio.farfield.core.util;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.function.Predicate;
 
 /**
@@ -46,6 +47,21 @@ public final class OwnMethods {
             return found;
         }
         return ownCount == 1 ? own : null;
+    }
+
+    /**
+     * Whether {@code type}, or a class between it and {@code base}, declares
+     * an instance method of that {@code shape}: it overrides {@code base}'s.
+     */
+    public static boolean overridden(Class<?> type, Class<?> base, Predicate<Method> shape) {
+        for (Class<?> c = type; c != null && c != base; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) && !Modifier.isPrivate(m.getModifiers()) && shape.test(m)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean addedByMixin(Method m) {

@@ -99,11 +99,16 @@ final class SurfaceSpike {
 
         var settings = generator.generatorSettings().value();
         int seaLevel = generator.getSeaLevel();
-        boolean sea = !settings.defaultFluid().isAir();
         var biomes = generator.getBiomeSource();
         var sampler = Mc.climateSampler(level.getChunkSource().randomState());
-        PreviewFeatures stand = new PreviewFeatures(level, biomes, sampler, sea ? settings.defaultFluid() : null,
-                seaLevel, null, StreamServer.settings(), new PreviewTile(), 0, 0, (x, z) -> false, null);
+        PreviewDimension preview = PreviewDimension.open(level, null).orElse(null);
+        boolean sea = preview != null ? preview.fluid != null : !settings.defaultFluid().isAir();
+        int[] offs = new int[3]; // columns by how far the preview's height is: over 0, 2 and 8 blocks
+        long off = 0;
+        int worst = 0;
+        PreviewFeatures stand = new PreviewFeatures(level, biomes, sampler,
+                sea ? settings.defaultFluid() : null, seaLevel, null, StreamServer.settings(),
+                new PreviewTile(), 0, 0, (x, z) -> false, null);
 
         long realNanos = 0;
         int columns = 0;
@@ -128,6 +133,15 @@ final class SurfaceSpike {
                     for (int x = 0; x < 16; x++) {
                         // getHeight is the top block itself: the stand-in wants the first free block above.
                         heights[z * 16 + x] = real.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) + 1;
+                        if (preview != null) {
+                            int by = Math.abs(SurfaceSearch.surfaceAt(preview, (chunkX << 4) + x, (chunkZ << 4) + z)
+                                    - heights[z * 16 + x]);
+                            off += by;
+                            worst = Math.max(worst, by);
+                            offs[0] += by > 0 ? 1 : 0;
+                            offs[1] += by > 2 ? 1 : 0;
+                            offs[2] += by > 8 ? 1 : 0;
+                        }
                     }
                 }
                 ChunkAccess rules = stand.surfaced(chunkX, chunkZ, heights);
@@ -212,6 +226,12 @@ final class SurfaceSpike {
         report.accept(String.format(java.util.Locale.ROOT,
                 "surface rules %.2f ms a stand-in chunk; real chunks to surface %.1f ms each",
                 stand.surfaceNanos() / 1e6 / chunks, realNanos / 1e6 / chunks));
+        if (preview != null) {
+            report.accept(String.format(java.util.Locale.ROOT, "the preview's heights against the real chunks: off by"
+                            + " %.2f blocks on average, worst %d; %.1f %% of the columns off, %.1f %% by more than 2,"
+                            + " %.1f %% by more than 8", off / 256.0 / chunks, worst, offs[0] / 2.56 / chunks,
+                    offs[1] / 2.56 / chunks, offs[2] / 2.56 / chunks));
+        }
         report.accept("surface rules wrong: " + worst(rulesWrong));
         report.accept("guess wrong: " + worst(guessWrong));
         if (at != null) {

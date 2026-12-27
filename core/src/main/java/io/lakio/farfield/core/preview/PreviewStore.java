@@ -110,6 +110,23 @@ public final class PreviewStore {
         beforeWrite.run();
     }
 
+    /** Forgets every tile and deletes its file ({@link PreviewSource}). */
+    void clear() throws IOException {
+        List<Long> stored = List.copyOf(summaries.keySet());
+        summaries.clear();
+        levels = 0;
+        writes.incrementAndGet(); // a tile read before this is not cached after the lines below
+        viewSummaries.clear();
+        for (Map<Long, PreviewTile> decoded : List.of(cache, coarse)) {
+            synchronized (decoded) {
+                decoded.clear();
+            }
+        }
+        for (long spread : stored) {
+            Files.deleteIfExists(file(unspread(spread)));
+        }
+    }
+
     /** Tiles stored, every level. */
     public int size() {
         return summaries.size();
@@ -349,17 +366,12 @@ public final class PreviewStore {
                 return t;
             }
         }
-        if (!summaries.containsKey(spread(key))) {
-            return null;
-        }
-        PreviewTile t;
-        try {
-            t = PreviewTileFile.load(file(key));
-        } catch (java.nio.file.NoSuchFileException e) {
-            return null;
-        }
+        long before = writes.get();
+        PreviewTile t = load(level(key), tileX(key), tileZ(key));
         synchronized (coarse) {
-            coarse.put(spread(key), t);
+            if (t != null && writes.get() == before) {
+                coarse.put(spread(key), t);
+            }
         }
         return t;
     }

@@ -152,17 +152,16 @@ final class NoisePreview {
             List<ServerPlayer> players = level.players();
             String name = level.dimension().location().toString();
             boolean pregenHere = pregenOn && pregen.runningIn(name);
-            if (players.isEmpty() && !pregenHere) {
+            if (players.isEmpty() && !pregenHere && !pregen.checks(name)) {
                 continue;
             }
-            Optional<PreviewDimension> d = dimensions.computeIfAbsent(level.dimension(),
-                    k -> PreviewDimension.open(level));
-            LodLevel lod = d.isEmpty() ? null : pipeline.level(level);
-            if (lod == null) {
+            LodLevel lod = pipeline.level(level);
+            PreviewDimension dim = dimensions.computeIfAbsent(level.dimension(),
+                    k -> PreviewDimension.open(level, lod == null ? null : lod.world())).orElse(null);
+            if (dim == null || lod == null) {
                 continue;
             }
-            PreviewDimension dim = d.get();
-            dim.world = lod.world();
+            pregen.enter(dim, lod.world());
             schedule(dim, players, pregenHere);
             if (report) {
                 report(dim);
@@ -171,6 +170,11 @@ final class NoisePreview {
                 }
             }
         }
+    }
+
+    /** The preview of a dimension for a spike, opened when it was not; null when it gets none. */
+    private PreviewDimension opened(ServerLevel level, LodWorld lods) {
+        return dimensions.computeIfAbsent(level.dimension(), k -> PreviewDimension.open(level, lods)).orElse(null);
     }
 
     /** The pregeneration tasks; null before the server's first update. */
@@ -194,7 +198,6 @@ final class NoisePreview {
         return quarters(d, key) == PreviewTile.ALL_QUARTERS;
     }
 
-    /** A tile's quarters built and complete ({@link PreviewTile#quarters()}), 0 when not stored. */
     /**
      * The blocks a player's preview is built to (E.3b): the single player's
      * own draw distance (the client in this process), else
@@ -217,6 +220,7 @@ final class NoisePreview {
                 || z0 + side <= border.getMinZ();
     }
 
+    /** A tile's quarters built and complete ({@link PreviewTile#quarters()}), 0 when not stored. */
     private static int quarters(PreviewDimension d, long key) {
         Integer quarters = d.done.get(key);
         if (quarters == null) {
@@ -494,13 +498,11 @@ final class NoisePreview {
      * failed, or null when the dimension has no preview.
      */
     long[] buildNow(ServerLevel level, LodWorld world, int tileX, int tileZ) {
-        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
-                k -> PreviewDimension.open(level));
-        if (found.isEmpty()) {
+        PreviewDimension d = opened(level, world);
+        if (d == null) {
             return null;
         }
-        PreviewDimension d = found.get();
-        d.world = world;
+        d.enter(world);
         for (int i = 0; i < STAGES.length; i++) {
             d.stageNanos.set(i, 0);
         }
@@ -544,13 +546,11 @@ final class NoisePreview {
      */
     boolean coarseSpike(ServerLevel level, LodWorld world, int tileLevel, int x, int z,
                         java.util.function.Consumer<String> report) throws IOException {
-        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
-                k -> PreviewDimension.open(level));
-        if (found.isEmpty()) {
+        PreviewDimension d = opened(level, world);
+        if (d == null) {
             return false;
         }
-        PreviewDimension d = found.get();
-        d.world = world;
+        d.enter(world);
         int size = PreviewStore.blocks(tileLevel);
         int tileX = Math.floorDiv(x, size);
         int tileZ = Math.floorDiv(z, size);
@@ -656,12 +656,10 @@ final class NoisePreview {
      * False when the dimension has no preview.
      */
     boolean heightsSpike(ServerLevel level, int x, int z, java.util.function.Consumer<String> report) {
-        Optional<PreviewDimension> found = dimensions.computeIfAbsent(level.dimension(),
-                k -> PreviewDimension.open(level));
-        if (found.isEmpty()) {
+        PreviewDimension d = opened(level, null);
+        if (d == null) {
             return false;
         }
-        PreviewDimension d = found.get();
         report.accept("cave branches cut from the density: " + d.cutBranches
                 + (d.cutBranches == 0 ? " (none found: the estimate's search runs on the full density)" : "")
                 + "; " + UncutDensity.seen);
@@ -762,12 +760,14 @@ final class NoisePreview {
                 int bz = z0 + k * spacing;
                 int h;
                 if (s == 2) {
-                    // The estimate is smooth and has no caves: searched from the previous one.
-                    estimate = SurfaceSearch.preliminary(d, bx, bz, i == 0 ? rowEstimate : estimate);
+                    // As the tiles: the generator's own, or the estimate (smooth, no caves) from the previous one.
+                    estimate = d.terrain != null ? UNKNOWN
+                            : SurfaceSearch.preliminary(d, bx, bz, i == 0 ? rowEstimate : estimate);
                     if (i == 0) {
                         rowEstimate = estimate;
                     }
-                    h = SurfaceSearch.surfaceFromEstimate(d, d.columnUncut.get(), true, bx, bz, estimate);
+                    h = d.terrain != null ? d.terrain.height(bx, bz)
+                            : SurfaceSearch.surfaceFromEstimate(d, d.columnUncut.get(), true, bx, bz, estimate);
                 } else {
                     h = SurfaceSearch.surface(d, bx, bz, s == 1 ? UNKNOWN : i == 0 ? seed : previous);
                 }
@@ -889,7 +889,7 @@ final class NoisePreview {
                     int top = (int) (measured >>> 32);
                     int filler = (int) measured;
                     // Snow over the rules' top on cold land, as a level-0 tile's cells have it.
-                    if (ruled != null ? rules.snow() : h > d.seaLevel && d.fluid != null
+                    if (ruled != null ? rules.snow() : h > d.seaLevel && d.snows
                             && Mc.coldEnoughToSnow(biome.value(), new BlockPos(x + spacing / 2, h, z + spacing / 2), d.seaLevel)) {
                         filler = top;
                         top = m.snow;
@@ -1213,8 +1213,8 @@ final class NoisePreview {
                 }
                 int h = Math.max(Math.max(tile.sample(cx, cz), tile.sample(cx + 1, cz)),
                         Math.max(tile.sample(cx, cz + 1), tile.sample(cx + 1, cz + 1)));
-                if (d.fluid != null && h <= d.seaLevel) {
-                    continue; // under the sea: no canopy
+                if (h <= d.landAbove) {
+                    continue; // under the sea, or over the void: no canopy
                 }
                 PreviewProfiles.Canopy c = canopies.computeIfAbsent(tile.biome(cx >> 2, cz >> 2), profiles::canopy);
                 if (c == null || c.cover() <= 0 || c.material() < 0
@@ -1320,7 +1320,7 @@ final class NoisePreview {
                 d.villagesBuilt.incrementAndGet();
             }
             int[] materials = m.village(v.style());
-            for (PreviewVillages.House h : PreviewVillages.houses(v, d.seed, d.seaLevel, surface)) {
+            for (PreviewVillages.House h : PreviewVillages.houses(v, d.seed, d.landAbove, surface)) {
                 if (h.x() >= bx0 && h.z() >= bz0 && h.x() < bx1 && h.z() < bz1) {
                     tile.addBuilding(new PreviewTile.Building(h.x() - x0, h.z() - z0, h.width(), h.depth(), h.floor(),
                             h.top(), materials[0], materials[1]));

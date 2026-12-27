@@ -144,9 +144,8 @@ final class PreviewFeatures {
     /** Per block ({@code BlockPos.asLong}): the light emission of the features' light sources (ADR-117). */
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap lights = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     /**
-     * Per block column on land, the air and fluids the features wrote into
-     * the top {@link #PIT_DEPTH} blocks of the ground, index depth - 1
-     * (ADR-118): what a lake digs and fills.
+     * Per block column on land, the air and fluids the features wrote into the top {@link #PIT_DEPTH} blocks of
+     * the ground, index depth - 1 (ADR-118): what a lake digs and fills.
      */
     private final Long2ObjectOpenHashMap<BlockState[]> dug = new Long2ObjectOpenHashMap<>();
     /** Per chunk of the tile: plant blocks set in it, by material. */
@@ -1008,7 +1007,7 @@ final class PreviewFeatures {
         }
         int bx = (chunkX << 4) + gx * PreviewTile.GRID + PreviewTile.GRID / 2;
         int bz = (chunkZ << 4) + gz * PreviewTile.GRID + PreviewTile.GRID / 2;
-        if (highest > seaLevel && fluid != null
+        if (highest > seaLevel && GeneratorTerrain.snows(level)
                 && Mc.coldEnoughToSnow(quartBiome(QuartPos.fromBlock(bx), QuartPos.fromBlock(highest), QuartPos.fromBlock(bz))
                 .value(), new BlockPos(bx, highest, bz), seaLevel)) {
             return new int[]{id(Blocks.SNOW_BLOCK.defaultBlockState()), top};
@@ -1098,6 +1097,7 @@ final class PreviewFeatures {
         Long2ObjectOpenHashMap<BlockState> written = sandbox.written();
         ObjectIterator<Long2ObjectOpenHashMap.Entry<BlockState>> it = written.long2ObjectEntrySet().fastIterator();
         int margin = PreviewTile.FEATURE_MARGIN;
+        int sea = fluid != null ? seaLevel : Integer.MIN_VALUE;
         while (it.hasNext()) {
             Long2ObjectOpenHashMap.Entry<BlockState> e = it.next();
             long pos = e.getLongKey();
@@ -1118,7 +1118,7 @@ final class PreviewFeatures {
             if (y < g) {
                 // A lake digs the ground and fills it (ADR-118): kept down to PIT_DEPTH, on land
                 // only (the tile's sea already covers the ground under it), resolved in store().
-                if (g - y <= PIT_DEPTH && g >= seaLevel && (state.isAir() || state.getBlock() instanceof LiquidBlock)
+                if (g - y <= PIT_DEPTH && g >= sea && (state.isAir() || state.getBlock() instanceof LiquidBlock)
                         && !bare.test(x, z)) {
                     dug.computeIfAbsent(BlockPos.asLong(x, 0, z), k -> new BlockState[PIT_DEPTH])[g - y - 1] = state;
                 }
@@ -1134,7 +1134,7 @@ final class PreviewFeatures {
                 // show): its light is what the LODs show of a sea pickle or a torch (ADR-117).
                 lights.put(pos, Math.max(lights.get(pos), Math.min(15, emission)));
             }
-            if (y < seaLevel && BlockKeys.isSubmergedPlant(state)) {
+            if (y < sea && BlockKeys.isSubmergedPlant(state)) {
                 // Kelp and seagrass: counted per column, drawn in the tile's water (ADR-105).
                 if (x >= x0 && z >= z0 && x < x0 + PreviewTile.BLOCKS && z < z0 + PreviewTile.BLOCKS) {
                     int[] column = seaColumns.computeIfAbsent(BlockPos.asLong(x, 0, z),
@@ -1147,7 +1147,7 @@ final class PreviewFeatures {
                 }
                 continue;
             }
-            if (y < seaLevel && (!state.getFluidState().isEmpty() || state.is(Blocks.ICE))) {
+            if (y < sea && (!state.getFluidState().isEmpty() || state.is(Blocks.ICE))) {
                 continue; // the tile's sea, its ice, and what stands in it as water (coral fans, pickles)
             }
             int meshClass = BlockKeys.meshClass(state);

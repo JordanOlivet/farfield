@@ -49,9 +49,9 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [036](036-shaped-blocks-drawn-as-their-boxes.md) | Shaped blocks drawn as their boxes | 2026-10-18 | active |
 | [037](037-terrain-not-generated-yet.md) | Terrain not generated yet: spike S6 and proposal | 2026-10-18 | active |
 | [038](038-noise-preview-of-terrain-not-generated-yet.md) | Noise preview of terrain not generated yet | 2026-10-18 | active, amended by 039, 056, 057, 133 |
-| [039](039-noise-preview-as-height-tiles-drawn-at-every-level.md) | Noise preview as height tiles, drawn at every level | 2026-10-18 | active, amended by 045, 053, 054, 076, 089, 101, 126 |
+| [039](039-noise-preview-as-height-tiles-drawn-at-every-level.md) | Noise preview as height tiles, drawn at every level | 2026-10-18 | active, amended by 045, 053, 054, 076, 089, 101, 126, 199 |
 | [040](040-trees-in-the-noise-preview.md) | Trees in the noise preview | 2026-10-18 | active, amended by 041, 049, 060, 077, 079 |
-| [041](041-plants-huge-mushrooms-and-villages-in-the-noise-preview.md) | Plants, huge mushrooms and villages in the noise preview | 2026-10-18 | active, amended by 059, 079 |
+| [041](041-plants-huge-mushrooms-and-villages-in-the-noise-preview.md) | Plants, huge mushrooms and villages in the noise preview | 2026-10-18 | active, amended by 059, 079, 199 |
 | [042](042-machine-independent-dev-setup.md) | Machine-independent dev setup | 2026-10-19 | active, amended by 114, 182 |
 | [043](043-depth-pre-pass-for-opaque-lod-faces.md) | Depth pre-pass for opaque LOD faces | 2026-10-20 | active, amended by 044 |
 | [044](044-depth-pre-pass-without-discard-where-nothing-can-be-cut.md) | Depth pre-pass without discard where nothing can be cut | 2026-10-20 | active |
@@ -143,7 +143,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [130](130-the-biome-profiles-kept-in-the-world.md) | The biome profiles kept in the world | 2026-11-11 | active |
 | [131](131-a-cost-guard-for-the-previews-features.md) | A cost guard for the preview's features | 2026-11-11 | active, amended by 132 |
 | [132](132-the-cost-guards-findings-kept-and-re-checked.md) | The cost guard's findings kept, and re-checked | 2026-11-11 | active |
-| [133](133-the-previews-heights-searched-column-by-column-from-vanillas.md) | The preview's heights searched column by column from vanilla's estimate, without caves | 2026-11-11 | active |
+| [133](133-the-previews-heights-searched-column-by-column-from-vanillas.md) | The preview's heights searched column by column from vanilla's estimate, without caves | 2026-11-11 | active, amended by 199 |
 | [134](134-the-previews-surface-rules-run-column-by-column.md) | The preview's surface rules run column by column | 2026-11-11 | active |
 | [135](135-tile-levels-3-to-5-with-the-ground-only-from-the-surface.md) | Tile levels 3 to 5, with the ground only, from the surface rules | 2026-11-11 | active |
 | [136](136-the-lods-and-the-preview-to-32-768-blocks.md) | The LODs and the preview to 32,768 blocks | 2026-11-11 | active, amended by 138, 140 |
@@ -209,3 +209,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [196](196-a-mods-fog-that-follows-the-render-distance-told-by-asking-the-game.md) | A mod's fog that follows the render distance, told by asking the game | 2026-12-14 | active |
 | [197](197-a-mods-fog-that-follows-the-render-distance-on-1-21-11-and-later.md) | A mod's fog that follows the render distance, on 1.21.11 and later | 2026-12-19 | active |
 | [198](198-the-lods-take-the-fog-of-blindness-and-darkness.md) | The LODs take the fog of blindness and darkness | 2026-12-23 | active |
+| [199](199-the-preview-asks-a-generator-with-its-own-terrain.md) | The preview asks a generator with its own terrain | 2026-12-27 | active |

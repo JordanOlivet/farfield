@@ -9,7 +9,8 @@ import java.util.function.BooleanSupplier;
  * The ground's surface read from the noise router's density: each column of
  * a tile searched on its own from vanilla's preliminary surface (ADR-133),
  * the underside of floating ground (ADR-159), and the search from a
- * neighbor's height it replaced, the heights spike's reference.
+ * neighbor's height it replaced, the heights spike's reference. A generator
+ * with its own terrain answers instead ({@link GeneratorTerrain}, ADR-199).
  */
 final class SurfaceSearch {
 
@@ -211,7 +212,8 @@ final class SurfaceSearch {
      * The surface of a tile's samples [i0, i1] x [k0, k1], {@code spacing}
      * blocks apart from its corner (x0, z0), each column searched on its own
      * from vanilla's preliminary surface ({@link #surfaceAt}, ADR-133); the
-     * samples of the quarters in {@code built} are kept. False when the
+     * samples of the quarters in {@code built} are kept. A generator with
+     * its own terrain answers instead ({@link GeneratorTerrain}, ADR-199). False when the
      * preview {@code stopped} meanwhile.
      */
     static boolean heights(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, int i0, int i1, int k0,
@@ -230,6 +232,12 @@ final class SurfaceSearch {
                 }
                 int x = x0 + i * spacing;
                 int z = z0 + k * spacing;
+                if (d.terrain != null) {
+                    int ground = d.terrain.height(x, z);
+                    tile.setHeight(i, k, ground);
+                    tile.setUnderside(i, k, d.terrain.underside(x, z, ground));
+                    continue;
+                }
                 estimate = preliminary(d, x, z, estimate);
                 if (i == i0 || rowEstimate == UNKNOWN) {
                     rowEstimate = estimate;
@@ -243,9 +251,13 @@ final class SurfaceSearch {
         return true;
     }
 
-    /** The surface at (x, z) by {@link #surfaceFromEstimate}, with the estimate searched from the top. */
+    /**
+     * The surface at (x, z) on its own, as {@link #heights} lays it: the generator's answer when it has its
+     * own terrain, else {@link #surfaceFromEstimate} with the estimate searched from the top.
+     */
     static int surfaceAt(PreviewDimension d, int x, int z) {
-        return surfaceFromEstimate(d, d.columnUncut.get(), true, x, z, preliminary(d, x, z, UNKNOWN));
+        return d.terrain != null ? d.terrain.height(x, z)
+                : surfaceFromEstimate(d, d.columnUncut.get(), true, x, z, preliminary(d, x, z, UNKNOWN));
     }
 
     /**

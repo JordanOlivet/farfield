@@ -43,7 +43,7 @@ final class CoarseGround {
     private final int spacing;
     private final int minY;
     private final int seaLevel;
-    private final boolean sea;
+    private final boolean snows;
     private final java.util.function.Function<net.minecraft.core.BlockPos, Holder<Biome>> biomes;
     private final String dimension;
     private final int[] heights = new int[256];
@@ -52,11 +52,11 @@ final class CoarseGround {
     private boolean snow;
 
     private CoarseGround(SurfaceColumns columns, PreviewTile tile, int x0, int z0, int spacing, int minY,
-                         int seaLevel, boolean sea,
+                         int seaLevel, boolean snows,
                          java.util.function.Function<net.minecraft.core.BlockPos, Holder<Biome>> biomes,
                          String dimension) {
         this.seaLevel = seaLevel;
-        this.sea = sea;
+        this.snows = snows;
         this.biomes = biomes;
         this.columns = columns;
         this.tile = tile;
@@ -102,7 +102,7 @@ final class CoarseGround {
             Farfield.LOG.info("Noise preview of {}: tiles of level {} and up hold the ground only, from the"
                     + " surface rules (E.3a)", dimension, io.lakio.farfield.core.preview.PreviewPyramid.GROUND_ONLY);
         }
-        return new CoarseGround(columns, tile, x0, z0, spacing, level.getMinBuildHeight(), seaLevel, fluid != null,
+        return new CoarseGround(columns, tile, x0, z0, spacing, level.getMinBuildHeight(), seaLevel, GeneratorTerrain.snows(level),
                 cellBiomes, dimension);
     }
 
@@ -139,7 +139,7 @@ final class CoarseGround {
             columns.column(bx, bz, high, bottom, out);
             int center = (int) Math.round((h00 + h10 + h01 + h11) / 4.0);
             var at = new net.minecraft.core.BlockPos(bx, center, bz);
-            snow = sea && center > seaLevel && Mc.coldEnoughToSnow(biomes.apply(at).value(), at, seaLevel);
+            snow = snows && center > seaLevel && Mc.coldEnoughToSnow(biomes.apply(at).value(), at, seaLevel);
             return out;
         } catch (ReflectiveOperationException | RuntimeException e) {
             failed = true;

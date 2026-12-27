@@ -7,6 +7,7 @@ import io.lakio.farfield.core.config.ServerConfig;
 import io.lakio.farfield.core.preview.PregenTasks;
 import io.lakio.farfield.core.preview.PreviewPyramid;
 import io.lakio.farfield.core.preview.PreviewStore;
+import io.lakio.farfield.core.world.LodWorld;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -69,6 +70,8 @@ final class PreviewPregen {
      * Fixed for a session: the generator and the settings are read once.
      */
     private final Map<String, String> noPreview = new HashMap<>();
+    /** Dimensions entered for their done tasks ({@link #checks}). */
+    private final Set<String> checked = new java.util.HashSet<>();
     private boolean held;
     private boolean importing;
 
@@ -233,6 +236,15 @@ final class PreviewPregen {
                 && t.dimension().equals(dimension));
     }
 
+    /**
+     * Whether a dimension is to be entered although nothing runs in it: once a
+     * session where a task is done, whose tiles may be of another terrain (ADR-199).
+     */
+    boolean checks(String dimension) {
+        return tasks.tasks().stream().anyMatch(t -> t.state() == PregenTasks.State.DONE
+                && t.dimension().equals(dimension)) && checked.add(dimension);
+    }
+
     boolean runningIn(String dimension) {
         return tasks.tasks().stream().anyMatch(t -> runs(t) && t.dimension().equals(dimension));
     }
@@ -271,6 +283,25 @@ final class PreviewPregen {
             return out; // one task at a time per dimension: the nearest area is ready first
         }
         return out;
+    }
+
+    /**
+     * Gives a dimension its LOD world. When its tiles came from another
+     * source of terrain and went (ADR-199), the tasks done there run again.
+     */
+    void enter(PreviewDimension d, LodWorld lods) {
+        d.enter(lods);
+        if (!d.takeSourceChanged()) {
+            return;
+        }
+        String dimension = d.key.location().toString();
+        for (PregenTasks.Task t : tasks.tasks()) {
+            if (t.state() == PregenTasks.State.DONE && t.dimension().equals(dimension)) {
+                cursor.remove(t.id());
+                put(t.with(PregenTasks.State.RUNNING));
+                Farfield.LOG.info("Noise preview pregen {}: runs again, its tiles were of another terrain", t.id());
+            }
+        }
     }
 
     private void finish(PregenTasks.Task t) {
