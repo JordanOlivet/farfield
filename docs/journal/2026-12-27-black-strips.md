@@ -33,6 +33,18 @@ NeoForge 1.21.1, test world, 854x480, `mod-check.py`, from 208, 230, 2700 and 60
 
 A first count took every pixel darker than 40, leaves included, and moved by 500 between two runs with the trees loaded or not: useless. The strips and the dotted line are gone from the four views, and the far seas are water again.
 
+## Against the real terrain
+
+The user asked whether the land that turned into sea was real. 512 x 512 blocks were generated in the east view (896 to 1407, 2432 to 2943, 1,024 chunks, `forceload` in the client), then the same view shot again: the real LODs look like the new preview, not like the old one. The stored preview heights were then compared with the ground of the generated chunks, trees and plants left out. A place is land where half or more of its columns stand at the sea level or above; errors are given as sea drawn as land, then land drawn as sea:
+
+| Voxel | Places | Before | Now | Ground one block under the surface kept as land |
+|---|---|---|---|---|
+| 4 blocks | 16,384 | 1,339 and 10 | 474 and 257 | 960 and 67 |
+| 8 blocks | 4,096 | 916 and 0 | 191 and 27 | 356 and 5 |
+| 16 blocks | 1,024 | 530 and 0 | 81 and 1 | 124 and 0 |
+
+Now has the fewest errors at each size. The land it loses is flat ground at the water's edge, mangrove swamp for a part: the preview's height is one block under the real ground in 1,672 of 5,951 samples near the sea, equal in 2,554. The old rule hid that by drawing everything as land.
+
 ## Cost
 
 - A section's build, `PreviewBenchmark.wholeSection`, before and after: 105.9 and 108.4 us (level 2), 88.2 and 91.7 us (level 4), 213.3 and 217.5 us (level 2, snowy), 610.5 and 597.6 us (level 4, snowy), all within the error.
@@ -61,4 +73,3 @@ An agent without this session's context read the diff. Fixed: the lowest voxel o
 
 - A shader pack, and the other loaders and versions in a client: the shaders and the voxels are the same source, only compiled there.
 - Two dashes of about five pixels at the horizon, not looked for: one east, one far south.
-- The real terrain beside the same coasts was not generated for comparison.
