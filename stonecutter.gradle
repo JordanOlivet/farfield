@@ -75,9 +75,8 @@ stonecutter.parameters { sc ->
                 's.getVisibility(net.minecraft.util.Util.getMillis(), GlCompat.chunkFadeMillis(mc))')
         // The preliminary surface is the chunk surface level, interpolated over 16 blocks.
         r.replace('router.preliminarySurfaceLevel()', 'router.chunkSurfaceLevel()')
-        // A biome from a resolver, the cell height a constant, the noises an interface.
+        // A biome from a resolver, the noises an interface.
         r.replace('d.biomes.getNoiseBiome(', 'Mc.noiseBiome(d.biomes, ')
-        r.replace('d.noise.getCellHeight()', 'Mc.cellHeight(d.noise)')
         r.replace('final NormalNoise icebergPillar', 'final net.minecraft.world.level.levelgen.synth.Noise icebergPillar')
         r.replace('final NormalNoise icebergSurface', 'final net.minecraft.world.level.levelgen.synth.Noise icebergSurface')
         r.replace('icebergSurface.getValue(', 'icebergSurface.get(')
