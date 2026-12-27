@@ -96,7 +96,7 @@ The rule is ADR-200. Same server and world, new places kept, 8 x 8 chunks in eac
 | Land, 182 iceberg cells left out | 17,842 | 99.9 % (11 wrong) |
 | Sea floor | 16,057 | 97.0 % (484 wrong) |
 
-- The sea floor stays 1 % under the target of 98. The generator's water stands one block above the sea level it answers: at 6 places (2,097 sea cells) all of them have water at y 63, where a sea level of 63 has its top block at 62. The rules choose gravel or dirt by the depth of the water, so a band of the slope is one block off, and most "water above the sea" of the first table is that same sea over a shore. The preview also draws that sea one block too low. It comes from step A and is not corrected here.
+- The sea floor stays 1 % under the target of 98. The generator's water stands one block above the sea level it answers: at 6 places (2,097 sea cells) all of them have water at y 63, where a sea level of 63 has its top block at 62. The rules choose gravel or dirt by the depth of the water, so a band of the slope is one block off, and most "water above the sea" of the first table is that same sea over a shore. The preview also draws that sea one block too low. It comes from step A and is not corrected here: R-44.
 - Time, tile 0, 0, mostly islands: the ground takes 5.7 to 6.3 s of a tile of 8.4 to 10.2 s. A tile half at sea: 2.5 s of 3.9 s. Of a chunk's 5 to 8 ms on the islands, the estimate takes 14 us and the biomes 38 us; the rest is the generator's step. Step A's tile at the same place took 3.3 s, 0.7 s of it the ground (one run, not back to back).
 - Coarse tiles from level 3, the rules alone: at 256 cell centers of a level-3 tile, 81.3 % have the level-0 tile's top (the biome's guess 71.1 %). One tile, at 0, 0.
 
@@ -107,3 +107,19 @@ A reviewer without the author's context found nine points. Fixed: the generator'
 No unit test covers this step: it needs the game's generator, and no level boots the game. The dev server's spike stands in for it.
 
 The game's own overworld (NeoForge 1.21.1 dev server, seed 42, 64 tiles of every level around 0, 0), against the code before step B: of 1,065,024 samples no height differs; 8,543 tops and fillers of 2,097,152 differ, and 7,832 between two builds of the old code. 0.6 min against 0.7 min twice.
+
+In a client (NeoForge 1.21.1, 854x480, `mod-check.py`, a copy of the natural world without its stored preview): three views, the code before step B, the code after, then the same views once the game had generated the terrain near them. The stone shore of a mangrove island and the shallows around the cherry island show with the new code as in the real terrain, and not before. Pixels under the horizon that differ from the last view, before and after:
+
+| View | Before | After |
+|---|---|---|
+| Flower forest and cherry grove, -2600, 620 | 19.1 % | 8.3 % |
+| Mangrove island, -640, 2560 | 20.8 % | 7.2 % |
+| Warm sea, -2000, -3250 | 5.9 % | 2.8 % |
+
+The last view holds the new code's preview where nothing was generated, so these shares favor the new code; the shore was judged by eye. A thin line shows on the sea around the player where the game's terrain meets the preview, before as after.
+
+## Not verified for step B
+
+- Another mod with its own generator: none was run.
+- The sky and floating island worlds with the new ground.
+- Levels 1 and 2 against the real terrain.
