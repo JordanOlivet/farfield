@@ -125,3 +125,7 @@ The last view holds the new code's preview where nothing was generated, so these
 - Another mod with its own generator: none was run.
 - The sky and floating island worlds with the new ground.
 - Levels 1 and 2 against the real terrain.
+
+## Step B closed (2026-12-27)
+
+Merged as #46: `4f42e42d` the extraction, `9125e803` the step, `3ce73778` the review's fixes, `13297e21` for 26.2. The user had the side by side captures and the added time a tile before the merge. The sea one block too low is R-44; step C, the vegetation, is the plan's next step.
