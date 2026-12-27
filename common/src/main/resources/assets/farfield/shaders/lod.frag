@@ -50,6 +50,7 @@ uniform vec3 u_cameraFrac;
 uniform vec4 u_fogColor;
 uniform vec2 u_fog;            // start, end
 uniform bool u_fogCylinder;    // vanilla's cylinder fog shape (max of horizontal and vertical distance)
+uniform int u_seaLevel;        // the first free block above the dimension's sea
 uniform bool u_translucent;    // translucent pass: blend with the face's coverage
 uniform bool u_debugLevels;    // tint faces by LOD level (/farfield debug levels)
 uniform bool u_ambientOcclusion;  // smooth-lighting occlusion on (/farfield debug ao)
@@ -281,6 +282,15 @@ void main() {
         }
     }
 #endif
+    ivec2 lightLevels = v_lightmap;
+    if (v_level >= 4 && !u_translucent && v_direction != 2u && v_direction != 3u) {
+        // The side of a coast over the sea's surface: its voxel takes one light, the one of the
+        // water in front of it, dark at these sizes; the part out of the water is under the sky.
+        float aboveSea = float(u_cameraBlock.y - u_seaLevel) + inside.y;
+        if (aboveSea > 0.0 && aboveSea < float(1 << v_level) / 8.0) {
+            lightLevels.y = 15;
+        }
+    }
     // As vanilla's terrain: texture times shade times lightmap, in sRGB.
     float ao = (u_ambientOcclusion && v_occluders != 0u && !u_translucent) ? ambientOcclusion() : 1.0;
 #ifdef VOXY
@@ -297,14 +307,14 @@ void main() {
         parameters.tinting = vec4(1.0);
     }
     parameters.uv = v_texCoord;
-    parameters.lightMap = (vec2(v_lightmap) + 0.5) / 16.0;
+    parameters.lightMap = (vec2(lightLevels) + 0.5) / 16.0;
     parameters.face = voxyFace(v_direction);
     parameters.customId = v_customId;
     voxy_emitFragment(parameters);
 #else
     // Vanilla samples its lightmap filtered at level / 16 (minecraft_sample_lightmap),
     // between two texels: full light reads halfway between levels 14 and 15.
-    vec2 lightUv = clamp(vec2(v_lightmap) / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
+    vec2 lightUv = clamp(vec2(lightLevels) / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
     color = pow(min(color, vec3(1.0)), vec3(1.0 / 2.2)) * (v_light * ao) * texture(u_lightmap, lightUv).rgb;
     if (u_debugLevels) {
         color = mix(color, LEVEL_COLORS[min(v_level, 7)], 0.65);

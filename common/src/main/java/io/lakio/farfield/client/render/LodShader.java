@@ -1,5 +1,7 @@
 package io.lakio.farfield.client.render;
 
+import static org.lwjgl.opengl.GL46C.glUniform1i;
+
 /** A variant of the LOD program and its uniform locations. */
 final class LodShader {
     final GlProgram program;
@@ -18,6 +20,7 @@ final class LodShader {
     final int fog;
     final int fogCylinder;
     final int translucent;
+    final int seaLevel;
     final int debugLevels;
     final int ambientOcclusion;
     final int atlas;
@@ -54,11 +57,18 @@ final class LodShader {
         fog = program.uniform("u_fog");
         fogCylinder = program.uniform("u_fogCylinder");
         translucent = program.uniform("u_translucent");
+        seaLevel = program.uniform("u_seaLevel");
         debugLevels = program.uniform("u_debugLevels");
         ambientOcclusion = program.uniform("u_ambientOcclusion");
         atlas = program.uniform("u_atlas");
         atlasSize = program.uniform("u_atlasSize");
         textureEnd = program.uniform("u_textureEnd");
         gameDepth = program.uniform("u_gameDepth");
+    }
+
+    /** Sets the pass and the first free block above the dimension's sea, where coarse water stands. */
+    void setWater(boolean translucentPass, int firstBlockOverSea) {
+        glUniform1i(translucent, translucentPass ? 1 : 0);
+        glUniform1i(seaLevel, firstBlockOverSea);
     }
 }
