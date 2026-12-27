@@ -1,9 +1,14 @@
 package io.lakio.farfield.client.render;
 
+import net.minecraft.world.level.Level;
+
 import static org.lwjgl.opengl.GL46C.glUniform1i;
 
 /** A variant of the LOD program and its uniform locations. */
 final class LodShader {
+    /** Far under any world: no face stands just above it. Without a sky, a coast has no light to take. */
+    private static final int NO_SEA = -1_000_000;
+
     final GlProgram program;
     final int viewProj;
     final int cameraBlock;
@@ -66,9 +71,12 @@ final class LodShader {
         gameDepth = program.uniform("u_gameDepth");
     }
 
-    /** Sets the pass and the first free block above the dimension's sea, where coarse water stands. */
-    void setWater(boolean translucentPass, int firstBlockOverSea) {
+    /**
+     * Sets the pass and the first free block above the dimension's sea, where
+     * coarse water stands. Up to 1.21.1 a client knows no other sea than 63.
+     */
+    void setWater(boolean translucentPass, Level level) {
         glUniform1i(translucent, translucentPass ? 1 : 0);
-        glUniform1i(seaLevel, firstBlockOverSea);
+        glUniform1i(seaLevel, level.dimensionType().hasSkyLight() ? level.getSeaLevel() : NO_SEA);
     }
 }

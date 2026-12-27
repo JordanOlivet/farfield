@@ -150,6 +150,7 @@ LodCorner lodCorner(uint sectionIndex, uint vertexId) {
                 // A fill is rounded up to an eighth of the voxel: from level 4 on, a sea at
                 // 63 stood a block above the finer level beside it, and the view passed
                 // through that gap on the seam to the unlit sea floor (black dotted lines).
+                // Another water, ice or glass within that rounding comes down too: the fill cannot tell it.
                 float aboveSea = float(s.originLevel.y - u_seaLevel) + p.y * scale;
                 if (aboveSea > 0.0 && aboveSea < scale / 8.0) {
                     p.y -= aboveSea / scale;

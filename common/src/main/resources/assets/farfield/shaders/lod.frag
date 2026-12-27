@@ -285,7 +285,8 @@ void main() {
     ivec2 lightLevels = v_lightmap;
     if (v_level >= 4 && !u_translucent && v_direction != 2u && v_direction != 3u) {
         // The side of a coast over the sea's surface: its voxel takes one light, the one of the
-        // water in front of it, dark at these sizes; the part out of the water is under the sky.
+        // water in front of it, dark at these sizes. The part the sea's rounding left out of the
+        // water (lod_geometry.glsl) is under the sky.
         float aboveSea = float(u_cameraBlock.y - u_seaLevel) + inside.y;
         if (aboveSea > 0.0 && aboveSea < float(1 << v_level) / 8.0) {
             lightLevels.y = 15;
