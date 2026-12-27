@@ -98,10 +98,10 @@ final class SurfaceSpike {
         String example = null;
 
         var settings = generator.generatorSettings().value();
-        int seaLevel = generator.getSeaLevel();
         var biomes = generator.getBiomeSource();
         var sampler = Mc.climateSampler(level.getChunkSource().randomState());
         PreviewDimension preview = PreviewDimension.open(level, null).orElse(null);
+        int seaLevel = preview != null ? preview.seaLevel : generator.getSeaLevel();
         boolean sea = preview != null ? preview.fluid != null : !settings.defaultFluid().isAir();
         int[] offs = new int[3]; // columns by how far the preview's height is: over 0, 2 and 8 blocks
         long off = 0;

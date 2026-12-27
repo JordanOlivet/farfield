@@ -900,7 +900,7 @@ final class NoisePreview {
                 }
                 if (h > d.seaLevel && iceberg(icebergs, cx, cz)) {
                     // Vanilla caps the highest icebergs with a few blocks of snow from sea + 18 to 27.
-                    m.set(h - 1 > d.seaLevel + ICEBERG_SNOW ? m.snow : m.packedIce, m.packedIce);
+                    m.set(h - 1 > d.generator.getSeaLevel() + ICEBERG_SNOW ? m.snow : m.packedIce, m.packedIce);
                     icebergCells[cz * PreviewTile.CELLS + cx] = true;
                 }
                 tile.setCell(cx, cz, m.top, m.filler);

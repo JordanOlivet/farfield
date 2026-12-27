@@ -209,5 +209,6 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [196](196-a-mods-fog-that-follows-the-render-distance-told-by-asking-the-game.md) | A mod's fog that follows the render distance, told by asking the game | 2026-12-14 | active |
 | [197](197-a-mods-fog-that-follows-the-render-distance-on-1-21-11-and-later.md) | A mod's fog that follows the render distance, on 1.21.11 and later | 2026-12-19 | active |
 | [198](198-the-lods-take-the-fog-of-blindness-and-darkness.md) | The LODs take the fog of blindness and darkness | 2026-12-23 | active |
-| [199](199-the-preview-asks-a-generator-with-its-own-terrain.md) | The preview asks a generator with its own terrain | 2026-12-27 | active |
+| [199](199-the-preview-asks-a-generator-with-its-own-terrain.md) | The preview asks a generator with its own terrain | 2026-12-27 | active, amended by 201 |
 | [200](200-a-generators-own-surface-step-lays-the-previews-ground.md) | A generator's own surface step lays the preview's ground | 2026-12-27 | active |
+| [201](201-the-sea-of-a-generator-read-from-its-water.md) | The sea of a generator read from its water | 2026-12-27 | active |
