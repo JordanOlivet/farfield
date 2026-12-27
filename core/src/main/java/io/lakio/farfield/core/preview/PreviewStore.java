@@ -1,14 +1,8 @@
 package io.lakio.farfield.core.preview;
 
-import io.airlift.compress.zstd.ZstdCompressor;
-import io.airlift.compress.zstd.ZstdDecompressor;
-import io.lakio.farfield.core.util.ByteReader;
-import io.lakio.farfield.core.util.ByteWriter;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,9 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * The noise preview tiles of one dimension (ADR-039), one zstd-compressed
@@ -37,8 +28,6 @@ import java.util.stream.Stream;
  */
 public final class PreviewStore {
 
-    private static final Pattern TILE_FILE = Pattern.compile("t\\.(-?\\d+)\\.(-?\\d+)\\.ffp");
-    private static final Pattern LEVEL_DIR = Pattern.compile("L(\\d+)");
     private static final int CACHED_TILES = 64;
     /** Coarse tiles kept decoded: the far sections read them as stored (E.3b), about 20 a level to 32,768 blocks. */
     private static final int CACHED_COARSE = 64;
@@ -78,43 +67,10 @@ public final class PreviewStore {
         this.dir = dir;
         this.beforeWrite = beforeWrite;
         Files.createDirectories(dir);
-        try (Stream<Path> entries = Files.list(dir)) {
-            for (Path f : (Iterable<Path>) entries::iterator) {
-                String name = f.getFileName().toString();
-                Matcher levelDir = LEVEL_DIR.matcher(name);
-                if (TILE_FILE.matcher(name).matches()) {
-                    Files.deleteIfExists(f); // a tile of the format before the levels: built again
-                } else if (levelDir.matches() && Files.isDirectory(f)) {
-                    int level = Integer.parseInt(levelDir.group(1));
-                    if (level <= PreviewTile.MAX_LEVEL) {
-                        openLevel(f, level);
-                    }
-                }
-            }
-        }
-    }
-
-    private void openLevel(Path levelDir, int level) throws IOException {
-        try (Stream<Path> files = Files.list(levelDir)) {
-            for (Path f : (Iterable<Path>) files::iterator) {
-                Matcher m = TILE_FILE.matcher(f.getFileName().toString());
-                if (!m.matches()) {
-                    continue;
-                }
-                int x = Integer.parseInt(m.group(1));
-                int z = Integer.parseInt(m.group(2));
-                try {
-                    PreviewTile t = load(f);
-                    if (t.level() != level) {
-                        throw new IOException("a level-" + t.level() + " tile among level " + level);
-                    }
-                    summaries.put(spread(key(level, x, z)), t.summary());
-                    levels |= 1 << level;
-                } catch (IOException | RuntimeException e) {
-                    Files.deleteIfExists(f); // a damaged tile is built again
-                }
-            }
-        }
+        PreviewTileFile.readAll(dir, (key, tile) -> {
+            summaries.put(spread(key), tile.summary());
+            levels |= 1 << level(key);
+        });
     }
 
     /** The key of the tile of level {@code level} at tile coordinates (tileX, tileZ) of that level. */
@@ -234,7 +190,7 @@ public final class PreviewStore {
     private PreviewTile sourceView(long source, int tileX, int tileZ) throws IOException {
         int level = level(source);
         if (level == 0) {
-            PreviewTile stored = load(file(source));
+            PreviewTile stored = PreviewTileFile.load(file(source));
             return stored.hasCanopy() ? stored.expand(0, 0) : stored;
         }
         PreviewTile stored = coarse(source);
@@ -331,7 +287,7 @@ public final class PreviewStore {
         if (!summaries.containsKey(spread(key))) {
             return null;
         }
-        return level == 0 ? load(file(key)) : coarse(key);
+        return level == 0 ? PreviewTileFile.load(file(key)) : coarse(key);
     }
 
     /** Per quarter of level-0 place (tileX, tileZ), the key of the finest tile with it built; null when one has none. */
@@ -398,7 +354,7 @@ public final class PreviewStore {
         }
         PreviewTile t;
         try {
-            t = load(file(key));
+            t = PreviewTileFile.load(file(key));
         } catch (java.nio.file.NoSuchFileException e) {
             return null;
         }
@@ -429,24 +385,11 @@ public final class PreviewStore {
             throw new IllegalArgumentException("a level-" + tile.level() + " tile written at level " + level);
         }
         beforeWrite.run();
-        ByteWriter raw = new ByteWriter(64 * 1024);
-        tile.encode(raw);
-        ZstdCompressor compressor = new ZstdCompressor();
-        byte[] out = new byte[compressor.maxCompressedLength(raw.length()) + 4];
-        int n = compressor.compress(raw.array(), 0, raw.length(), out, 4, out.length - 4);
-        int length = raw.length();
-        out[0] = (byte) length;
-        out[1] = (byte) (length >>> 8);
-        out[2] = (byte) (length >>> 16);
-        out[3] = (byte) (length >>> 24);
+        byte[] file = PreviewTileFile.encode(tile);
         long key = key(level, tileX, tileZ);
-        Path file = file(key);
-        Files.createDirectories(file.getParent());
-        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.write(tmp, java.util.Arrays.copyOf(out, n + 4));
-        replace(tmp, file);
+        PreviewTileFile.write(file(key), file);
         // The cached copy is decoded from the bytes written: the caller's tile goes on changing.
-        PreviewTile stored = decode(java.util.Arrays.copyOf(out, n + 4));
+        PreviewTile stored = PreviewTileFile.decode(file);
         writes.incrementAndGet();
         summaries.put(spread(key), stored.summary());
         levels |= 1 << level;
@@ -533,7 +476,7 @@ public final class PreviewStore {
             return null;
         }
         try {
-            return load(file(key));
+            return PreviewTileFile.load(file(key));
         } catch (java.nio.file.NoSuchFileException e) {
             return null;
         }
@@ -573,7 +516,7 @@ public final class PreviewStore {
      */
     public static PreviewTile decodeFile(byte[] file) throws IOException {
         try {
-            return decode(file);
+            return PreviewTileFile.decode(file);
         } catch (RuntimeException e) {
             throw new IOException("bad preview tile file", e);
         }
@@ -636,43 +579,5 @@ public final class PreviewStore {
                 return size() > size;
             }
         };
-    }
-
-    /**
-     * Moves a written file over the old one. On Windows the move fails while
-     * another thread reads the old file (a reader of the preview, the
-     * streaming): tried again for a moment.
-     */
-    private static void replace(Path tmp, Path file) throws IOException {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                return;
-            } catch (java.nio.file.AccessDeniedException e) {
-                if (attempt == 10) {
-                    throw e;
-                }
-                try {
-                    Thread.sleep(10L * attempt);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw e;
-                }
-            }
-        }
-    }
-
-    private static PreviewTile load(Path file) throws IOException {
-        return decode(Files.readAllBytes(file));
-    }
-
-    private static PreviewTile decode(byte[] data) throws IOException {
-        if (data.length < 4) {
-            throw new IOException("truncated preview tile");
-        }
-        int length = (data[0] & 0xFF) | (data[1] & 0xFF) << 8 | (data[2] & 0xFF) << 16 | (data[3] & 0xFF) << 24;
-        byte[] raw = new byte[length];
-        new ZstdDecompressor().decompress(data, 4, data.length - 4, raw, 0, length);
-        return PreviewTile.decode(new ByteReader().reset(raw, 0, length));
     }
 }

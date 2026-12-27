@@ -649,7 +649,7 @@ final class NoisePreview {
      * at each of {@link #SPIKE_SPACINGS}, by three searches: from the
      * neighbor's height as {@link #build} does, from the top of the world, and
      * each column on its own from vanilla's preliminary surface on the density
-     * without caves ({@link #surfaceFromEstimate}). One line of times and one
+     * without caves ({@link SurfaceSearch#surfaceFromEstimate}). One line of times and one
      * of errors per spacing, against the generator's own height
      * ({@code getBaseHeight}, exact and slow) on the samples where the searches
      * differ and on one sample in {@link #SPIKE_EXACT_EVERY} of the others.
@@ -706,9 +706,9 @@ final class NoisePreview {
                     shown++;
                     int bx = x0 + i % n * spacing;
                     int bz = z0 + i / n * spacing;
-                    int e = preliminary(d, bx, bz, UNKNOWN);
-                    int raw = surfaceFromEstimate(d, d.columnUncut.get(), false, bx, bz, e);
-                    int full = surfaceFromEstimate(d, d.columnDensity.get(), false, bx, bz, e);
+                    int e = SurfaceSearch.preliminary(d, bx, bz, UNKNOWN);
+                    int raw = SurfaceSearch.surfaceFromEstimate(d, d.columnUncut.get(), false, bx, bz, e);
+                    int full = SurfaceSearch.surfaceFromEstimate(d, d.columnDensity.get(), false, bx, bz, e);
                     report.accept(String.format(java.util.Locale.ROOT, "off at %d %d: exact %d, neighbor %d, top %d,"
                                     + " estimate %d -> uncut %d (checked %d), full from the estimate %d", bx, bz, exact,
                             grids[0][i], grids[1][i], e, raw, grids[2][i], full));
@@ -763,194 +763,18 @@ final class NoisePreview {
                 int h;
                 if (s == 2) {
                     // The estimate is smooth and has no caves: searched from the previous one.
-                    estimate = preliminary(d, bx, bz, i == 0 ? rowEstimate : estimate);
+                    estimate = SurfaceSearch.preliminary(d, bx, bz, i == 0 ? rowEstimate : estimate);
                     if (i == 0) {
                         rowEstimate = estimate;
                     }
-                    h = surfaceFromEstimate(d, d.columnUncut.get(), true, bx, bz, estimate);
+                    h = SurfaceSearch.surfaceFromEstimate(d, d.columnUncut.get(), true, bx, bz, estimate);
                 } else {
-                    h = surface(d, bx, bz, s == 1 ? UNKNOWN : i == 0 ? seed : previous);
+                    h = SurfaceSearch.surface(d, bx, bz, s == 1 ? UNKNOWN : i == 0 ? seed : previous);
                 }
                 out[k * n + i] = h;
                 previous = h;
             }
         }
-    }
-
-    /** Vanilla's threshold on the density without jaggedness for the preliminary surface ({@code NoiseChunk}). */
-    private static final double PRELIMINARY_THRESHOLD = 0.390625;
-    /** Blocks above a found surface checked for more ground ({@link #surfaceFromEstimate}). */
-    private static final int[] SURFACE_PROBES = {4, 8, 16, 24, 32};
-    /** Cells below the estimate the search from it starts at. */
-    private static final int ESTIMATE_MARGIN_CELLS = 2;
-
-    /**
-     * Vanilla's preliminary surface level at (x, z) ({@code
-     * NoiseChunk.computePreliminarySurfaceLevel}): the highest y of the cell
-     * grid from the top of the world where the density without jaggedness
-     * exceeds {@link #PRELIMINARY_THRESHOLD}. From {@code hint} (a near
-     * column's result) up or down, since that density has no caves; from the
-     * top without one. {@link #NO_ESTIMATE} when nothing exceeds it (vanilla
-     * has none then): the search for the surface starts from the top, and
-     * the ground there floats (ADR-159). The End's density without
-     * jaggedness (its islands less 0.703125) never exceeds it; from the
-     * bottom of the world, every End column came out empty (ADR-158).
-     */
-    private static int preliminary(PreviewDimension d, int x, int z, int hint) {
-        PointDensity f = d.columnInitial.get();
-        //? if >=1.21.11 {
-        /*// The router's own preliminary surface: its search stops at the world's floor (-64 in the
-        // Overworld) and the End's is zero, so a height at or under the floor is none, as before.
-        int found = net.minecraft.util.Mth.floor(f.at(x, 0, z));
-        return found <= d.noise.minY() ? NO_ESTIMATE : found;
-        *///?} else {
-        return preliminaryFromDensity(d, f, x, z, hint);
-        //?}
-    }
-
-    /** {@link #preliminary} from the density without jaggedness, as vanilla up to 1.21.10. */
-    private static int preliminaryFromDensity(PreviewDimension d, PointDensity f, int x, int z, int hint) {
-        int minY = d.noise.minY();
-        int step = d.noise.getCellHeight();
-        int top = minY + d.noise.height();
-        if (hint != UNKNOWN && hint >= minY && hint <= top) {
-            int y = hint;
-            if (above(f, x, y, z)) {
-                while (y + step <= top && above(f, x, y + step, z)) {
-                    y += step;
-                }
-                return y;
-            }
-            for (y -= step; y >= minY; y -= step) {
-                if (above(f, x, y, z)) {
-                    return y;
-                }
-            }
-            return NO_ESTIMATE;
-        }
-        for (int y = top; y >= minY; y -= step) {
-            if (above(f, x, y, z)) {
-                return y;
-            }
-        }
-        return NO_ESTIMATE;
-    }
-
-    /** {@link #preliminary} where nothing exceeds the threshold, as vanilla's own. */
-    private static final int NO_ESTIMATE = Integer.MAX_VALUE;
-
-    /**
-     * The lowest solid block of the ground under {@code surface} (its first
-     * free block) at (x, z), on the density without caves: the underside of
-     * floating ground (ADR-159). {@code surface} itself where there is no
-     * ground.
-     */
-    private static int underside(PreviewDimension d, int x, int z, int surface) {
-        int minY = d.noise.minY();
-        if (surface <= minY) {
-            return surface;
-        }
-        PointDensity density = d.columnUncut.get();
-        int step = d.noise.getCellHeight();
-        int solid = surface - 1;
-        while (solid - step >= minY && solid(density, x, solid - step, z)) {
-            solid -= step;
-        }
-        int free = solid - step; // below the world counts as free
-        while (solid - free > 1) {
-            int mid = (solid + free) >>> 1;
-            if (mid >= minY && solid(density, x, mid, z)) {
-                solid = mid;
-            } else {
-                free = mid;
-            }
-        }
-        return solid;
-    }
-
-    private static boolean above(PointDensity f, int x, int y, int z) {
-        return f.at(x, y, z) > PRELIMINARY_THRESHOLD;
-    }
-
-    /**
-     * The first free block above the ground at (x, z), searched on its own on
-     * {@code density} (the density without caves, ADR-133): from
-     * {@code estimate} lowered by {@link #ESTIMATE_MARGIN_CELLS} cells (vanilla's
-     * preliminary surface lies below the real one, ADR-037), down while free
-     * to the first solid cell, then {@link #climb}. With {@code check}, the
-     * full density at the result: where it is free there (a cave opening at
-     * the surface) the search goes on down on the full density, then climbs
-     * on it again, below the first result.
-     */
-    private static int surfaceFromEstimate(PreviewDimension d, PointDensity density, boolean check, int x, int z,
-                                           int estimate) {
-        int minY = d.noise.minY();
-        int step = d.noise.getCellHeight();
-        int top = minY + d.noise.height() - 1;
-        if (estimate == NO_ESTIMATE) {
-            estimate = top + 1; // the search from the top (ADR-158)
-        }
-        int lo = Math.min(top, Math.max(minY, minY + Math.floorDiv(estimate - minY, step) * step
-                - ESTIMATE_MARGIN_CELLS * step));
-        while (lo >= minY && !solid(density, x, lo, z)) {
-            lo -= step;
-        }
-        int h = lo < minY ? minY : climb(density, x, z, lo, step, top);
-        if (check && h > minY && h <= top && !d.solid(x, h - 1, z)) {
-            PointDensity full = d.columnDensity.get();
-            int ceiling = h - 1;
-            int down = ceiling - step;
-            while (down >= minY && !solid(full, x, down, z)) {
-                down -= step;
-            }
-            h = down < minY ? minY : climb(full, x, z, down, step, ceiling);
-        }
-        return h;
-    }
-
-    /**
-     * From {@code lo}, solid, up by {@code step} while solid, bisected to the
-     * first free block; then, where one of {@link #SURFACE_PROBES} above it is
-     * solid (a ledge over a gap, a noodle cave under the surface), on from
-     * there. Never above {@code top}.
-     */
-    private static int climb(PointDensity density, int x, int z, int lo, int step, int top) {
-        while (true) {
-            int hi = lo + step;
-            while (hi <= top && solid(density, x, hi, z)) {
-                lo = hi;
-                hi += step;
-            }
-            int h = hi > top ? bisect(density, x, z, lo, top + 1) : bisect(density, x, z, lo, hi);
-            int next = Integer.MIN_VALUE;
-            for (int probe : SURFACE_PROBES) {
-                if (h + probe <= top && solid(density, x, h + probe, z)) {
-                    next = h + probe;
-                    break;
-                }
-            }
-            if (next == Integer.MIN_VALUE) {
-                return h;
-            }
-            lo = next;
-        }
-    }
-
-    private static boolean solid(PointDensity f, int x, int y, int z) {
-        return f.at(x, y, z) > 0;
-    }
-
-    /** {@link #bisect(PreviewDimension, int, int, int, int)} on another density. */
-    private static int bisect(PointDensity f, int x, int z, int lo, int hi) {
-        while (hi - lo > 1) {
-            int mid = (lo + hi) >>> 1;
-            if (solid(f, x, mid, z)) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        return lo + 1;
     }
 
     /** Where the last tile {@link #buildNow} built spent its feature time. */
@@ -1023,64 +847,10 @@ final class NoisePreview {
         return true;
     }
 
-    /** Whether sample (i, k) lies in a built quarter of {@code built} (bits 0 to 3): it is kept. */
-    private static boolean kept(int built, int i, int k) {
-        int half = PreviewTile.QUARTER_SAMPLES;
-        for (int qz = k < half ? 0 : 1; qz <= (k <= half ? 0 : 1); qz++) {
-            for (int qx = i < half ? 0 : 1; qx <= (i <= half ? 0 : 1); qx++) {
-                if ((built >> (qz * 2 + qx) & 1) != 0) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     /** Whether cell (cx, cz) lies in a built quarter of {@code built}. */
     private static boolean cellKept(int built, int cx, int cz) {
         int half = PreviewTile.QUARTER_SAMPLES;
         return (built >> ((cz < half ? 0 : 2) + (cx < half ? 0 : 1)) & 1) != 0;
-    }
-
-    /**
-     * The surface of a tile's samples [i0, i1] x [k0, k1], {@code spacing}
-     * blocks apart from its corner (x0, z0), each column searched on its own
-     * from vanilla's preliminary surface ({@link #surfaceAt}, ADR-133); the
-     * samples of the quarters in {@code built} are kept. False when the
-     * preview stopped meanwhile.
-     */
-    private boolean heights(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, int i0, int i1, int k0,
-                            int k1, int built) {
-        int rowEstimate = UNKNOWN;
-        for (int k = k0; k <= k1; k++) {
-            // The estimate, smooth and without caves, is searched from a near one: the row's first from the
-            // row above's, the others from the previous sample's.
-            int estimate = rowEstimate;
-            for (int i = i0; i <= i1; i++) {
-                if (stopped) {
-                    return false;
-                }
-                if (kept(built, i, k)) {
-                    continue;
-                }
-                int x = x0 + i * spacing;
-                int z = z0 + k * spacing;
-                estimate = preliminary(d, x, z, estimate);
-                if (i == i0 || rowEstimate == UNKNOWN) {
-                    rowEstimate = estimate;
-                }
-                int h = surfaceFromEstimate(d, d.columnUncut.get(), true, x, z, estimate);
-                tile.setHeight(i, k, h);
-                // Without vanilla's estimate the ground floats (the End): its underside too (ADR-159).
-                tile.setUnderside(i, k, estimate == NO_ESTIMATE ? underside(d, x, z, h) : PreviewTile.SOLID_DOWN);
-            }
-        }
-        return true;
-    }
-
-    /** The surface at (x, z) by {@link #surfaceFromEstimate}, with the estimate searched from the top. */
-    private static int surfaceAt(PreviewDimension d, int x, int z) {
-        return surfaceFromEstimate(d, d.columnUncut.get(), true, x, z, preliminary(d, x, z, UNKNOWN));
     }
 
     /**
@@ -1180,7 +950,7 @@ final class NoisePreview {
         int k1 = Math.min(PreviewTile.SAMPLES - 1, qz * half + half + 4);
         int x0 = tileX * TILE;
         int z0 = tileZ * TILE;
-        if (!heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, built)) {
+        if (!SurfaceSearch.heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, built, () -> stopped)) {
             return -1;
         }
         // Biomes at the sea's top by quart, shared by the icebergs (samples) and the frozen cells.
@@ -1267,7 +1037,7 @@ final class NoisePreview {
         int spacing = PreviewTile.GRID << level;
         int x0 = tileX * PreviewStore.blocks(level);
         int z0 = tileZ * PreviewStore.blocks(level);
-        if (!heights(d, tile, x0, z0, spacing, i0, i0 + half, k0, k0 + half, built)) {
+        if (!SurfaceSearch.heights(d, tile, x0, z0, spacing, i0, i0 + half, k0, k0 + half, built, () -> stopped)) {
             return -1;
         }
         @SuppressWarnings("unchecked")
@@ -1372,7 +1142,7 @@ final class NoisePreview {
         int i1 = (lx + window) * 4;
         int k0 = lz * 4;
         int k1 = (lz + window) * 4;
-        if (!heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, 0)) {
+        if (!SurfaceSearch.heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, 0, () -> stopped)) {
             return;
         }
         // Outside the window, the window's edge: a stand-in the features reach past it stands on that.
@@ -1483,7 +1253,7 @@ final class NoisePreview {
         }
         for (int k = k0; k <= k1; k++) {
             for (int i = i0; i <= i1; i++) {
-                if (tile.sample(i, k) > d.seaLevel || kept(built, i, k)) {
+                if (tile.sample(i, k) > d.seaLevel || SurfaceSearch.kept(built, i, k)) {
                     continue;
                 }
                 int x = x0 + i * spacing;
@@ -1541,7 +1311,7 @@ final class NoisePreview {
                                                           int hx1, int hz1) {
         int reach = PreviewVillages.RADIUS + 16;
         IntBinaryOperator surface = (x, z) -> x >= hx0 && z >= hz0 && x < hx1 && z < hz1
-                ? tile.height(x - x0, z - z0) : surfaceAt(d, x, z);
+                ? tile.height(x - x0, z - z0) : SurfaceSearch.surfaceAt(d, x, z);
         List<PreviewVillages.Village> villages = d.villages.within(bx0 - reach, bz0 - reach, bx1 + reach,
                 bz1 + reach, (x, z) -> d.biomes.getNoiseBiome(QuartPos.fromBlock(x),
                         QuartPos.fromBlock(surface.applyAsInt(x, z)), QuartPos.fromBlock(z), d.columnSampler.get()));
@@ -1592,62 +1362,6 @@ final class NoisePreview {
             }
         }
         return out;
-    }
-
-    /**
-     * The first free block above the ground at (x, z): from {@code seed}
-     * (a neighbor's surface) up or down by cell height to the first change,
-     * then bisected to the block. A result with solid ground right above it
-     * (a cave, an overhang) is searched again from the top of the world.
-     * The tiles' search until ADR-133, which replaced it (it falls into
-     * caves); kept as the heights spike's reference.
-     */
-    private static int surface(PreviewDimension d, int x, int z, int seed) {
-        int minY = d.noise.minY();
-        int top = minY + d.noise.height() - 1;
-        int step = d.noise.getCellHeight();
-        if (seed != UNKNOWN && seed > minY && seed <= top) {
-            int h;
-            if (d.solid(x, seed - 1, z)) {
-                int lo = seed - 1;
-                int hi = lo + step;
-                while (hi <= top && d.solid(x, hi, z)) {
-                    lo = hi;
-                    hi += step;
-                }
-                h = hi > top ? top + 1 : bisect(d, x, z, lo, hi);
-            } else {
-                int hi = seed - 1;
-                int lo = hi - step;
-                while (lo >= minY && !d.solid(x, lo, z)) {
-                    hi = lo;
-                    lo -= step;
-                }
-                h = lo < minY ? minY : bisect(d, x, z, lo, hi);
-            }
-            if (h > top || !d.solid(x, h + step, z) && !d.solid(x, h + 2 * step, z)) {
-                return h;
-            }
-        }
-        for (int y = top; y >= minY; y -= step) {
-            if (d.solid(x, y, z)) {
-                return bisect(d, x, z, y, Math.min(y + step, top + 1));
-            }
-        }
-        return minY;
-    }
-
-    /** With {@code lo} solid and {@code hi} free: the first free block above the solid run, between them. */
-    private static int bisect(PreviewDimension d, int x, int z, int lo, int hi) {
-        while (hi - lo > 1) {
-            int mid = (lo + hi) >>> 1;
-            if (d.solid(x, mid, z)) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        return lo + 1;
     }
 
     /** Material ids of one world for the surface guesses; {@link #surface} sets {@link #top} and {@link #filler}. */
