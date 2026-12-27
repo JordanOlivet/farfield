@@ -1,5 +1,7 @@
 package io.lakio.farfield.client.render;
 
+import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.world.LodWorld;
 import net.minecraft.world.level.Level;
 
 import static org.lwjgl.opengl.GL46C.glUniform1i;
@@ -8,6 +10,10 @@ import static org.lwjgl.opengl.GL46C.glUniform1i;
 final class LodShader {
     /** Far under any world: no face stands just above it. Without a sky, a coast has no light to take. */
     private static final int NO_SEA = -1_000_000;
+
+    /** The last sea told in the log, and its world. Render thread. */
+    private static int toldSea = Integer.MIN_VALUE;
+    private static java.lang.ref.WeakReference<LodWorld> toldWorld = new java.lang.ref.WeakReference<>(null);
 
     final GlProgram program;
     final int viewProj;
@@ -73,10 +79,27 @@ final class LodShader {
 
     /**
      * Sets the pass and the first free block above the dimension's sea, where
-     * coarse water stands. Up to 1.21.1 a client knows no other sea than 63.
+     * coarse water stands. The preview's tiles tell it: up to 1.21.1 a client
+     * knows no other sea than 63, and a mod's generator may lay its own
+     * elsewhere than it says (ADR-201).
      */
-    void setWater(boolean translucentPass, Level level) {
+    void setWater(boolean translucentPass, Level level, LodWorld world) {
         glUniform1i(translucent, translucentPass ? 1 : 0);
-        glUniform1i(seaLevel, level.dimensionType().hasSkyLight() ? level.getSeaLevel() : NO_SEA);
+        glUniform1i(seaLevel, level.dimensionType().hasSkyLight() ? seaLevel(level, world) : NO_SEA);
+    }
+
+    private static int seaLevel(Level level, LodWorld world) {
+        int said = level.getSeaLevel();
+        int sea = world == null ? Integer.MIN_VALUE : world.preview().seaLevel();
+        if (sea == Integer.MIN_VALUE || sea == said) {
+            return said;
+        }
+        if (sea != toldSea || !toldWorld.refersTo(world)) {
+            toldSea = sea;
+            toldWorld = new java.lang.ref.WeakReference<>(world);
+            Farfield.LOG.info("LOD sea of {} drawn at {}, as its preview holds it, not at the game's {} (ADR-201)",
+                    level.dimension().location(), sea, said);
+        }
+        return sea;
     }
 }

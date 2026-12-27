@@ -1,0 +1,11 @@
+# ADR-201 — The sea of a generator read from its water
+
+Status: accepted, 2026-12-27. Amends ADR-199.
+
+- **Context**: ADR-199 laid the sea of a generator with its own terrain at the sea level it says. Archipelago World's water stands one block above it, so the preview's sea was a block too low, its shores showed grass where the world has dirt, and the rules, which go by the depth of the water, laid a band of the sea floor wrong. The LOD shader also brings the far water down to the sea level the client knows (R-40), 63 whatever the dimension up to 1.21.1.
+- **Decision**:
+  - The sea stands where the generator answers its water: of the 64 places of ADR-199, those whose ground is under the sea level it says are asked their surface with the fluid, and the height most of them share is the sea; the lowest one when several are shared as often, since an island's lake may stand higher. When no two places agree, the level said stays. A surface under the level said is dry ground or a pond: no sea, as before.
+  - The client takes the sea's height from the preview tiles it holds, which carry it already, and the game's when it holds none. Neither the tile format nor the protocol changes.
+  - A sea at another height than said is part of the source recorded in `terrain-source.txt` (ADR-199), so the tiles and the biome profiles made with the wrong sea are built again. A generator whose sea is where it says keeps its tiles, and so does the game's own terrain.
+- **Not chosen**: the level read at each column, which would draw the lakes too but needs a water height for each sample, so a new tile format (R-18); a sea level sent by the server, a new protocol for a value the tiles hold.
+- **Limits**: a generator whose sea stands under the level it says is taken for one without a sea, as in ADR-199. With several seas, the most common one stands for all. The icebergs keep the level said, as the game's rule does; from 1.21.2 the height above which a biome gets colder also counts from the level said, and the preview counts it from the real sea, off by as much as the two differ (one block here). In a dimension where the client holds no preview tile, far water still comes down to the game's level. A client whose copy mixes tiles of two seas takes the highest at the start, then that of the last tile received.

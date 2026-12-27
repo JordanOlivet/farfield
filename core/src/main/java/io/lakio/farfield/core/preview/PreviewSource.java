@@ -19,7 +19,18 @@ public final class PreviewSource {
     static final String NONE = "none";
     static final String FILE = "terrain-source.txt";
 
+    private static final String SEA = " sea ";
+
     private PreviewSource() {
+    }
+
+    /**
+     * The source of tiles a generator told itself, with its sea when it is
+     * not at the level the generator says (ADR-201): the tiles built at that
+     * level are of another source, those of every other generator stay.
+     */
+    public static String name(String generator, int saidSea, int sea) {
+        return sea == saidSea ? generator : generator + SEA + sea;
     }
 
     /** Drops the store's tiles when they were built from another source, and records this one; returns whether the source changed. */
@@ -40,11 +51,13 @@ public final class PreviewSource {
 
     /**
      * Drops the tiles of a dimension that gets no preview, but for those its
-     * generator {@code own} told itself: the refusal may be a slow start's,
-     * and they show its terrain. Returns whether the source changed.
+     * generator {@code own} told itself, whatever its sea: the refusal may
+     * be a slow start's, and they show its terrain. Returns whether the
+     * source changed.
      */
     public static boolean refuse(PreviewStore store, String own) throws IOException {
-        return !recorded(store).equals(own) && use(store, NONE);
+        String recorded = recorded(store);
+        return !recorded.equals(own) && !recorded.startsWith(own + SEA) && use(store, NONE);
     }
 
     private static String recorded(PreviewStore store) throws IOException {

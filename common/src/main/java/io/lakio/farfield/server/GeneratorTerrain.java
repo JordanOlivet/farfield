@@ -2,6 +2,8 @@ package io.lakio.farfield.server;
 
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.preview.FloatingGround;
+import io.lakio.farfield.core.preview.GeneratorSea;
+import io.lakio.farfield.core.preview.PreviewSource;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.preview.TerrainSource;
 import io.lakio.farfield.core.util.OwnMethods;
@@ -45,11 +47,16 @@ final class GeneratorTerrain {
     /**
      * What a look at a generator found.
      *
-     * @param why     the reason, for a log line
-     * @param columns the generator answers columns of its own: undersides are read from them
-     * @param sea     it lays the sea of its settings
+     * @param why      the reason, for a log line
+     * @param columns  the generator answers columns of its own: undersides are read from them
+     * @param sea      it lays a sea
+     * @param seaLevel the first free block above that sea, which may not be the level the generator says (ADR-201)
      */
-    record Look(TerrainSource source, String why, boolean columns, boolean sea) {
+    record Look(TerrainSource source, String why, boolean columns, boolean sea, int seaLevel) {
+        /** Without a look at the sea: the one the generator says. */
+        Look(TerrainSource source, String why, NoiseBasedChunkGenerator generator) {
+            this(source, why, false, true, generator.getSeaLevel());
+        }
     }
 
     /** Looked at once: the commands and the pregeneration ask again. */
@@ -68,7 +75,7 @@ final class GeneratorTerrain {
         state = level.getChunkSource().randomState();
         minY = level.getMinBuildHeight();
         columns = look.columns();
-        sea = look.sea() && fluid ? generator.getSeaLevel() : minY;
+        sea = look.sea() && fluid ? look.seaLevel() : minY;
     }
 
     /**
@@ -95,7 +102,7 @@ final class GeneratorTerrain {
         boolean columns;
         try {
             if (!overrides(generator, GeneratorTerrain::isFill)) {
-                return new Look(TerrainSource.NOISE, "the game's own terrain", false, true);
+                return new Look(TerrainSource.NOISE, "the game's own terrain", generator);
             }
             ownHeight = overrides(generator, GeneratorTerrain::isHeight);
             columns = overrides(generator, GeneratorTerrain::isColumn);
@@ -103,11 +110,11 @@ final class GeneratorTerrain {
             // A method of its class names a class of a mod that is not there.
             Farfield.LOG.warn("Noise preview of {}: the methods of its generator {} cannot be read, taken for the"
                     + " game's own", level.dimension().location(), name, e);
-            return new Look(TerrainSource.NOISE, "its generator " + name + " cannot be read", false, true);
+            return new Look(TerrainSource.NOISE, "its generator " + name + " cannot be read", generator);
         }
         if (!ownHeight) {
             return new Look(TerrainSource.choose(true, false, false, 0), "its generator " + name
-                    + " fills its own terrain and does not tell its heights", false, true);
+                    + " fills its own terrain and does not tell its heights", generator);
         }
         try {
             RandomState state = level.getChunkSource().randomState();
@@ -117,13 +124,17 @@ final class GeneratorTerrain {
             String why = same ? "its generator " + name + " keeps the noise's heights"
                     : String.format(Locale.ROOT, "its generator %s fills its own terrain, %.1f us a height%s", name,
                     micros, source == TerrainSource.NONE ? ", too slow for a preview" : "");
-            return new Look(source, why, columns,
-                    source != TerrainSource.GENERATOR || laysSea(level, generator, state, columns));
+            if (source != TerrainSource.GENERATOR) {
+                return new Look(source, why, generator);
+            }
+            int sea = seaSurface(level, generator, state, columns);
+            return new Look(source, why, columns, sea != GeneratorSea.NONE,
+                    sea != GeneratorSea.NONE ? sea : generator.getSeaLevel());
         } catch (RuntimeException e) {
             Farfield.LOG.warn("Noise preview of {}: its generator {} failed to tell a height",
                     level.dimension().location(), name, e);
             return new Look(TerrainSource.NONE, "its generator " + name + " fills its own terrain and failed to tell"
-                    + " its heights", false, true);
+                    + " its heights", generator);
         }
     }
 
@@ -169,24 +180,36 @@ final class GeneratorTerrain {
         return nanos[PLACES / 2] / 1e3;
     }
 
-    /** Whether a fluid covers some ground under the sea level; true too when no place asked has its ground there. */
-    private static boolean laysSea(ServerLevel level, NoiseBasedChunkGenerator generator, RandomState state,
-                                   boolean columns) {
-        int seaLevel = generator.getSeaLevel();
-        boolean low = false;
+    /**
+     * What a dimension's preview was built from, for {@link PreviewSource}: a sea at another height than the
+     * generator says is part of it, so tiles built before it was looked at go.
+     */
+    static String sourceName(ServerLevel level, NoiseBasedChunkGenerator generator) {
+        return PreviewSource.name(generator.getClass().getName(), generator.getSeaLevel(),
+                look(level, generator).seaLevel());
+    }
+
+    /** The first free block above the fluid laid over the ground under the sea level ({@link GeneratorSea}). */
+    private static int seaSurface(ServerLevel level, NoiseBasedChunkGenerator generator, RandomState state,
+                                  boolean columns) {
+        int said = generator.getSeaLevel();
+        int[] surfaces = new int[PLACES];
+        int low = 0;
         for (int i = 0; i < PLACES; i++) {
             int x = placeX(i);
             int z = placeZ(i);
-            if (generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, state) < seaLevel) {
-                if (generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, state) >= seaLevel
-                        || columns && !generator.getBaseColumn(x, z, level, state).getBlock(seaLevel - 1)
-                        .getFluidState().isEmpty()) {
-                    return true;
+            if (generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, state) < said) {
+                int surface = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, state);
+                if (surface < said && columns) { // it may answer heights without the fluid, and columns with it
+                    NoiseColumn column = generator.getBaseColumn(x, z, level, state);
+                    for (int y = said - 1; !column.getBlock(y).getFluidState().isEmpty(); y++) {
+                        surface = y + 1;
+                    }
                 }
-                low = true;
+                surfaces[low++] = surface;
             }
         }
-        return !low;
+        return GeneratorSea.level(Arrays.copyOf(surfaces, low), said);
     }
 
     /** The first free block above the ground at (x, z), the sea left out; the world's bottom without ground. */

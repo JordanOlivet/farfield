@@ -72,6 +72,7 @@ final class PreviewDimension {
     final ThreadLocal<PointDensity> columnUncut;
     final ThreadLocal<PointDensity> columnInitial;
     final NoiseSettings noise;
+    /** The first free block above the sea, which a generator with its own terrain may lay elsewhere than it says (ADR-201). */
     final int seaLevel;
     final BlockState defaultBlock;
     /** The sea's fluid, null when the dimension has none (the End, a mod's sky world). */
@@ -176,9 +177,9 @@ final class PreviewDimension {
         columnInitial = ThreadLocal.withInitial(() -> columns.get()[2]);
         NoiseGeneratorSettings settings = generator.generatorSettings().value();
         noise = settings.noiseSettings();
-        seaLevel = generator.getSeaLevel();
         defaultBlock = settings.defaultBlock();
         GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
+        seaLevel = look.seaLevel();
         snows = GeneratorTerrain.snows(level);
         fluid = snows && look.sea() ? settings.defaultFluid() : null;
         terrain = look.source() == TerrainSource.GENERATOR ? new GeneratorTerrain(level, generator, look, snows) : null;
@@ -206,10 +207,11 @@ final class PreviewDimension {
         }
         double roof = Math.abs(icebergPillarRoof.getValue(x * 1.17, 0.0, z * 1.17) * 1.5);
         double rise = Math.min(d1 * d1 * 1.2, Math.ceil(roof * 40.0) + 14.0);
-        if (Mc.meltsIcebergsSlightly(biome, new BlockPos(x, 63, z), seaLevel)) {
+        int said = generator.getSeaLevel(); // the game's rule knows no other
+        if (Mc.meltsIcebergsSlightly(biome, new BlockPos(x, 63, z), said)) {
             rise -= 2.0;
         }
-        return rise > 2.0 ? (int) (seaLevel + rise) : NoisePreview.UNKNOWN;
+        return rise > 2.0 ? (int) (said + rise) : NoisePreview.UNKNOWN;
     }
 
     boolean solid(int x, int y, int z) {
@@ -238,7 +240,7 @@ final class PreviewDimension {
         io.lakio.farfield.core.config.ServerConfig settings = StreamServer.settings();
         return "exclude=" + settings.previewFeatureExclude() + ";features=" + settings.previewFeatures()
                 + ";biomes=" + keys.size() + ":" + Integer.toHexString(String.join(",", keys).hashCode())
-                + (terrain == null ? "" : ";terrain=" + generator.getClass().getName());
+                + (terrain == null ? "" : ";terrain=" + GeneratorTerrain.sourceName(level, generator));
     }
 
     /** Saves the profiles when they changed; the key tables they refer to first. */
@@ -356,7 +358,8 @@ final class PreviewDimension {
         int tiles = lods.preview().size();
         try {
             boolean changed = source == TerrainSource.NONE ? PreviewSource.refuse(lods.preview(), own)
-                    : PreviewSource.use(lods.preview(), source == TerrainSource.NOISE ? PreviewSource.NOISE : own);
+                    : PreviewSource.use(lods.preview(), source == TerrainSource.NOISE ? PreviewSource.NOISE
+                    : GeneratorTerrain.sourceName(level, generator));
             if (changed) {
                 Farfield.LOG.info("Noise preview of {}: {} tiles of another terrain dropped, its source is now {} ({})",
                         level.dimension().location(), tiles, source, own);
@@ -387,7 +390,9 @@ final class PreviewDimension {
         GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
         if (d.terrain != null) {
             Farfield.LOG.info("Noise preview of {}: heights asked of the generator, {}, {} (ADR-199)",
-                    level.dimension().location(), look.why(), d.fluid != null ? "sea at " + d.seaLevel : "no sea");
+                    level.dimension().location(), look.why(), d.fluid != null
+                            ? "sea at " + d.seaLevel + (d.seaLevel == generator.getSeaLevel() ? ""
+                            : ", not at the " + generator.getSeaLevel() + " it says (ADR-201)") : "no sea");
         } else {
             Farfield.LOG.info("Noise preview of {}: surface searched on the density without {} cave branch{} (ADR-133), {}",
                     level.dimension().location(), d.cutBranches, d.cutBranches == 1 ? "" : "es", look.why());

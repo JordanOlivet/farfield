@@ -40,6 +40,8 @@ public final class PreviewStore {
     private final Map<Long, PreviewTile.Summary> viewSummaries = new ConcurrentHashMap<>();
     /** Bit per level holding a tile. */
     private volatile int levels;
+    /** {@link #seaLevel}. */
+    private volatile int sea = Integer.MIN_VALUE;
     /** Counts writes: a view made across one is not cached. */
     private final AtomicLong writes = new AtomicLong();
     /** Views by level-0 key. */
@@ -68,8 +70,10 @@ public final class PreviewStore {
         this.beforeWrite = beforeWrite;
         Files.createDirectories(dir);
         PreviewTileFile.readAll(dir, (key, tile) -> {
-            summaries.put(spread(key), tile.summary());
+            PreviewTile.Summary summary = tile.summary();
+            summaries.put(spread(key), summary);
             levels |= 1 << level(key);
+            sea = Math.max(sea, summary.sea()); // a client may hold tiles from before the sea's height was read (ADR-201)
         });
     }
 
@@ -115,6 +119,7 @@ public final class PreviewStore {
         List<Long> stored = List.copyOf(summaries.keySet());
         summaries.clear();
         levels = 0;
+        sea = Integer.MIN_VALUE;
         writes.incrementAndGet(); // a tile read before this is not cached after the lines below
         viewSummaries.clear();
         for (Map<Long, PreviewTile> decoded : List.of(cache, coarse)) {
@@ -125,6 +130,14 @@ public final class PreviewStore {
         for (long spread : stored) {
             Files.deleteIfExists(file(unspread(spread)));
         }
+    }
+
+    /**
+     * The first free block above the dimension's sea as its tiles hold it, the last written first;
+     * {@code Integer.MIN_VALUE} while no tile with a sea is stored.
+     */
+    public int seaLevel() {
+        return sea;
     }
 
     /** Tiles stored, every level. */
@@ -391,7 +404,11 @@ public final class PreviewStore {
         // The cached copy is decoded from the bytes written: the caller's tile goes on changing.
         PreviewTile stored = PreviewTileFile.decode(file);
         writes.incrementAndGet();
-        summaries.put(spread(key), stored.summary());
+        PreviewTile.Summary summary = stored.summary();
+        summaries.put(spread(key), summary);
+        if (summary.sea() != Integer.MIN_VALUE) {
+            sea = summary.sea();
+        }
         levels |= 1 << level;
         long[] places = placesUnder(level, tileX, tileZ);
         synchronized (cache) {
