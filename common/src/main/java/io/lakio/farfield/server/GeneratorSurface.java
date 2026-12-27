@@ -62,8 +62,9 @@ final class GeneratorSurface {
     /** The surface step for one tile; null when the generator keeps the game's terrain, or when its step failed here. */
     static GeneratorSurface of(ServerLevel level, NoiseBasedChunkGenerator generator, BiomeManager biomes,
                                BlockState fluid, int seaLevel) {
-        //? if >=26.3 {
-        /*return null; // 26.3: the surface step asks for a noise chunk of the real generation (SurfaceColumns)
+        //? if >=26.2 {
+        /*// 26.2's surface step reads the biomes of the chunks around, 26.3's a noise chunk of the real generation.
+        return null;
         *///?} else {
         if (FAILED.contains(generator)
                 || GeneratorTerrain.look(level, generator).source() != TerrainSource.GENERATOR) {
@@ -75,7 +76,7 @@ final class GeneratorSurface {
 
     /** Runs the generator's surface step on a rules' stand-in ({@link RulesStandIn}). */
     void lay(ProtoChunk chunk) {
-        //? if <26.3 {
+        //? if <26.2 {
         ChunkPos pos = chunk.getPos();
         if (noise == null) {
             noise = SurfaceInputs.estimatingNoise(level, generator, fluid, seaLevel, Mc.chunkX(pos), Mc.chunkZ(pos));
