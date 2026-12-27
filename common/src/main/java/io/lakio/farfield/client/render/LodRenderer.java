@@ -4989,7 +4989,7 @@ public final class LodRenderer {
             glUniform2f(s.fog, end * 0.6f, end);
             glUniform1i(s.fogCylinder, 0);
         }
-        s.setWater(translucent, mc.level.getSeaLevel());
+        s.setWater(translucent, mc.level);
         glUniform1i(s.debugLevels, RenderSettings.debugLevels() ? 1 : 0);
         // Vanilla's Smooth Lighting option, as the game's terrain (ADR-116); the debug switch on top.
         boolean smoothLighting = mc.options.ambientOcclusion().get();

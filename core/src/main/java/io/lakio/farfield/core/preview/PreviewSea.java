@@ -19,10 +19,11 @@ final class PreviewSea {
      * above ({@link io.lakio.farfield.core.lod.MipBuilder}). Shown as ground,
      * it stood lower than the water beside it, whose side the mesher hides
      * against a voxel filled only partly: the view went through that gap to
-     * the unlit sea floor.
+     * the unlit sea floor. A column built down to {@code
+     * floor} keeps the ground of its lowest voxel: the sea would have no floor.
      */
-    static boolean coversGround(int height, int sea, int bottom, int s) {
-        return height < sea && bottom + s >= sea;
+    static boolean coversGround(int height, int floor, int sea, int bottom, int s) {
+        return bottom > floor && height < sea && bottom + s >= sea;
     }
 
     /**
