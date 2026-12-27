@@ -55,8 +55,8 @@ The method names differ between loaders at run time, so the override is recogniz
 ### E. Proof and docs
 
 - [x] E.1 (for A) Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
-- [~] E.2 (done for A: heights on dev servers and views in a client, in the three modes; B and C to come) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
-- [~] E.3 (for A: heights and ground on 4 x 4 chunks, trees and plants not compared) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
+- [~] E.2 (done for A: heights on dev servers and views in a client, in the three modes; for B: views of the natural world before and after; C to come) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
+- [~] E.3 (for A: heights and ground on 4 x 4 chunks; for B: 8 x 8 chunks in 32 land biomes, 99.9 % on land and 97.0 % on the sea floor, held back by R-44; trees and plants not compared) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
 - [x] E.4 (for A) The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
 - [x] E.5 (for A, 2026-12-27) Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
 - [~] E.6 (ADR-199 and the listing's line written, the reply on #43 left for the user) An ADR for the rule (the generator is asked, never a list of mods), the listing's line, the reply on #43 for the user to post.
