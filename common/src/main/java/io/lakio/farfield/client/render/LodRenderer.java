@@ -264,19 +264,19 @@ public final class LodRenderer {
     private boolean initialized;
     private boolean disabled;
     /** One pass, discards in the shaded shader (the depth pre-pass switched off). */
-    private Shader plain;
+    private LodShader plain;
     /** Opaque depth pre-pass: only the hand-off and cutout discards. */
-    private Shader depthOnly;
+    private LodShader depthOnly;
     /** Shaded passes after the pre-pass, with early depth tests. */
-    private Shader earlyZ;
+    private LodShader earlyZ;
     /** Opaque depth pre-pass of sections that cannot discard: no discard, so early depth tests. */
-    private Shader depthSolid;
+    private LodShader depthSolid;
     /**
      * The plants' pass: holes cut before any shading, the tint once per vertex.
      * Its own program, so the other passes keep a shader without that code
      * (in theirs it cost the opaque pass 126 us).
      */
-    private Shader plants;
+    private LodShader plants;
     /**
      * The LOD passes under a shader pack (ADR-113), null without Iris; the
      * shaded and plant variants linked with the pack's code, for
@@ -284,23 +284,23 @@ public final class LodRenderer {
      */
     private ShaderPackLink packLink;
     private int packGeneration = -1;
-    private Shader packShaded;
-    private Shader packPlain;
-    private Shader packPlants;
-    private Shader packTranslucent;
+    private LodShader packShaded;
+    private LodShader packPlain;
+    private LodShader packPlants;
+    private LodShader packTranslucent;
     /** The pre-pass under a pack with a TAA jitter: its depth must match the jittered shaded pass. */
-    private Shader packDepthSolid;
-    private Shader packDepthOnly;
+    private LodShader packDepthSolid;
+    private LodShader packDepthOnly;
     /** The pack generation whose TAA jitter did not build: its programs go without it. */
     private int packNoTaa = -1;
     /**
      * Under a pack's DH contract (ADR-119): its dh_terrain and dh_water linked
      * with the bridge (dh_bridge.vert, dh_bridge.frag), for {@link #dhGeneration}.
      */
-    private Shader dhOpaque;
+    private LodShader dhOpaque;
     /** A contract was forced before the pack link existed: load the pack again once it does. */
     private boolean pendingPackReload;
-    private Shader dhTranslucent;
+    private LodShader dhTranslucent;
     private int dhGeneration = -1;
     /** Per material, the shader pack's block id (Voxy's customId), for the pack's snippets. */
     private GlBuffer packIds;
@@ -310,7 +310,7 @@ public final class LodRenderer {
     /** The translucent LODs of this frame wait for the game's translucent stage (under a pack). */
     private boolean translucentPending;
     /** Their program, and whether they wait for the pack's deferred passes to have run (DH's water). */
-    private Shader translucentShader;
+    private LodShader translucentShader;
     private boolean translucentAfterDeferred;
     private Vec3 translucentCam;
     private long translucentOffset;
@@ -865,69 +865,6 @@ public final class LodRenderer {
     private long leftToGame;
     private long nextStats;
 
-    /** A variant of the LOD program and its uniform locations. */
-    private static final class Shader {
-        final GlProgram program;
-        final int viewProj;
-        final int cameraBlock;
-        final int cameraFrac;
-        final int depthRange;
-        final int renderDistance;
-        final int gridMin;
-        final int gridSize;
-        final int sodiumRule;
-        final int sodiumGrow;
-        final int hiddenMin;
-        final int lightmap;
-        final int fogColor;
-        final int fog;
-        final int fogCylinder;
-        final int translucent;
-        final int debugLevels;
-        final int ambientOcclusion;
-        final int atlas;
-        final int atlasSize;
-        final int textureEnd;
-        final int gameDepth;
-        /** Linked with a shader pack's code: binds the pack's uniforms too (ADR-113). */
-        final boolean pack;
-
-        Shader(String defines) {
-            this(defines, null, null, null);
-        }
-
-        Shader(String defines, String packVertex, String packUnit, String packName) {
-            this(new GlProgram("lod.vert", "lod.frag", defines, packVertex, packUnit, packName),
-                    packUnit != null || packVertex != null);
-        }
-
-        Shader(GlProgram program, boolean pack) {
-            this.program = program;
-            this.pack = pack;
-            viewProj = program.uniform("u_viewProj");
-            cameraBlock = program.uniform("u_cameraBlock");
-            cameraFrac = program.uniform("u_cameraFrac");
-            depthRange = program.uniform("u_depthRange");
-            renderDistance = program.uniform("u_renderDistance");
-            gridMin = program.uniform("u_gridMin");
-            gridSize = program.uniform("u_gridSize");
-            sodiumRule = program.uniform("u_sodiumRule");
-            sodiumGrow = program.uniform("u_sodiumGrow");
-            hiddenMin = program.uniform("u_hiddenMin");
-            lightmap = program.uniform("u_lightmap");
-            fogColor = program.uniform("u_fogColor");
-            fog = program.uniform("u_fog");
-            fogCylinder = program.uniform("u_fogCylinder");
-            translucent = program.uniform("u_translucent");
-            debugLevels = program.uniform("u_debugLevels");
-            ambientOcclusion = program.uniform("u_ambientOcclusion");
-            atlas = program.uniform("u_atlas");
-            atlasSize = program.uniform("u_atlasSize");
-            textureEnd = program.uniform("u_textureEnd");
-            gameDepth = program.uniform("u_gameDepth");
-        }
-    }
-
     private static final class Resident {
         final int slot;
         long start;
@@ -1271,11 +1208,11 @@ public final class LodRenderer {
                             ? " (draw counts from ARB_indirect_parameters)" : "");
         }
         try {
-            plain = new Shader("");
-            depthOnly = new Shader("#define DEPTH_ONLY\n");
-            earlyZ = new Shader("#define EARLY_Z\n");
-            depthSolid = new Shader("#define DEPTH_ONLY\n#define SOLID\n");
-            plants = new Shader("#define PLANTS\n");
+            plain = new LodShader("");
+            depthOnly = new LodShader("#define DEPTH_ONLY\n");
+            earlyZ = new LodShader("#define EARLY_Z\n");
+            depthSolid = new LodShader("#define DEPTH_ONLY\n#define SOLID\n");
+            plants = new LodShader("#define PLANTS\n");
         } catch (RuntimeException e) {
             disabled = true;
             Farfield.LOG.error("LOD rendering disabled: shader setup failed", e);
@@ -1415,14 +1352,14 @@ public final class LodRenderer {
         String vertex = packNoTaa == packGeneration ? null : packLink.vertexUnit();
         String taa = vertex != null ? "#define VOXY_TAA\n" : "";
         try {
-            packShaded = new Shader("#define EARLY_Z\n#define VOXY\n" + taa, vertex, unit, opaqueName);
-            packPlain = new Shader("#define VOXY\n" + taa, vertex, unit, opaqueName);
-            packPlants = new Shader("#define PLANTS\n#define VOXY\n" + taa, vertex, unit, opaqueName);
+            packShaded = new LodShader("#define EARLY_Z\n#define VOXY\n" + taa, vertex, unit, opaqueName);
+            packPlain = new LodShader("#define VOXY\n" + taa, vertex, unit, opaqueName);
+            packPlants = new LodShader("#define PLANTS\n#define VOXY\n" + taa, vertex, unit, opaqueName);
             if (vertex != null) {
-                packDepthSolid = new Shader("#define DEPTH_ONLY\n#define SOLID\n" + taa, vertex, null, "the shader pack's taaOffset");
-                packDepthOnly = new Shader("#define DEPTH_ONLY\n" + taa, vertex, null, "the shader pack's taaOffset");
+                packDepthSolid = new LodShader("#define DEPTH_ONLY\n#define SOLID\n" + taa, vertex, null, "the shader pack's taaOffset");
+                packDepthOnly = new LodShader("#define DEPTH_ONLY\n" + taa, vertex, null, "the shader pack's taaOffset");
             }
-            for (Shader s : new Shader[]{packShaded, packPlain, packPlants, packDepthSolid, packDepthOnly}) {
+            for (LodShader s : new LodShader[]{packShaded, packPlain, packPlants, packDepthSolid, packDepthOnly}) {
                 if (s != null) {
                     packLink.attach(s.program.id(), "farfield_lod", false);
                 }
@@ -1445,7 +1382,7 @@ public final class LodRenderer {
         String translucentUnit = packLink.translucentUnit(parameters);
         if (translucentUnit != null) {
             try {
-                packTranslucent = new Shader("#define VOXY\n#define VOXY_TRANSLUCENT\n" + taa, vertex, translucentUnit,
+                packTranslucent = new LodShader("#define VOXY\n#define VOXY_TRANSLUCENT\n" + taa, vertex, translucentUnit,
                         "the shader pack's voxy_translucent");
                 packLink.attach(packTranslucent.program.id(), "farfield_lod_translucent", true);
             } catch (RuntimeException e) {
@@ -1502,7 +1439,7 @@ public final class LodRenderer {
         String bridgeVertex = GlProgram.resource("dh_bridge.vert");
         String bridgeFragment = GlProgram.resource("dh_bridge.frag");
         try {
-            dhOpaque = new Shader(new GlProgram("the shader pack's " + opaque[2] + " with the LOD bridge",
+            dhOpaque = new LodShader(new GlProgram("the shader pack's " + opaque[2] + " with the LOD bridge",
                     new String[]{opaque[0], bridgeVertex}, new String[]{opaque[1], bridgeFragment}), true);
             packLink.attach(dhOpaque.program.id(), "farfield_" + opaque[2], false);
         } catch (RuntimeException e) {
@@ -1514,7 +1451,7 @@ public final class LodRenderer {
         }
         String[] water = packLink.dhSources(true);
         try {
-            dhTranslucent = new Shader(new GlProgram("the shader pack's " + water[2] + " with the LOD bridge",
+            dhTranslucent = new LodShader(new GlProgram("the shader pack's " + water[2] + " with the LOD bridge",
                     new String[]{water[0], bridgeVertex}, new String[]{water[1], bridgeFragment}), true);
             packLink.attach(dhTranslucent.program.id(), "farfield_" + water[2] + "_translucent", true);
         } catch (RuntimeException e) {
@@ -1528,7 +1465,7 @@ public final class LodRenderer {
     }
 
     private void closeDhShaders() {
-        for (Shader s : new Shader[]{dhOpaque, dhTranslucent}) {
+        for (LodShader s : new LodShader[]{dhOpaque, dhTranslucent}) {
             if (s != null) {
                 packLink.detach(s.program.id());
                 s.program.close();
@@ -1538,7 +1475,7 @@ public final class LodRenderer {
     }
 
     private void closePackShaders() {
-        for (Shader s : new Shader[]{packShaded, packPlain, packPlants, packTranslucent, packDepthSolid, packDepthOnly}) {
+        for (LodShader s : new LodShader[]{packShaded, packPlain, packPlants, packTranslucent, packDepthSolid, packDepthOnly}) {
             if (s != null) {
                 packLink.detach(s.program.id());
                 s.program.close();
@@ -5015,7 +4952,7 @@ public final class LodRenderer {
     /** The ambient occlusion state last logged: -1 none yet, 0 off, 1 on. */
     private int loggedOcclusion = -1;
 
-    private void use(Shader s, Vec3 cam, Minecraft mc, boolean translucent) {
+    private void use(LodShader s, Vec3 cam, Minecraft mc, boolean translucent) {
         int blockX = (int) Math.floor(cam.x);
         int blockY = (int) Math.floor(cam.y);
         int blockZ = (int) Math.floor(cam.z);
@@ -5298,7 +5235,7 @@ public final class LodRenderer {
         // Under DH's contract the pack's own vertex shader places the faces: a
         // pre-pass of ours would not match its depth to the bit (GL_EQUAL).
         boolean prepass = RenderSettings.depthPrepass() && !dh;
-        Shader shaded = dh ? dhOpaque : packed ? (prepass ? packShaded : packPlain) : (prepass ? earlyZ : plain);
+        LodShader shaded = dh ? dhOpaque : packed ? (prepass ? packShaded : packPlain) : (prepass ? earlyZ : plain);
         int opaqueDraws = solidDraws + discardDraws;
         boolean culled = gpuCandidates > 0 && cullProgram != null;
         if (prepass && (opaqueDraws > 0 || culled)) {

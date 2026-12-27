@@ -1,0 +1,64 @@
+package io.lakio.farfield.client.render;
+
+/** A variant of the LOD program and its uniform locations. */
+final class LodShader {
+    final GlProgram program;
+    final int viewProj;
+    final int cameraBlock;
+    final int cameraFrac;
+    final int depthRange;
+    final int renderDistance;
+    final int gridMin;
+    final int gridSize;
+    final int sodiumRule;
+    final int sodiumGrow;
+    final int hiddenMin;
+    final int lightmap;
+    final int fogColor;
+    final int fog;
+    final int fogCylinder;
+    final int translucent;
+    final int debugLevels;
+    final int ambientOcclusion;
+    final int atlas;
+    final int atlasSize;
+    final int textureEnd;
+    final int gameDepth;
+    /** Linked with a shader pack's code: binds the pack's uniforms too (ADR-113). */
+    final boolean pack;
+
+    LodShader(String defines) {
+        this(defines, null, null, null);
+    }
+
+    LodShader(String defines, String packVertex, String packUnit, String packName) {
+        this(new GlProgram("lod.vert", "lod.frag", defines, packVertex, packUnit, packName),
+                packUnit != null || packVertex != null);
+    }
+
+    LodShader(GlProgram program, boolean pack) {
+        this.program = program;
+        this.pack = pack;
+        viewProj = program.uniform("u_viewProj");
+        cameraBlock = program.uniform("u_cameraBlock");
+        cameraFrac = program.uniform("u_cameraFrac");
+        depthRange = program.uniform("u_depthRange");
+        renderDistance = program.uniform("u_renderDistance");
+        gridMin = program.uniform("u_gridMin");
+        gridSize = program.uniform("u_gridSize");
+        sodiumRule = program.uniform("u_sodiumRule");
+        sodiumGrow = program.uniform("u_sodiumGrow");
+        hiddenMin = program.uniform("u_hiddenMin");
+        lightmap = program.uniform("u_lightmap");
+        fogColor = program.uniform("u_fogColor");
+        fog = program.uniform("u_fog");
+        fogCylinder = program.uniform("u_fogCylinder");
+        translucent = program.uniform("u_translucent");
+        debugLevels = program.uniform("u_debugLevels");
+        ambientOcclusion = program.uniform("u_ambientOcclusion");
+        atlas = program.uniform("u_atlas");
+        atlasSize = program.uniform("u_atlasSize");
+        textureEnd = program.uniform("u_textureEnd");
+        gameDepth = program.uniform("u_gameDepth");
+    }
+}
