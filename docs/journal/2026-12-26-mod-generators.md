@@ -67,3 +67,41 @@ NeoForge 1.21.1, `mod-check.py` with the mod's jar, copies of the dev server's w
 ## Not verified
 
 - A mod whose generator tells no height, or too slowly: covered by unit tests of the choice, no such mod was run.
+
+## Step B, measured before it was built (2026-12-27)
+
+NeoForge 1.21.1 dev server, the mod's natural world, seed 42, no player. A temporary count in the surface spike, by the real chunk's biome: one cell per 4 x 4 blocks, its real top block against the one the preview's ground gives on the same heights.
+
+- `/farfield spike surface <biome>` finds no biome in this world: the game's search answers none for this generator. The first series, 24 biomes, measured nothing. The places were then found by the preview's own heights and the biome at them (temporary code).
+- A first grid of 49 places held little land, all of it right but the icebergs, and suggested that B only touches the sea floor. More land biomes corrected that.
+- 4 x 4 chunks in each of 32 land biomes, and 6 places at sea:
+
+| Cells | Count | Wrong, rules alone (step A) | Wrong, rules with the real estimate | Wrong, the generator's step with the real estimate |
+|---|---|---|---|---|
+| Land, the icebergs left out | 6,038 | 216 | not totalled | 6 |
+| Sea floor | 3,540 | 1,854 | not totalled | 25 |
+| Under water above the sea | 85 | 55 | not totalled | 49 |
+
+- Why: the game's rules skip the ground under a preliminary surface estimated from the noise, which this generator ignores. The bare stone left there is covered by the generator's own step on land and in shallow water, with other blocks than the rules', and stays stone deeper. The preview put the estimate at the bottom of the world, so its rules laid their block everywhere: sand for gravel in warm seas, gravel for stone in deep ones, and on land grass, mud or gravel for the stone of a flower forest, a mangrove swamp, a stony shore.
+- So the plan's B.2, the generator's step without the estimate, would have changed nothing. ADR-200 has both.
+- What stays wrong: the ground under water above the sea (dirt drawn as grass), which is the 88.3 % measured at 300, 100 of the sky world in step A and goes to R-18, not to B; and 65 iceberg cells the spike counts wrong, which the tiles raise themselves (ADR-054).
+- Cost of the prototype: 1.3 ms a chunk (median), against 0.7 ms for the rules with the estimate alone.
+
+## Step B built (2026-12-27)
+
+The rule is ADR-200. Same server and world, new places kept, 8 x 8 chunks in each land biome; the ground now comes from `PreviewGround` as the tiles use it.
+
+| Cells | Count | Right |
+|---|---|---|
+| Land, 182 iceberg cells left out | 17,842 | 99.9 % (11 wrong) |
+| Sea floor | 16,057 | 97.0 % (484 wrong) |
+
+- The sea floor stays 1 % under the target of 98. The generator's water stands one block above the sea level it answers: at 6 places (2,097 sea cells) all of them have water at y 63, where a sea level of 63 has its top block at 62. The rules choose gravel or dirt by the depth of the water, so a band of the slope is one block off, and most "water above the sea" of the first table is that same sea over a shore. The preview also draws that sea one block too low. It comes from step A and is not corrected here.
+- Time, tile 0, 0, mostly islands: the ground takes 5.7 to 6.3 s of a tile of 8.4 to 10.2 s. A tile half at sea: 2.5 s of 3.9 s. Of a chunk's 5 to 8 ms on the islands, the estimate takes 14 us and the biomes 38 us; the rest is the generator's step. Step A's tile at the same place took 3.3 s, 0.7 s of it the ground (one run, not back to back).
+- Coarse tiles from level 3, the rules alone: at 256 cell centers of a level-3 tile, 81.3 % have the level-0 tile's top (the biome's guess 71.1 %). One tile, at 0, 0.
+
+### The review
+
+A reviewer without the author's context found nine points. Fixed: the generator's step was given the real level's structures, which could generate real chunks from a preview thread; the stand-in chunk said plains for its biomes; blocks written through the region were kept for the whole tile; a failure held for the next world opened too; the region said it had chunks it cannot give; a comment. Written as limits in ADR-200: a tile with both grounds when the step fails in the middle of it, and the stand-in chunk's raised bottom. Left: a `LinkageError` in the rules' column path is not caught, as before this change; the surface spike has no fallback when the step fails.
+
+No unit test covers this step: it needs the game's generator, and no level boots the game. The dev server's spike stands in for it.

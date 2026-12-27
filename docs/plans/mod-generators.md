@@ -43,9 +43,9 @@ The method names differ between loaders at run time, so the override is recogniz
 
 ### B. The ground
 
-- [ ] B.1 Extraction, no behavior change: the stand-in ground leaves `PreviewFeatures` (1,342 lines, in the ratchet).
-- [ ] B.2 When the generator overrides `buildSurface`, level-0 tiles run that method on the stand-in chunk, with the stand-in region and the noise chunk prepared beforehand, so nothing asks the real world for structures. A failure falls back to the rules alone and is logged once.
-- [ ] B.3 Coarse tiles: levels 1 and 2 follow, since their ground is measured on level-0 tiles. From level 3 the rules run alone, and the difference is measured.
+- [x] B.1 Extraction, no behavior change: the ground leaves `PreviewFeatures` (1,342 lines, now 758) for `PreviewGround`, `RulesStandIn` and `SurfaceInputs`.
+- [x] B.2 For a generator with its own terrain, level-0 tiles run its `buildSurface` on the stand-in chunk, with the stand-in region and the noise chunk prepared beforehand, so nothing asks the real world for structures. Changed on 2026-12-27: the noise chunk has to estimate the preliminary surface as the game does, or the step finds nothing to change (ADR-200). A failure falls back to the rules alone and is logged once.
+- [~] B.3 (the difference measured on one tile; levels 1 and 2 not compared) Coarse tiles: levels 1 and 2 follow, since their ground is measured on level-0 tiles. From level 3 the rules run alone: 81.3 % of 256 cell centers match the level-0 tile at 0, 0.
 
 ### C. The vegetation
 
