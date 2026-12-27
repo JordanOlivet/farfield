@@ -1,0 +1,10 @@
+# ADR-200 — A generator's own surface step lays the preview's ground
+
+Status: accepted, 2026-12-27. Amends ADR-101 and ADR-134 for the generators of ADR-199.
+
+- **Context**: the preview runs the game's surface rules on its own heights, with the preliminary surface put at the bottom of the world (ADR-101): the rules skip what lies under it, and the game's own terrain never does. A generator with its own terrain ignores the noise that estimate is made from. Its ground is often under it, the rules leave it in bare stone, and the generator covers that stone in a step of its own. The preview drew the rules' block there: over half of the sea floor wrong in Archipelago World.
+- **Decision**: for a generator the preview asks for its terrain (ADR-199), level-0 tiles run its whole `buildSurface` on the stand-in chunk, with the preliminary surface estimated as the game does. It gets the stand-in world as its generation region (ADR-178), holding that chunk alone, and the noise chunk is laid beforehand, so nothing asks the real world for structures. Whether it overrides the method is not asked: without an override the game's rules are what the world has too, the bare stone included.
+- **On a failure**, or when the step asks for another chunk, the rules alone lay the ground as before, and the log says so once.
+- **Coarse tiles**: levels 1 and 2 take their ground from the level-0 tiles, so they follow. From level 3 the rules run alone, one column a cell: the whole step takes a chunk for each cell.
+- **Not chosen**: the generator's step without the estimate, which finds no bare stone and changes nothing; the estimate without the step, which shows the bare stone; running the step a column at a time (ADR-134), since nothing tells what a generator reads around a column.
+- **Limits**: on 26.3 the game's surface step asks for a noise chunk of the real generation, so the rules run alone there. Water above the sea changes the ground under it, and the preview does not have that water (R-18).

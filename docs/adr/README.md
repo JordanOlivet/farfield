@@ -111,7 +111,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [098](098-connector-reads-a-clean-game-jar-in-the-pack-run.md) | Connector reads a clean game jar in the pack run | 2026-10-29 | active |
 | [099](099-flights-are-recorded-and-replayed.md) | Flights are recorded and replayed; a frame probe writes glitches out | 2026-10-29 | active |
 | [100](100-the-preview-gives-way-in-the-shader-the-frame-the-real.md) | The preview gives way in the shader the frame the real terrain takes a column | 2026-10-30 | active |
-| [101](101-the-previews-ground-comes-from-the-generators-surface-rules.md) | The preview's ground comes from the generator's surface rules | 2026-10-30 | active, amended by 102, 104, 134 |
+| [101](101-the-previews-ground-comes-from-the-generators-surface-rules.md) | The preview's ground comes from the generator's surface rules | 2026-10-30 | active, amended by 102, 104, 134, 200 |
 | [102](102-the-previews-surface-rules-sample-a-biome-per-quart-column.md) | The preview's surface rules sample a biome per quart column, and no preliminary surface | 2026-10-30 | active, amended by 104 |
 | [103](103-the-preview-keeps-half-its-threads-while-new-chunks-come-in.md) | The preview keeps half its threads while new chunks come in | 2026-10-30 | active |
 | [104](104-the-previews-surface-rules-get-a-biomemanager-modernfix.md) | The preview's surface rules get a BiomeManager ModernFix leaves alone | 2026-10-30 | active |
@@ -144,7 +144,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [131](131-a-cost-guard-for-the-previews-features.md) | A cost guard for the preview's features | 2026-11-11 | active, amended by 132 |
 | [132](132-the-cost-guards-findings-kept-and-re-checked.md) | The cost guard's findings kept, and re-checked | 2026-11-11 | active |
 | [133](133-the-previews-heights-searched-column-by-column-from-vanillas.md) | The preview's heights searched column by column from vanilla's estimate, without caves | 2026-11-11 | active, amended by 199 |
-| [134](134-the-previews-surface-rules-run-column-by-column.md) | The preview's surface rules run column by column | 2026-11-11 | active |
+| [134](134-the-previews-surface-rules-run-column-by-column.md) | The preview's surface rules run column by column | 2026-11-11 | active, amended by 200 |
 | [135](135-tile-levels-3-to-5-with-the-ground-only-from-the-surface.md) | Tile levels 3 to 5, with the ground only, from the surface rules | 2026-11-11 | active |
 | [136](136-the-lods-and-the-preview-to-32-768-blocks.md) | The LODs and the preview to 32,768 blocks | 2026-11-11 | active, amended by 138, 140 |
 | [137](137-real-lods-to-level-7-built-once-from-level-4.md) | Real LODs to level 7, built once from level 4 | 2026-11-11 | active, amended by 138 |
@@ -210,3 +210,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [197](197-a-mods-fog-that-follows-the-render-distance-on-1-21-11-and-later.md) | A mod's fog that follows the render distance, on 1.21.11 and later | 2026-12-19 | active |
 | [198](198-the-lods-take-the-fog-of-blindness-and-darkness.md) | The LODs take the fog of blindness and darkness | 2026-12-23 | active |
 | [199](199-the-preview-asks-a-generator-with-its-own-terrain.md) | The preview asks a generator with its own terrain | 2026-12-27 | active |
+| [200](200-a-generators-own-surface-step-lays-the-previews-ground.md) | A generator's own surface step lays the preview's ground | 2026-12-27 | active |
