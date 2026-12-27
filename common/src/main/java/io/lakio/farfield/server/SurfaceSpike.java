@@ -106,9 +106,8 @@ final class SurfaceSpike {
         int[] offs = new int[3]; // columns by how far the preview's height is: over 0, 2 and 8 blocks
         long off = 0;
         int worst = 0;
-        PreviewFeatures stand = new PreviewFeatures(level, biomes, sampler,
-                sea ? settings.defaultFluid() : null, seaLevel, null, StreamServer.settings(),
-                new PreviewTile(), 0, 0, (x, z) -> false, null);
+        PreviewGround stand = new PreviewGround(level, biomes, sampler, sea ? settings.defaultFluid() : null, seaLevel,
+                null, new PreviewTile(), 0, 0, null);
 
         long realNanos = 0;
         int columns = 0;
@@ -175,7 +174,7 @@ final class SurfaceSpike {
                                 } else {
                                     guessWrong.merge(name(top) + " as " + name(guess), 1, Integer::sum);
                                 }
-                                if (rules != null && PreviewFeatures.ruled(x, z)) {
+                                if (rules != null && RulesStandIn.ruled(x, z)) {
                                     BlockState r = rules.getBlockState(pos.set(x,
                                             rules.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z), z));
                                     ruleTops.merge(r, 1, Integer::sum);
