@@ -10,7 +10,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [ ] R-18 The preview and the LODs in every dimension: the Nether first, and with it the modded dimensions under a ceiling, such as Antarchy's Thoraxis and Cavaryn (#3, plan: plans/milestone-2.md, G.4)
 - [~] R-39 The preview in a world whose terrain comes from a mod's own generator, such as Archipelago World, at the overworld's quality (#43, plan: plans/mod-generators.md)
-- [~] R-44 The sea of a generator with its own terrain drawn at its real height: Archipelago World's stands one block above the sea level it answers, and the preview draws it a block too low, a pull request of its own after R-39 step B (journal 2026-12-26-mod-generators)
+- [x] R-44 The sea of a generator with its own terrain drawn at its real height: Archipelago World's stands one block above the sea level it answers, and the preview drew it a block too low (ADR-201, journal 2026-12-28-mod-sea)
 - [ ] R-45 The CurseForge project id out of the public release logs: given to the shared release workflow as a secret, not as an input, once the user has created the secret `CURSEFORGE_ID`; the old logs stay
 - [x] R-40 No black strips in the preview along distant coasts, nor dotted black lines on the sea where two levels meet; far seas drawn as water, not land (journal 2026-12-27-black-strips)
 - [ ] R-37 Rehearsal's `wait stable` often never settles on 26.x and on NeoForge 1.21.1, with nothing meshing and nothing wanted in view: find whether the cause is Farfield's state or Rehearsal's test of it (journal 2026-12-19-release-1.4.0)
