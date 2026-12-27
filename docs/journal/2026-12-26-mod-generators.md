@@ -49,7 +49,21 @@ A second reviewer read these fixes and found nothing important. Fixed after it: 
 
 A dev server each, without the mod: Forge and Fabric 1.20.1, Fabric 1.21.1, NeoForge and Fabric 1.21.11, 26.1.2, 26.2 and 26.3. Each started, said `the game's own terrain`, built a tile and stopped, with no Farfield error. The mod exists on NeoForge 1.21.1 only, so the generator's path ran there only.
 
+### In a client (2026-12-27)
+
+NeoForge 1.21.1, `mod-check.py` with the mod's jar, copies of the dev server's worlds, 854x480. Each view was shot with the preview, then again once the game had generated part of the terrain in view.
+
+| World | Seen | Pixels that differ |
+|---|---|---|
+| Natural, 1000, 1000 | the icebergs, the seabed, the coasts at the same places | 3.95 % |
+| Natural, the village at -164, -195 (`/locate`) | approximate houses at the real village's place, the same hill, lake and forest | not counted |
+| Sky (`sky_world`), 600, 600, from above, level and below | the islands with their undersides, no sea | 0.52 to 0.53 % |
+| Islands over a sea (`sky_islands`), 750, 750 | the island is drawn as a tower down to the sea; the real one floats | 6.46 % |
+
+- The tower: the stored undersides are right (193 floating samples at level 0), but the mesh takes a column down solid as soon as one sample of its place goes down solid, so the ring of cells between the island and the seabed closes it. Letting the island float there would show a hole in the sea under it, since a sample holds one layer. It goes to R-18 with the second layer. The mode is off in the mod's own preset.
+- Black strips along distant coasts, in the preview: seen as well in the game's own overworld with the code before this change (test world, 208, 230, 2700). Not looked into here.
+- A first series was worthless: the worlds came from a dedicated server, without commands, so every teleport was refused and the tool still said "clean". The captures gave it away. `allowCommands` was set in the copies.
+
 ## Not verified
 
-- A view in a client: the islands' edges and undersides, the sea and the villages are known from the log and the tiles only.
 - A mod whose generator tells no height, or too slowly: covered by unit tests of the choice, no such mod was run.

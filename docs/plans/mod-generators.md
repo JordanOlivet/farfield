@@ -37,7 +37,7 @@ The method names differ between loaders at run time, so the override is recogniz
 - [x] A.2 Recognize a generator with its own terrain, time its `getBaseHeight` when the dimension opens, and log one line that says which path the dimension takes and why.
 - [x] A.3 Heights from the generator at every tile level, for the tiles, the villages and the biome samples.
 - [x] A.4 Tiles built from another source of terrain are built again: the preview folder records its source, and only a dimension whose source changed is dropped. No format bump, so no other world rebuilds its tiles.
-- [~] A.5 (built, the undersides not seen in a client yet) Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
+- [~] A.5 (seen right over the void, 2026-12-27; an island over a sea is still drawn as a column down to it, which needs the second layer of R-18) Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
 - [x] A.6 The sea only where the generator lays one: today the preview fills everything under the sea level with water, which would draw a false sea under a sky world.
 - [x] A.7 Villages from any structure placement, asked chunk by chunk when it is not the game's random spread.
 
@@ -55,7 +55,7 @@ The method names differ between loaders at run time, so the override is recogniz
 ### E. Proof and docs
 
 - [x] E.1 (for A) Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
-- [~] E.2 (for A: the heights measured on dev servers in the three modes, no view in a client yet) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
+- [~] E.2 (done for A: heights on dev servers and views in a client, in the three modes; B and C to come) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
 - [~] E.3 (for A: heights and ground on 4 x 4 chunks, trees and plants not compared) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
 - [x] E.4 (for A) The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
 - [x] E.5 (for A, 2026-12-27) Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
@@ -66,7 +66,7 @@ Pull requests: A alone, then B, then C, one after the other.
 ## What stays different
 
 - As in the overworld today: no overhangs or ravines, and villages of approximate houses.
-- Until R-18 (D.3): no lakes and rivers above the sea, and a tile holds its highest layer only, so a ground under a floating island is not drawn.
+- Until R-18 (D.3): an island over a sea drawn as a column down to it, no lakes and rivers above the sea, and a tile holds its highest layer only, so a ground under a floating island is not drawn.
 - Generators that do not extend the game's noise generator stay without preview. That is R-18's subject (milestone-2, G.4).
 
 ## Risks
