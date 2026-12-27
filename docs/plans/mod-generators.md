@@ -33,13 +33,13 @@ The method names differ between loaders at run time, so the override is recogniz
 
 ### A. The right terrain (fixes the issue)
 
-- [ ] A.1 Extraction, no behavior change: the surface search leaves `NoisePreview` (1,801 lines, in the ratchet) for a class of its own. Part of R-22.
-- [ ] A.2 Recognize a generator with its own terrain, time its `getBaseHeight` when the dimension opens, and log one line that says which path the dimension takes and why.
-- [ ] A.3 Heights from the generator at every tile level, for the tiles, the villages and the biome samples.
-- [ ] A.4 Tiles built from another source of terrain are built again: the preview folder records its source, and only a dimension whose source changed is dropped. No format bump, so no other world rebuilds its tiles.
-- [ ] A.5 Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
-- [ ] A.6 The sea only where the generator lays one: today the preview fills everything under the sea level with water, which would draw a false sea under a sky world.
-- [ ] A.7 Villages from any structure placement, asked chunk by chunk when it is not the game's random spread.
+- [x] A.1 Extraction, no behavior change: the surface search leaves `NoisePreview` (1,801 lines, in the ratchet) for a class of its own. Part of R-22.
+- [x] A.2 Recognize a generator with its own terrain, time its `getBaseHeight` when the dimension opens, and log one line that says which path the dimension takes and why.
+- [x] A.3 Heights from the generator at every tile level, for the tiles, the villages and the biome samples.
+- [x] A.4 Tiles built from another source of terrain are built again: the preview folder records its source, and only a dimension whose source changed is dropped. No format bump, so no other world rebuilds its tiles.
+- [~] A.5 (built, the undersides not seen in a client yet) Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
+- [x] A.6 The sea only where the generator lays one: today the preview fills everything under the sea level with water, which would draw a false sea under a sky world.
+- [x] A.7 Villages from any structure placement, asked chunk by chunk when it is not the game's random spread.
 
 ### B. The ground
 
@@ -54,12 +54,12 @@ The method names differ between loaders at run time, so the override is recogniz
 
 ### E. Proof and docs
 
-- [ ] E.1 Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
-- [ ] E.2 The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
-- [ ] E.3 Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
-- [ ] E.4 The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
-- [ ] E.5 Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
-- [ ] E.6 An ADR for the rule (the generator is asked, never a list of mods), the listing's line, the reply on #43 for the user to post.
+- [x] E.1 (for A) Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
+- [~] E.2 (for A: the heights measured on dev servers in the three modes, no view in a client yet) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
+- [~] E.3 (for A: heights and ground on 4 x 4 chunks, trees and plants not compared) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
+- [x] E.4 (for A) The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
+- [x] E.5 (for A, 2026-12-27) Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
+- [~] E.6 (ADR-199 and the listing's line written, the reply on #43 left for the user) An ADR for the rule (the generator is asked, never a list of mods), the listing's line, the reply on #43 for the user to post.
 
 Pull requests: A alone, then B, then C, one after the other.
 
