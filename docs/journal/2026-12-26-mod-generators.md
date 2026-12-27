@@ -104,6 +104,8 @@ The rule is ADR-200. Same server and world, new places kept, 8 x 8 chunks in eac
 
 A reviewer without the author's context found nine points. Fixed: the generator's step was given the real level's structures, which could generate real chunks from a preview thread; the stand-in chunk said plains for its biomes; blocks written through the region were kept for the whole tile; a failure held for the next world opened too; the region said it had chunks it cannot give; a comment. Written as limits in ADR-200: a tile with both grounds when the step fails in the middle of it, and the stand-in chunk's raised bottom. Left: a `LinkageError` in the rules' column path is not caught, as before this change; the surface spike has no fallback when the step fails.
 
+A second reviewer read the fixes: on 26.2 the game's surface step reads the biomes of the 3 x 3 chunks around, which the stand-in world refuses, so the step would have failed in every world there. It is not tried on 26.2 any more, as on 26.3. Left: the region's structures share the level's structure check, whose maps are not made for several threads; no generator is known to ask it in its surface step.
+
 No unit test covers this step: it needs the game's generator, and no level boots the game. The dev server's spike stands in for it.
 
 The game's own overworld (NeoForge 1.21.1 dev server, seed 42, 64 tiles of every level around 0, 0), against the code before step B: of 1,065,024 samples no height differs; 8,543 tops and fillers of 2,097,152 differ, and 7,832 between two builds of the old code. 0.6 min against 0.7 min twice.
