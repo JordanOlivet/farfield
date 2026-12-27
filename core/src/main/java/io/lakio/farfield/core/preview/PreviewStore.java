@@ -340,23 +340,11 @@ public final class PreviewStore {
             held &= held - 1;
             long key = key(level, tileX >> level, tileZ >> level);
             PreviewTile.Summary s = summaries.get(spread(key));
-            if (s != null && s.built(quarterIn(level, tileX, tileZ, q))) {
+            if (s != null && s.built(TilePlaces.quarterIn(level, tileX, tileZ, q))) {
                 return key;
             }
         }
         return -1;
-    }
-
-    /** The quarter of the level-{@code level} tile over level-0 place (tileX, tileZ) its quarter {@code q} lies in. */
-    private static int quarterIn(int level, int tileX, int tileZ, int q) {
-        if (level == 0) {
-            return q;
-        }
-        int scale = 1 << level;
-        // Half blocks of the coarse tile, in level-0 quarters: its own quarters are scale of them wide.
-        int ux = Math.floorMod(tileX, scale) * 2 + (q & 1);
-        int uz = Math.floorMod(tileZ, scale) * 2 + (q >> 1);
-        return (uz >= scale ? 2 : 0) + (ux >= scale ? 1 : 0);
     }
 
     private PreviewTile coarse(long key) throws IOException {
@@ -431,7 +419,7 @@ public final class PreviewStore {
             int z = tileZ(place);
             boolean heard = false;
             for (int q = 0; q < 4 && !heard; q++) {
-                heard = (changed >> quarterIn(level, x, z, q) & 1) != 0 && source(x, z, q) == key
+                heard = (changed >> TilePlaces.quarterIn(level, x, z, q) & 1) != 0 && source(x, z, q) == key
                         && sources(x, z) != null;
             }
             if (heard) {
@@ -456,14 +444,7 @@ public final class PreviewStore {
         int x0 = tileX << level;
         int z0 = tileZ << level;
         if (level <= WALK_LEVEL) {
-            long[] out = new long[scale * scale];
-            int i = 0;
-            for (int z = z0; z < z0 + scale; z++) {
-                for (int x = x0; x < x0 + scale; x++) {
-                    out[i++] = key(x, z);
-                }
-            }
-            return out;
+            return TilePlaces.under(level, tileX, tileZ);
         }
         java.util.Set<Long> read = new java.util.HashSet<>();
         for (long spread : viewSummaries.keySet()) {
