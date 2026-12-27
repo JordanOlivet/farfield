@@ -12,8 +12,9 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 
 /**
  * What the generator's surface rules are given to read in the preview, in
- * place of the real generation's: a noise chunk that computes no density,
- * and biomes sampled once a quart column.
+ * place of the real generation's: a noise chunk that computes no density but
+ * the estimate {@link GeneratorSurface} needs, and biomes sampled once a
+ * quart column.
  */
 final class SurfaceInputs {
 
