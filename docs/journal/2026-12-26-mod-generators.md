@@ -15,7 +15,41 @@ NeoForge 1.21.1 dev server, Farfield at `9e5a6bfd`, Archipelago World 1.1.4 (the
 
 - A first run sent no valid command: the script that feeds the server split its lines on a character the expected pattern also held. Nothing was measured in it.
 
+## Step A built (2026-12-27)
+
+The rule is ADR-199. NeoForge 1.21.1 dev server, seed 42, no player.
+
+- Heights against the real chunks (`/farfield spike surface`, which now reports them for every generator), 4 x 4 chunks each, before the features. Natural world: off by 0.26 blocks on average at 200, 0, by 1.11 at 0, 300 and by 0.01 at 2800, 0. Sky world (`sky_world`): 0.77 at 0, 0 and 0.66 at 300, 100. Floating islands over a sea (`sky_islands`), at 0, 0: 0.00. No column off by more than 8 blocks at any of them, 5 at worst. So `getBaseHeight` matches what the mod generates.
+- What the dimension says: `sea at 63` in the natural world, `no sea` in the sky world; `3 village structure sets, 3 with a placement of its own`, none before.
+- The ground at those places: 100 % of the ruled columns right, but at 300, 100 of the sky world, 88.3 % (dirt drawn as grass in its river biome). That is what step B would correct.
+- Time: 35 ms a coarse quarter's heights, 171 ms a level-0 quarter's in the spike, the first after the start. The median height is 43 to 62 us when the server has just started (90 to 103 us with its column, which the limit counts too), before the compiler has worked on it; 0.7 to 9 us once warm, outside the game.
+- The game's own overworld (seed 42, 64 tiles of every level around 0, 0), against the commit before: of 1,065,024 samples no height differs, nor any sea, frozen cell, biome or village. 6,357 tops of 1,048,576 cells differ, and 5,658 between two builds of the old code. Both took 0.6 to 0.7 min.
+- Unit tests: 14 new, each seen failing with a bug planted in the code it covers. One planted bug was not seen, the levels' bits left set after a clear: it changes no answer, only the time of a lookup.
+
+### The review (2026-12-27)
+
+A reviewer without the author's context found seven defects. Six are fixed or settled:
+
+- A height measured too slow at one start, or one that failed, deleted the whole preview. The tiles the generator told itself now stay; only those of the noise go.
+- The pregeneration's done tasks did not run again when no tile was left to drop, nor on a server without players. The change of source now decides, and a dimension with a done task is entered once at the start.
+- Under a sky world, a biome's canopy could stand at the bottom of the void; houses, lakes and fluids were still held to the sea level of the settings.
+- The sea was looked for in the heights only. The generator's column is read too.
+- A fill that only calls the game's own loses its preview when it does not answer its heights: kept, as D.2 decided, and said in ADR-199.
+- Not fixed: in multiplayer a client keeps the old tiles of its copy where the server has no new one. The protocol has no message for a tile that is gone, and `TILE_ABSENT` also answers a tile out of range. Written as a limit in ADR-199.
+
+Smaller points left as they are: about 200 heights are asked on the server thread when a dimension opens (up to 3 s with a generator at 20 ms a height), and in single player the meshes of dropped tiles stay until a new tile covers them.
+
+After the fixes, on the dev server: the natural world with its record removed and its task marked done, no player: `3 tiles of another terrain dropped`, `pregen 1: runs again`, `done, 64 tiles` 20 s later; the next start dropped nothing. The heights of the natural and sky worlds are those measured before.
+
+The overworld was compared again after the fixes: no height, sea, frozen cell, biome or village differs; 1,207 tops do, against 5,391 between two builds of the old code. 64 tiles in 0.7 min on both sides, run side by side.
+
+A second reviewer read these fixes and found nothing important. Fixed after it: the void's height counts as no land also where the settings' sea lies under the world. Left: a drop stopped halfway, then the mod removed before the next start, leaves holes the pregeneration does not fill again (players' views do); a kill between the source's record and the tasks' file does the same.
+
+### Every loader and version
+
+A dev server each, without the mod: Forge and Fabric 1.20.1, Fabric 1.21.1, NeoForge and Fabric 1.21.11, 26.1.2, 26.2 and 26.3. Each started, said `the game's own terrain`, built a tile and stopped, with no Farfield error. The mod exists on NeoForge 1.21.1 only, so the generator's path ran there only.
+
 ## Not verified
 
-- The sky mode (A.5, A.6): not run.
-- That `getBaseHeight` matches the chunks the mod really generates: read in its code, not compared yet.
+- A view in a client: the islands' edges and undersides, the sea and the villages are known from the log and the tiles only.
+- A mod whose generator tells no height, or too slowly: covered by unit tests of the choice, no such mod was run.
