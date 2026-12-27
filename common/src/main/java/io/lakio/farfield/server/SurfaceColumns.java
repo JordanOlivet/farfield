@@ -179,7 +179,7 @@ final class SurfaceColumns {
         int found = 0;
         // Top down as buildSurface walks: a rule that sets a fluid or air at the top (a swamp's water)
         // leaves the top to the block under it, as the heightmap the stand-ins were read by did.
-        for (int depth = 1, y = h - 1; found < 2 && depth <= PreviewFeatures.CRUST && y >= bottom; depth++, y--) {
+        for (int depth = 1, y = h - 1; found < 2 && depth <= RulesStandIn.CRUST && y >= bottom; depth++, y--) {
             //? if >=26.2 {
             /*a.updateY().invoke(context, depth, y - bottom + 1, water, y);
             *///?} else {

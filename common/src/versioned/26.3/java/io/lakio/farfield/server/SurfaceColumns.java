@@ -149,7 +149,7 @@ final class SurfaceColumns {
         int found = 0;
         // Top down as buildSurface walks: a rule that sets a fluid or air at the top (a swamp's water)
         // leaves the top to the block under it.
-        for (int depth = 1, y = h - 1; found < 2 && depth <= PreviewFeatures.CRUST && y >= bottom; depth++, y--) {
+        for (int depth = 1, y = h - 1; found < 2 && depth <= RulesStandIn.CRUST && y >= bottom; depth++, y--) {
             a.updateY().invoke(context, depth, y - bottom + 1, water, y);
             BlockState state = rule.tryApply(x, y, z);
             if (state == null) {

@@ -89,7 +89,7 @@ final class CoarseGround {
                     return biome;
                 };
         SurfaceColumns columns = SurfaceColumns.create(level, generator,
-                PreviewFeatures.surfaceNoise(level, generator, fluid, seaLevel, x0 >> 4, z0 >> 4), cellBiomes,
+                SurfaceInputs.surfaceNoise(level, generator, fluid, seaLevel, x0 >> 4, z0 >> 4), cellBiomes,
                 fluid, seaLevel);
         if (columns == null) {
             if (LOGGED.add(dimension)) {
@@ -135,7 +135,7 @@ final class CoarseGround {
         }
         try {
             columns.chunk(heights);
-            int bottom = Math.max(minY, Math.floorDiv(low - PreviewFeatures.RULES_DEPTH, 16) * 16);
+            int bottom = Math.max(minY, Math.floorDiv(low - RulesStandIn.RULES_DEPTH, 16) * 16);
             columns.column(bx, bz, high, bottom, out);
             int center = (int) Math.round((h00 + h10 + h01 + h11) / 4.0);
             var at = new net.minecraft.core.BlockPos(bx, center, bz);
