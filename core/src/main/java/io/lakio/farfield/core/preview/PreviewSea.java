@@ -2,7 +2,7 @@ package io.lakio.farfield.core.preview;
 
 import io.lakio.farfield.core.lod.LodSection;
 
-/** The sea of the preview's voxel columns ({@link PreviewVoxels}): its light. */
+/** The sea of the preview's voxel columns ({@link PreviewVoxels}): its surface and its light. */
 final class PreviewSea {
 
     private static final int S = LodSection.SIZE;
@@ -10,6 +10,19 @@ final class PreviewSea {
     static final int NONE = Integer.MIN_VALUE;
 
     private PreviewSea() {
+    }
+
+    /**
+     * Whether the voxel from {@code bottom} up {@code s} blocks shows the sea
+     * over the top of a ground {@code height} blocks high: it holds the sea's
+     * surface, and the ground ends under it. The real mip rule's view from
+     * above ({@link io.lakio.farfield.core.lod.MipBuilder}). Shown as ground,
+     * it stood lower than the water beside it, whose side the mesher hides
+     * against a voxel filled only partly: the view went through that gap to
+     * the unlit sea floor.
+     */
+    static boolean coversGround(int height, int sea, int bottom, int s) {
+        return height < sea && bottom + s >= sea;
     }
 
     /**
