@@ -12,8 +12,9 @@ import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseChunk;
 
+import java.util.Collections;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.WeakHashMap;
 
 /**
  * The ground of a generator with its own terrain (ADR-199, ADR-200), laid by
@@ -28,14 +29,15 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class GeneratorSurface {
 
-    /** Dimensions told once per server: the step runs, or it failed. */
-    private static final Set<String> TOLD = ConcurrentHashMap.newKeySet();
-    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
+    /** Generators whose step was told to run, and those whose step failed: a world has its own, so each world tries. */
+    private static final Set<NoiseBasedChunkGenerator> TOLD = weakSet();
+    private static final Set<NoiseBasedChunkGenerator> FAILED = weakSet();
 
     private final ServerLevel level;
     private final NoiseBasedChunkGenerator generator;
     private final BlockState fluid;
     private final int seaLevel;
+    private final BiomeManager biomes;
     private final FeatureSandbox sandbox;
     /** Shared by the tile's chunks: it keeps the estimates it made. */
     private NoiseChunk noise;
@@ -44,6 +46,7 @@ final class GeneratorSurface {
                              BlockState fluid, int seaLevel) {
         this.level = level;
         this.generator = generator;
+        this.biomes = biomes;
         this.fluid = fluid;
         this.seaLevel = seaLevel;
         sandbox = new FeatureSandbox(level, key -> {
@@ -52,13 +55,17 @@ final class GeneratorSurface {
         }, biomes);
     }
 
+    private static Set<NoiseBasedChunkGenerator> weakSet() {
+        return Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    }
+
     /** The surface step for one tile; null when the generator keeps the game's terrain, or when its step failed here. */
     static GeneratorSurface of(ServerLevel level, NoiseBasedChunkGenerator generator, BiomeManager biomes,
                                BlockState fluid, int seaLevel) {
         //? if >=26.3 {
         /*return null; // 26.3: the surface step asks for a noise chunk of the real generation (SurfaceColumns)
         *///?} else {
-        if (FAILED.contains(level.dimension().location().toString())
+        if (FAILED.contains(generator)
                 || GeneratorTerrain.look(level, generator).source() != TerrainSource.GENERATOR) {
             return null;
         }
@@ -77,8 +84,12 @@ final class GeneratorSurface {
         if (!(sandbox.only(chunk) instanceof WorldGenRegion region)) {
             throw new IllegalStateException("no generation region over the stand-in world (ADR-178)");
         }
-        generator.buildSurface(region, level.structureManager(), level.getChunkSource().randomState(), chunk);
-        if (TOLD.add(level.dimension().location().toString())) {
+        var state = level.getChunkSource().randomState();
+        // The step may read the chunk's biomes, which the rules never do: one per quart column, as the rules see them.
+        chunk.fillBiomesFromNoise((x, y, z, sampler) -> biomes.getNoiseBiomeAtQuart(x, y, z), Mc.climateSampler(state));
+        // The region's structures, as the game gives them: the level's would generate real chunks from this thread.
+        generator.buildSurface(region, level.structureManager().forWorldGenRegion(region), state, chunk);
+        if (TOLD.add(generator)) {
             Farfield.LOG.info("Noise preview of {}: its generator's own surface step lays the ground (ADR-200)",
                     level.dimension().location());
         }
@@ -87,7 +98,7 @@ final class GeneratorSurface {
 
     /** Says once that the step failed in this dimension: the game's rules alone lay the ground from now on. */
     void failed(Throwable e) {
-        if (FAILED.add(level.dimension().location().toString())) {
+        if (FAILED.add(generator)) {
             Farfield.LOG.warn("Noise preview of {}: its generator's own surface step failed in the preview's stand-in"
                     + " world; the game's surface rules alone lay the ground from now on",
                     level.dimension().location(), e);

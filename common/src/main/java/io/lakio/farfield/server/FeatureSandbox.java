@@ -115,9 +115,14 @@ final class FeatureSandbox implements WorldGenLevel {
         this.world = SandboxRegion.over(this, level);
     }
 
+    /** Set by {@link #only}: no other chunk can be had. */
+    private boolean alone;
+
     /** The world with {@code chunk} alone in it, at its center: what a generation step of that chunk is given. */
     WorldGenLevel only(ChunkAccess chunk) {
         chunks.clear();
+        written.clear();
+        alone = true;
         decorating = chunk.getPos();
         chunks.put(ChunkPos.asLong(Mc.chunkX(decorating), Mc.chunkZ(decorating)), chunk);
         return world;
@@ -315,7 +320,7 @@ final class FeatureSandbox implements WorldGenLevel {
 
     @Override
     public boolean hasChunk(int x, int z) {
-        return true;
+        return !alone || chunks.containsKey(ChunkPos.asLong(x, z));
     }
 
     @Override
