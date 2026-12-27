@@ -46,9 +46,7 @@ import java.util.function.IntPredicate;
  * when the caller gives it, else the face voxel's own light when it is
  * translucent (water), else for side faces the light of the first open
  * voxel above the face voxel (water over a sea floor), else full sky light
- * (open terrain at section tops).
- * Ambient
- * occlusion is not part of the merge key.
+ * (open terrain at section tops). Ambient occlusion is not part of the merge key.
  *
  * <p>{@link MaterialClassifier#SHAPED} voxels do not merge: each box of
  * their material gives one unit quad per face, its box index in the fill
@@ -141,9 +139,9 @@ public final class BinaryGreedyMesher {
     private int voxelBlocks = 1;
 
     /**
-     * Whether a vertical column empty over the whole section counts as solid
-     * for horizontal translucent faces (see the class comment). Off by
-     * default; for stored terrain, where a missing chunk reads as air.
+     * Whether what is missing is unknown (stored terrain), not open air (the preview, the default): a column
+     * empty over the whole section then counts as solid for horizontal translucent faces (see the class
+     * comment), and water at a section's top, without the one above, keeps its own light, not the open sky's.
      */
     public void setEmptyColumnsUnknown(boolean value) {
         emptyColumnsUnknown = value;
@@ -804,7 +802,8 @@ public final class BinaryGreedyMesher {
             return border[uv] & 0xFF;
         }
         if (translucent[index] != 0 || partial[index] != 0 || shaped[index] != 0) {
-            return section.skyLight().get(x, y, z) << 4 | section.blockLight().get(x, y, z);
+            int sky = axis == 1 && step > 0 && !emptyColumnsUnknown ? 15 : section.skyLight().get(x, y, z);
+            return sky << 4 | section.blockLight().get(x, y, z);
         }
         // An opaque side face toward a section without data (not generated yet): the light of
         // the first open voxel above it, as the face would see beside it; full light at the top.
