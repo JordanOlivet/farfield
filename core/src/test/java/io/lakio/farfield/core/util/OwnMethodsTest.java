@@ -1,7 +1,9 @@
 package io.lakio.farfield.core.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
 import java.util.function.Predicate;
@@ -113,5 +115,39 @@ class OwnMethodsTest {
     @Test
     void twoMethodsOfTheShapeGiveNone() {
         assertNull(OwnMethods.only(TwoOfTheShape.class.getDeclaredMethods(), TWO_INTS));
+    }
+
+    static class Base {
+        protected void update(int a, int b) {
+        }
+    }
+
+    static class Untouched extends Base {
+        static void helper(int a, int b) {
+        }
+
+        private void own(int a, int b) {
+        }
+    }
+
+    static class Overrides extends Base {
+        @Override
+        protected void update(int a, int b) {
+        }
+    }
+
+    static class UnderAnOverride extends Overrides {
+    }
+
+    @Test
+    void anOverrideIsFoundInTheClassOrUnderTheBase() {
+        assertTrue(OwnMethods.overridden(Overrides.class, Base.class, TWO_INTS));
+        assertTrue(OwnMethods.overridden(UnderAnOverride.class, Base.class, TWO_INTS));
+    }
+
+    @Test
+    void theBasesOwnMethodAStaticOrAPrivateOneOverrideNothing() {
+        assertFalse(OwnMethods.overridden(Base.class, Base.class, TWO_INTS));
+        assertFalse(OwnMethods.overridden(Untouched.class, Base.class, TWO_INTS));
     }
 }

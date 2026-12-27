@@ -1,0 +1,14 @@
+# ADR-199 — The preview asks a generator with its own terrain
+
+Status: accepted, 2026-12-27. Amends ADR-039, ADR-041 and ADR-133 for such generators.
+
+- **Context**: a mod's generator can extend the game's noise generator and fill its chunks from an algorithm of its own (Archipelago World, #43). The preview read the noise router, which such a generator ignores, and drew a terrain the world never has.
+- **Decision**: a generator is asked, never recognized by the mod it comes from.
+  - It has its own terrain when its class overrides the game's terrain fill, found by the shape of its parameters, which holds under every mapping. When the heights it answers are those of the noise at 16 places, the dimension keeps the noise's path.
+  - Otherwise every height of the preview, at every tile level, comes from its `getBaseHeight`. When it does not override it, or when the median height, with the column its underside is read from, takes more than 500 us, the dimension gets no preview, and the log and the commands say why.
+  - The underside of its ground comes from its `getBaseColumn`, stored as the End's (ADR-159), where nothing solid lies under the ground or where the ground hangs above the sea.
+  - The sea is laid unless some of 64 places have their ground under the sea level and none of them holds a fluid. Snow still falls in a dimension without a sea.
+  - A village set whose placement is not the game's own random spread is asked chunk by chunk. A placement in concentric rings is left out: its rings are searched by the game's own threads.
+- **Tiles built before**: the preview folder records what its tiles were built from, in `terrain-source.txt`; no file means the noise. Tiles of another source are dropped, and the pregeneration tasks done in that dimension run again, on a server without players too. A refused dimension keeps the tiles its generator told itself: a height measured too slow at one start must not cost a whole preview. The tile format does not change, so no other world builds its tiles again.
+- **Not chosen**: a list of mods; a new tile format, which would have rebuilt every world's preview; comparing with a chunk the generator fills apart from the world, which asks the real world for its structures.
+- **Limits**: a sample holds its highest layer only, so a ground under a floating island is not drawn, nor is water above the sea (R-18). A mod that overrides the fill and does not answer its heights loses its preview, even when its fill only calls the game's and adds to it, since nothing tells the two apart. In multiplayer, a client keeps the old tiles of its own copy until the server has a new one at the same place and level: the protocol does not say that a tile is gone. A generator whose columns hold caves above the sea level may show some of them as floating ground; none was tried. Settings changed on an existing world leave the tiles as they were built.

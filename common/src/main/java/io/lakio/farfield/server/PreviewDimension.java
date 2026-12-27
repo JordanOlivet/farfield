@@ -3,7 +3,9 @@ package io.lakio.farfield.server;
 import io.lakio.farfield.compat.Mc;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.preview.PreviewPyramid;
+import io.lakio.farfield.core.preview.PreviewSource;
 import io.lakio.farfield.core.preview.PreviewTile;
+import io.lakio.farfield.core.preview.TerrainSource;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.BlockKeys;
 
@@ -72,8 +74,14 @@ final class PreviewDimension {
     final NoiseSettings noise;
     final int seaLevel;
     final BlockState defaultBlock;
-    /** The sea's fluid, null when the dimension has none (the End). */
+    /** The sea's fluid, null when the dimension has none (the End, a mod's sky world). */
     final BlockState fluid;
+    /** Ground at or under it holds nothing on land: the sea's level, else the world's bottom (a void). */
+    final int landAbove;
+    /** Whether the settings name a fluid, laid or not: snow falls in such a dimension. */
+    final boolean snows;
+    /** The generator's own ground; null where the noise router tells it (ADR-199). */
+    final GeneratorTerrain terrain;
     final boolean end;
     final long seed;
     final PreviewVillages villages;
@@ -91,6 +99,8 @@ final class PreviewDimension {
     /** Where the last tile's feature time went (the spike's report). */
     volatile String lastFeatureTiming = "";
     volatile LodWorld world;
+    /** The tiles went with their source and the pregeneration was not told yet. */
+    private boolean sourceChanged;
     /** Tiles stored or built, by key: their quarters built and complete ({@link PreviewTile#quarters()}). */
     final Map<Long, Integer> done = new ConcurrentHashMap<>();
     /** Coarse quarters (tile key | quarter << 62) built without the canopy of these biomes, waiting for their sample. */
@@ -168,7 +178,12 @@ final class PreviewDimension {
         noise = settings.noiseSettings();
         seaLevel = generator.getSeaLevel();
         defaultBlock = settings.defaultBlock();
-        fluid = settings.defaultFluid().isAir() ? null : settings.defaultFluid();
+        GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
+        snows = GeneratorTerrain.snows(level);
+        fluid = snows && look.sea() ? settings.defaultFluid() : null;
+        terrain = look.source() == TerrainSource.GENERATOR ? new GeneratorTerrain(level, generator, look, snows) : null;
+        int bottom = terrain != null ? level.getMinBuildHeight() : noise.minY(); // a void's height
+        landAbove = fluid != null ? Math.max(seaLevel, bottom) : bottom;
         end = key == Level.END;
         seed = level.getSeed();
         villages = new PreviewVillages(level);
@@ -211,7 +226,8 @@ final class PreviewDimension {
 
     /**
      * What the profiles were measured with: the features the settings
-     * leave out and the biomes the generator has. Another stamp drops them.
+     * leave out, the biomes the generator has and its own terrain. Another
+     * stamp drops them.
      */
     String profilesStamp() {
         List<String> keys = new ArrayList<>();
@@ -221,7 +237,8 @@ final class PreviewDimension {
         java.util.Collections.sort(keys);
         io.lakio.farfield.core.config.ServerConfig settings = StreamServer.settings();
         return "exclude=" + settings.previewFeatureExclude() + ";features=" + settings.previewFeatures()
-                + ";biomes=" + keys.size() + ":" + Integer.toHexString(String.join(",", keys).hashCode());
+                + ";biomes=" + keys.size() + ":" + Integer.toHexString(String.join(",", keys).hashCode())
+                + (terrain == null ? "" : ";terrain=" + generator.getClass().getName());
     }
 
     /** Saves the profiles when they changed; the key tables they refer to first. */
@@ -309,21 +326,72 @@ final class PreviewDimension {
         if (generator.generatorSettings().value().defaultBlock().isAir()) {
             return "its noise lays air where its terrain would be";
         }
-        return null;
+        GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
+        return look.source() == TerrainSource.NONE ? look.why() : null;
     }
 
-    static Optional<PreviewDimension> open(ServerLevel level) {
+    /**
+     * Gives the dimension its LOD world. Tiles its folder holds from another
+     * source of terrain are dropped first (ADR-199).
+     */
+    synchronized void enter(LodWorld lods) {
+        if (world != lods) {
+            sourceChanged |= useSource(level, lods, generator, terrain == null ? TerrainSource.NOISE
+                    : TerrainSource.GENERATOR);
+            world = lods;
+        }
+    }
+
+    /** Whether the tiles went with their source since the last call, whoever entered the dimension first. */
+    synchronized boolean takeSourceChanged() {
+        boolean changed = sourceChanged;
+        sourceChanged = false;
+        return changed;
+    }
+
+    /** Drops a dimension's tiles when they came from another source of terrain; whether it changed. */
+    private static boolean useSource(ServerLevel level, LodWorld lods, NoiseBasedChunkGenerator generator,
+                                     TerrainSource source) {
+        String own = generator.getClass().getName();
+        int tiles = lods.preview().size();
+        try {
+            boolean changed = source == TerrainSource.NONE ? PreviewSource.refuse(lods.preview(), own)
+                    : PreviewSource.use(lods.preview(), source == TerrainSource.NOISE ? PreviewSource.NOISE : own);
+            if (changed) {
+                Farfield.LOG.info("Noise preview of {}: {} tiles of another terrain dropped, its source is now {} ({})",
+                        level.dimension().location(), tiles, source, own);
+            }
+            return changed;
+        } catch (IOException e) {
+            Farfield.LOG.warn("Noise preview of {}: could not drop the tiles of another terrain",
+                    level.dimension().location(), e);
+            return true; // some may have gone: the tasks build what misses and skip the rest
+        }
+    }
+
+    /** The preview of a dimension, empty when it gets none; {@code lods}, its LODs, null when not known yet. */
+    static Optional<PreviewDimension> open(ServerLevel level, LodWorld lods) {
         String refusal = refusal(level);
         if (refusal != null) {
             Farfield.LOG.info("Noise preview of {}: not built ({})", level.dimension().location(), refusal);
+            if (lods != null && level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator
+                    && GeneratorTerrain.look(level, generator).source() == TerrainSource.NONE) {
+                useSource(level, lods, generator, TerrainSource.NONE); // tiles an earlier version read from the noise
+            }
             return Optional.empty();
         }
         NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         Farfield.LOG.info("Noise preview of {}: building the terrain not generated yet, to each player's draw"
                 + " distance (at most {} blocks)", level.dimension().location(), (int) NoisePreview.RANGE);
         PreviewDimension d = new PreviewDimension(level, generator);
-        Farfield.LOG.info("Noise preview of {}: surface searched on the density without {} cave branch{} (ADR-133)",
-                level.dimension().location(), d.cutBranches, d.cutBranches == 1 ? "" : "es");
+        GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
+        if (d.terrain != null) {
+            Farfield.LOG.info("Noise preview of {}: heights asked of the generator, {}, {} (ADR-199)",
+                    level.dimension().location(), look.why(), d.fluid != null ? "sea at " + d.seaLevel : "no sea");
+        } else {
+            Farfield.LOG.info("Noise preview of {}: surface searched on the density without {} cave branch{} (ADR-133), {}",
+                    level.dimension().location(), d.cutBranches, d.cutBranches == 1 ? "" : "es", look.why());
+        }
         return Optional.of(d);
     }
 }
