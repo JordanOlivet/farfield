@@ -213,11 +213,11 @@ final class SurfaceSearch {
      * blocks apart from its corner (x0, z0), each column searched on its own
      * from vanilla's preliminary surface ({@link #surfaceAt}, ADR-133); the
      * samples of the quarters in {@code built} are kept. A generator with
-     * its own terrain answers instead ({@link GeneratorTerrain}, ADR-199). False when the
-     * preview {@code stopped} meanwhile.
+     * its own terrain answers instead, {@code asked} ({@link GeneratorTerrain},
+     * ADR-199). False when the preview {@code stopped} meanwhile.
      */
-    static boolean heights(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, int i0, int i1, int k0,
-                            int k1, int built, BooleanSupplier stopped) {
+    static boolean heights(PreviewDimension d, AskedGenerator asked, PreviewTile tile, int x0, int z0, int spacing,
+                           int i0, int i1, int k0, int k1, int built, BooleanSupplier stopped) {
         int rowEstimate = UNKNOWN;
         for (int k = k0; k <= k1; k++) {
             // The estimate, smooth and without caves, is searched from a near one: the row's first from the
@@ -232,10 +232,10 @@ final class SurfaceSearch {
                 }
                 int x = x0 + i * spacing;
                 int z = z0 + k * spacing;
-                if (d.terrain != null) {
-                    int ground = d.terrain.height(x, z);
+                if (asked.terrain() != null) {
+                    int ground = asked.terrain().height(x, z);
                     tile.setHeight(i, k, ground);
-                    tile.setUnderside(i, k, d.terrain.underside(x, z, ground));
+                    tile.setUnderside(i, k, asked.terrain().underside(x, z, ground));
                     continue;
                 }
                 estimate = preliminary(d, x, z, estimate);

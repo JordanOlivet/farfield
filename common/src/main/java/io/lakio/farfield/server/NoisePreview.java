@@ -818,7 +818,7 @@ final class NoisePreview {
             }
         } finally {
             d.inFlight.remove(key);
-            (level == 0 ? d.fineInFlight : d.coarseInFlight).decrementAndGet();
+            d.finished(level);
         }
     }
 
@@ -861,10 +861,9 @@ final class NoisePreview {
      * icebergs, the frozen sea; then the tile's ground, sea and ice. Returns
      * the cells icebergs took.
      */
-    private static boolean[] cells(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing, Materials m,
-                                   Holder<Biome>[] chunkBiomes, boolean[] icebergs, Holder<Biome>[] seaBiomes,
-                                   PreviewProfiles profiles, CoarseGround rules, int c0x, int c1x, int c0z, int c1z,
-                                   int built) {
+    private static boolean[] cells(PreviewDimension d, AskedGenerator asked, PreviewTile tile, int x0, int z0, int spacing,
+                                   Materials m, Holder<Biome>[] chunkBiomes, boolean[] icebergs, Holder<Biome>[] seaBiomes,
+                                   PreviewProfiles profiles, CoarseGround rules, int c0x, int c1x, int c0z, int c1z, int built) {
         boolean[] icebergCells = new boolean[PreviewTile.CELLS * PreviewTile.CELLS];
         int cliff = CLIFF_RISE * spacing / PreviewTile.GRID;
         for (int cz = c0z; cz < c1z; cz++) {
@@ -909,7 +908,7 @@ final class NoisePreview {
                 // The cell's own biome at the sea's top, as vanilla, not the chunk's: one
                 // chunk-wide biome left whole chunks of open water in a frozen sea.
                 if (m.ice >= 0 && low < d.seaLevel) {
-                    Holder<Biome> surface = TileBiomes.sea(d, seaBiomes, x0, z0, cx, cz, spacing);
+                    Holder<Biome> surface = TileBiomes.sea(d, asked, seaBiomes, x0, z0, cx, cz, spacing);
                     tile.setFrozen(cx, cz, !Mc.warmEnoughToRain(surface.value(),
                             new BlockPos(x + spacing / 2, d.seaLevel - 1, z + spacing / 2), d.seaLevel));
                 }
@@ -950,18 +949,18 @@ final class NoisePreview {
         int k1 = Math.min(PreviewTile.SAMPLES - 1, qz * half + half + 4);
         int x0 = tileX * TILE;
         int z0 = tileZ * TILE;
-        if (!SurfaceSearch.heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, built, () -> stopped)) {
+        if (!SurfaceSearch.heights(d, d.own, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, built, () -> stopped)) {
             return -1;
         }
         // Biomes at the sea's top by quart, shared by the icebergs (samples) and the frozen cells.
         @SuppressWarnings("unchecked")
         Holder<Biome>[] seaBiomes = new Holder[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        boolean[] icebergs = TileBiomes.icebergs(d, tile, x0, z0, PreviewTile.GRID, seaBiomes, i0, i1, k0, k1, built);
+        boolean[] icebergs = TileBiomes.icebergs(d, d.own, tile, x0, z0, PreviewTile.GRID, seaBiomes, i0, i1, k0, k1, built);
         long t = stage(d, HEIGHTS, start);
         Materials m = new Materials(world, d);
-        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, 0, world, i0 / 4, (i1 + 3) / 4, k0 / 4, (k1 + 3) / 4);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, d.own, tile, x0, z0, 0, world, i0 / 4, (i1 + 3) / 4, k0 / 4, (k1 + 3) / 4);
         t = stage(d, BIOMES, t);
-        boolean[] icebergCells = cells(d, tile, x0, z0, PreviewTile.GRID, m, chunkBiomes, icebergs, seaBiomes, null,
+        boolean[] icebergCells = cells(d, d.own, tile, x0, z0, PreviewTile.GRID, m, chunkBiomes, icebergs, seaBiomes, null,
                 null, i0, i1, k0, k1, built);
         t = stage(d, CELLS, t);
         if (stopped) {
@@ -1037,26 +1036,27 @@ final class NoisePreview {
         int spacing = PreviewTile.GRID << level;
         int x0 = tileX * PreviewStore.blocks(level);
         int z0 = tileZ * PreviewStore.blocks(level);
-        if (!SurfaceSearch.heights(d, tile, x0, z0, spacing, i0, i0 + half, k0, k0 + half, built, () -> stopped)) {
+        // From GROUND_ONLY up (E.3a): the surface rules' ground, no plants, canopy or biome sample.
+        boolean groundOnly = level >= PreviewPyramid.GROUND_ONLY;
+        AskedGenerator asked = groundOnly ? d.copies.next() : d.own;
+        if (!SurfaceSearch.heights(d, asked, tile, x0, z0, spacing, i0, i0 + half, k0, k0 + half, built, () -> stopped)) {
             return -1;
         }
         @SuppressWarnings("unchecked")
         Holder<Biome>[] seaBiomes = new Holder[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        boolean[] icebergs = TileBiomes.icebergs(d, tile, x0, z0, spacing, seaBiomes, i0, i0 + half, k0, k0 + half, built);
+        boolean[] icebergs = TileBiomes.icebergs(d, asked, tile, x0, z0, spacing, seaBiomes, i0, i0 + half, k0, k0 + half, built);
         long t = stage(d, HEIGHTS, start);
         Materials m = new Materials(world, d);
         int ch0x = i0 / 4;
         int ch0z = k0 / 4;
         int chunks = PreviewTile.CHUNKS / 2;
-        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, level, world, ch0x, ch0x + chunks, ch0z, ch0z + chunks);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, asked, tile, x0, z0, level, world, ch0x, ch0x + chunks, ch0z, ch0z + chunks);
         t = stage(d, BIOMES, t);
-        // From GROUND_ONLY up (E.3a): the surface rules' ground, no plants, canopy or biome sample.
-        boolean groundOnly = level >= PreviewPyramid.GROUND_ONLY;
         boolean grow = !groundOnly && StreamServer.settings().previewFeatures();
         int[] waiting = grow ? queueSamples(d, tile, x0, z0, level, ch0x, ch0z, chunks) : new int[0];
-        CoarseGround rules = groundOnly ? CoarseGround.create(d.level, d.generator, d.biomes, d.columnSampler.get(),
-                d.fluid, d.seaLevel, tile, x0, z0, spacing) : null;
-        boolean[] icebergCells = cells(d, tile, x0, z0, spacing, m, chunkBiomes, icebergs, seaBiomes,
+        CoarseGround rules = groundOnly ? CoarseGround.create(d.level, asked.generator(), asked.biomes(),
+                d.columnSampler.get(), d.fluid, d.seaLevel, tile, x0, z0, spacing) : null;
+        boolean[] icebergCells = cells(d, asked, tile, x0, z0, spacing, m, chunkBiomes, icebergs, seaBiomes,
                 groundOnly ? null : d.profiles(), rules, i0, i0 + half, k0, k0 + half, built);
         if (grow) {
             profileCover(d, tile, x0, z0, m, icebergCells, ch0x, ch0z, chunks);
@@ -1142,7 +1142,7 @@ final class NoisePreview {
         int i1 = (lx + window) * 4;
         int k0 = lz * 4;
         int k1 = (lz + window) * 4;
-        if (!SurfaceSearch.heights(d, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, 0, () -> stopped)) {
+        if (!SurfaceSearch.heights(d, d.own, tile, x0, z0, PreviewTile.GRID, i0, i1, k0, k1, 0, () -> stopped)) {
             return;
         }
         // Outside the window, the window's edge: a stand-in the features reach past it stands on that.
@@ -1153,7 +1153,7 @@ final class NoisePreview {
                 }
             }
         }
-        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, 0, d.world, lx, lx + window, lz, lz + window);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, d.own, tile, x0, z0, 0, d.world, lx, lx + window, lz, lz + window);
         Holder<Biome> fallback = chunkBiomes[lz * PreviewTile.CHUNKS + lx];
         for (int c = 0; c < chunkBiomes.length; c++) {
             if (chunkBiomes[c] == null) {
@@ -1163,7 +1163,7 @@ final class NoisePreview {
         }
         @SuppressWarnings("unchecked")
         Holder<Biome>[] seaBiomes = new Holder[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        cells(d, tile, x0, z0, PreviewTile.GRID, m, chunkBiomes, new boolean[PreviewTile.SAMPLES * PreviewTile.SAMPLES],
+        cells(d, d.own, tile, x0, z0, PreviewTile.GRID, m, chunkBiomes, new boolean[PreviewTile.SAMPLES * PreviewTile.SAMPLES],
                 seaBiomes, null, null, i0, i1, k0, k1, 0);
         PreviewFeatures features = new PreviewFeatures(d.level, d.biomes, d.columnSampler.get(), d.fluid, d.seaLevel,
                 d.world, StreamServer.settings(), tile, tileX, tileZ, (x, z) -> false, null);
