@@ -64,3 +64,7 @@ An agent without this session's context read the diff. Fixed: the first commit d
 - Another mod with its own generator.
 - The other loaders and versions in a game: built only.
 - A long flight at the maximum draw distance: one teleport only.
+
+## Closed
+
+Merged on 2026-12-28 as #48 (`2a0f39f0` the extraction, `3d73c478` the copies, `e952e4e5` the docs). The user accepted the limit of ADR-202 with the merge: after the mod's own command changes a setting in an open world, new chunks can get their structures from the new setting and their terrain from the old one, until the world is opened again.
