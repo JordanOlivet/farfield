@@ -9,7 +9,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-13 `LodRenderer.java` (5,614 lines) split below the ratchet's threshold
 - [ ] R-14 The dead code Error Prone's `UnusedVariable` reports with its warnings on (71 places, ADR-188)
 - [ ] R-18 The preview and the LODs in every dimension: the Nether first, and with it the modded dimensions under a ceiling, such as Antarchy's Thoraxis and Cavaryn (#3, plan: plans/milestone-2.md, G.4)
-- [~] R-39 The preview in a world whose terrain comes from a mod's own generator, such as Archipelago World, at the overworld's quality (#43, plan: plans/mod-generators.md)
+- [x] R-39 The preview in a world whose terrain comes from a mod's own generator, such as Archipelago World, at the overworld's quality (#43, plan: plans/mod-generators.md)
 - [x] R-44 The sea of a generator with its own terrain drawn at its real height: Archipelago World's stands one block above the sea level it answers, and the preview drew it a block too low (ADR-201, journal 2026-12-28-mod-sea)
 - [x] R-46 Archipelago World at the maximum draw distance without running out of memory: the far tiles filled the generator's own cache, and now ask copies of it that are let go (#43, ADR-202, journal 2026-12-28-generator-memory)
 - [ ] R-45 The CurseForge project id out of the public release logs: given to the shared release workflow as a secret, not as an input (the secret `CURSEFORGE_ID` exists since 2026-12-27); the old logs stay
@@ -29,6 +29,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
   - [ ] R-1.1 Create: Sky: its author guided on its Discord, waiting on his answer
   - [ ] R-1.2 Cirrus: a pull request per branch, on its author's yes
   - [ ] R-1.3 Barometry: answer its review, then its 26.1 port once its branch exists
+- [ ] R-47 Archipelago World's small islands with few or no plants (its setting "Small islands' plants" at 1 or 0, or absent from the world; new worlds have 2, which removes nothing): the preview draws all of their vegetation (#43, plan: plans/mod-generators.md, C.1)
 - [ ] R-2 Listing: the "Tested with other mods" line for Create: Sky, Cirrus and Barometry
 - [ ] R-16 A chunk pregenerator of our own (plan: plans/milestone-2.md, G.2)
 - [ ] R-17 Native code for the LODs' build, the preview's build and their rendering (plan: plans/milestone-2.md, G.3)

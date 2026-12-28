@@ -25,7 +25,7 @@ The method names differ between loaders at run time, so the override is recogniz
 
 ## Decisions
 
-- [x] D.1 Decided 2026-12-26: A and B ship in 1.5.0, C too if its comparison with real chunks is good.
+- [x] D.1 Decided 2026-12-26: A and B ship in 1.5.0, C too if its comparison with real chunks is good. Decided 2026-12-28: C is not built for 1.5.0, since the mod removes nothing in its default world; it waits as R-47.
 - [x] D.2 Decided 2026-12-26: a generator that fills its own terrain but gives no usable height (not overridden, or too slow) gets no preview in that dimension, with the reason in the log, rather than a false terrain.
 - [x] D.3 Decided 2026-12-26: water above the sea and stacked layers (an island over a ground) go to R-18. Both change the tile format, so it changes once. On floating islands that water can be a much larger share than the 0.4 % measured here.
 
@@ -37,7 +37,7 @@ The method names differ between loaders at run time, so the override is recogniz
 - [x] A.2 Recognize a generator with its own terrain, time its `getBaseHeight` when the dimension opens, and log one line that says which path the dimension takes and why.
 - [x] A.3 Heights from the generator at every tile level, for the tiles, the villages and the biome samples.
 - [x] A.4 Tiles built from another source of terrain are built again: the preview folder records its source, and only a dimension whose source changed is dropped. No format bump, so no other world rebuilds its tiles.
-- [~] A.5 (seen right over the void, 2026-12-27; an island over a sea is still drawn as a column down to it, which needs the second layer of R-18) Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
+- [~] A.5 (what remains is in R-18: seen right over the void, 2026-12-27; an island over a sea is still drawn as a column down to it, which needs the second layer of R-18) Floating islands: the underside of the ground read from the generator's `getBaseColumn` and stored as the End's is (ADR-159), so an island is not drawn as a column down to the bottom of the world.
 - [x] A.6 The sea only where the generator lays one: today the preview fills everything under the sea level with water, which would draw a false sea under a sky world.
 - [x] A.7 Villages from any structure placement, asked chunk by chunk when it is not the game's random spread.
 
@@ -49,23 +49,25 @@ The method names differ between loaders at run time, so the override is recogniz
 
 ### C. The vegetation
 
-- [ ] C.1 When the generator overrides `applyBiomeDecoration`, call that method on the stand-in region. A mixin on the game's own method runs the preview's decoration in its place when the region is the stand-in one, so the cost guard, the excluded features and "no structures" still hold, and the mod's thinning runs after it. A block it removes already disappears from the tile.
-- [ ] C.2 A failure in the mod's part keeps the features already placed, and is logged once.
+- [-] C.1 (R-47, not scheduled: with its default setting the mod removes nothing, journal 2026-12-28-mod-vegetation) When the generator overrides `applyBiomeDecoration`, call that method on the stand-in region. A mixin on the game's own method runs the preview's decoration in its place when the region is the stand-in one, so the cost guard, the excluded features and "no structures" still hold, and the mod's thinning runs after it. A block it removes already disappears from the tile.
+- [-] C.2 (goes with C.1) A failure in the mod's part keeps the features already placed, and is logged once.
 
 ### E. Proof and docs
 
 - [x] E.1 (for A) Unit tests in `core` for what can live there: the choice of the path, the recorded source of the tiles. Each seen failing once.
-- [~] E.2 (done for A: heights on dev servers and views in a client, in the three modes; for B: views of the natural world before and after; C to come) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
-- [~] E.3 (for A: heights and ground on 4 x 4 chunks; for B: 8 x 8 chunks in 32 land biomes, 99.9 % on land and 97.0 % on the sea floor, held back by R-44; trees and plants not compared) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
+- [x] E.2 (done for A: heights on dev servers and views in a client, in the three modes; for B: views of the natural world before and after; C not built) The issue reproduced first on NeoForge 1.21.1, then the same views after A, B and C. A second world in the mod's sky mode for A.5 and A.6.
+- [x] E.3 (for A: heights and ground on 4 x 4 chunks; for B: 8 x 8 chunks in 32 land biomes, 99.9 % on land and 97.0 % on the sea floor, held back by R-44; trees and plants on 14 places of 8 x 8 chunks, 93 % of the real trunk columns found, against 97 % in the game's own overworld) Comparison with real chunks, 8 x 8 for several biomes: heights, top block (`spike surface`), trees and plants (`spike features`). Target: the overworld's level, 98 to 100 % of the top blocks right.
 - [x] E.4 (for A) The game's own overworld: the same tiles before and after, beyond the difference two builds of the same code already show, and the same time a tile.
 - [x] E.5 (for A, 2026-12-27) Every loader and version starts and builds its preview, since the mixin and the generator's methods differ between them. The mod itself exists on NeoForge 1.21.1 only.
 - [~] E.6 (ADR-199 and the listing's line written, the reply on #43 left for the user) An ADR for the rule (the generator is asked, never a list of mods), the listing's line, the reply on #43 for the user to post.
 
-Pull requests: A alone, then B, then C, one after the other.
+Pull requests: A alone, then B. C is left to R-47 (D.1).
 
 ## What stays different
 
 - As in the overworld today: no overhangs or ravines, and villages of approximate houses.
+- Until R-47: small islands set to few or no plants, or a world without that setting, keep all their vegetation in the preview.
+- Levels 1 and 2 were not compared with the real ground; from level 3, 81.3 % of the cell centers of one tile match the level-0 tile.
 - Until R-18 (D.3): an island over a sea drawn as a column down to it, no lakes and rivers above the sea, and a tile holds its highest layer only, so a ground under a floating island is not drawn.
 - Generators that do not extend the game's noise generator stay without preview. That is R-18's subject (milestone-2, G.4).
 
