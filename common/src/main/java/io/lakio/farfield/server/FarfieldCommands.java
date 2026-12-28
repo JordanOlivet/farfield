@@ -109,6 +109,10 @@ public final class FarfieldCommands {
                                                 .then(Commands.argument("z", IntegerArgumentType.integer())
                                                         .executes(FarfieldCommands::heightsSpikeAt)))))
                         .then(Commands.literal("features")
+                                .then(Commands.literal("at")
+                                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                                .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                        .executes(FarfieldCommands::featureSpikeAt))))
                                 .then(Commands.argument("biome", net.minecraft.commands.arguments.ResourceLocationArgument.id())
                                         .executes(c -> featureSpike(c, 8))
                                         .then(Commands.argument("side", IntegerArgumentType.integer(1, 64))
@@ -261,7 +265,7 @@ public final class FarfieldCommands {
     private static int featureSpike(CommandContext<CommandSourceStack> c, int side) {
         CommandSourceStack source = c.getSource();
         var biome = net.minecraft.commands.arguments.ResourceLocationArgument.getId(c, "biome");
-        boolean started = FeatureSpike.start(source.getLevel(), biome, side,
+        boolean started = FeatureSpike.start(source.getLevel(), biome, null, side,
                 line -> source.getServer().execute(() -> source.sendSuccess(() -> Component.literal(line), true)));
         if (!started) {
             source.sendFailure(Component.literal("A feature spike is already running."));
@@ -269,6 +273,22 @@ public final class FarfieldCommands {
         }
         source.sendSuccess(() -> Component.literal("Feature spike started near " + biome + ", " + side + "x" + side
                 + " chunks. It generates far chunks into this world."), true);
+        return 1;
+    }
+
+    /** The feature spike over the 8 x 8 chunks around a position. */
+    private static int featureSpikeAt(CommandContext<CommandSourceStack> c) {
+        CommandSourceStack source = c.getSource();
+        var at = new net.minecraft.core.BlockPos(IntegerArgumentType.getInteger(c, "x"), 0,
+                IntegerArgumentType.getInteger(c, "z"));
+        boolean started = FeatureSpike.start(source.getLevel(), null, at, 8,
+                line -> source.getServer().execute(() -> source.sendSuccess(() -> Component.literal(line), true)));
+        if (!started) {
+            source.sendFailure(Component.literal("A feature spike is already running."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Feature spike started around " + at.getX() + " " + at.getZ()
+                + ". It generates chunks into this world."), true);
         return 1;
     }
 

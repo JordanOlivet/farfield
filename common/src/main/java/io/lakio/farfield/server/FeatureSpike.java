@@ -42,14 +42,17 @@ final class FeatureSpike {
     private FeatureSpike() {
     }
 
-    /** Starts a run on a thread of its own near the closest {@code biome}; false if one is running. */
-    static boolean start(ServerLevel level, ResourceLocation biome, int side, Consumer<String> report) {
+    /**
+     * Starts a run on a thread of its own around {@code at} when it is given, else near the closest
+     * {@code biome}; false if one is running.
+     */
+    static boolean start(ServerLevel level, ResourceLocation biome, BlockPos at, int side, Consumer<String> report) {
         if (!RUNNING.compareAndSet(false, true)) {
             return false;
         }
         Thread t = new Thread(() -> {
             try {
-                run(level, biome, side, line -> {
+                run(level, biome, at, side, line -> {
                     Farfield.LOG.info("Feature spike: {}", line);
                     report.accept(line);
                 });
@@ -65,20 +68,24 @@ final class FeatureSpike {
         return true;
     }
 
-    private static void run(ServerLevel level, ResourceLocation biomeId, int side, Consumer<String> report) {
-        ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, biomeId);
-        // Far from spawn: its chunks are generated in full at start.
-        BlockPos from = Mc.spawnPos(level).offset(4000, 0, 4000);
-        var found = level.findClosestBiome3d(h -> h.is(key), from, 6400, 32, 64);
-        if (found == null) {
-            report.accept("no " + biomeId + " within 6400 blocks of " + from.toShortString());
-            return;
+    private static void run(ServerLevel level, ResourceLocation biomeId, BlockPos at, int side,
+                            Consumer<String> report) {
+        BlockPos center = at;
+        if (center == null) {
+            ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, biomeId);
+            // Far from spawn: its chunks are generated in full at start.
+            BlockPos from = Mc.spawnPos(level).offset(4000, 0, 4000);
+            var found = level.findClosestBiome3d(h -> h.is(key), from, 6400, 32, 64);
+            if (found == null) {
+                report.accept("no " + biomeId + " within 6400 blocks of " + from.toShortString());
+                return;
+            }
+            center = found.getFirst();
         }
-        BlockPos center = found.getFirst();
         int cx0 = (center.getX() >> 4) - side / 2;
         int cz0 = (center.getZ() >> 4) - side / 2;
-        report.accept(biomeId + " at " + center.toShortString() + ": " + side + "x" + side + " chunks from chunk "
-                + cx0 + " " + cz0);
+        report.accept((at != null ? "around" : biomeId.toString()) + " at " + center.toShortString() + ": " + side
+                + "x" + side + " chunks from chunk " + cx0 + " " + cz0);
 
         // The stand-in: each chunk copied from the real one at the carvers status, before any feature.
         long[] copyNanos = new long[1];
