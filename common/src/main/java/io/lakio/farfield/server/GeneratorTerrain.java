@@ -38,7 +38,7 @@ import java.util.concurrent.CompletableFuture;
 final class GeneratorTerrain {
 
     /** The places asked when a generator is looked at: a spiral, to 8 km of the world's origin. */
-    private static final int PLACES = 64;
+    static final int PLACES = 64;
     private static final int PLACE_STEP = 128;
     private static final double GOLDEN_ANGLE = 2.399963229728653;
     /** Of them, those whose height is compared with the noise's (about 2.3 ms each, ADR-037). */
@@ -138,11 +138,11 @@ final class GeneratorTerrain {
         }
     }
 
-    private static int placeX(int i) {
+    static int placeX(int i) {
         return (int) (PLACE_STEP * i * Math.cos(i * GOLDEN_ANGLE));
     }
 
-    private static int placeZ(int i) {
+    static int placeZ(int i) {
         return (int) (PLACE_STEP * i * Math.sin(i * GOLDEN_ANGLE));
     }
 

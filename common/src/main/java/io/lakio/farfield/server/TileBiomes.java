@@ -22,7 +22,7 @@ final class TileBiomes {
      * icebergs vanilla's surface rule builds there; returns which samples
      * rose, {@code k * SAMPLES + i}.
      */
-    static boolean[] icebergs(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing,
+    static boolean[] icebergs(PreviewDimension d, AskedGenerator asked, PreviewTile tile, int x0, int z0, int spacing,
                               Holder<Biome>[] seaBiomes, int i0, int i1, int k0, int k1, int built) {
         boolean[] raised = new boolean[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
         if (d.fluid == null || !d.fluid.is(Blocks.WATER)) {
@@ -35,7 +35,7 @@ final class TileBiomes {
                 }
                 int x = x0 + i * spacing;
                 int z = z0 + k * spacing;
-                Holder<Biome> biome = sea(d, seaBiomes, x0, z0, i, k, spacing);
+                Holder<Biome> biome = sea(d, asked, seaBiomes, x0, z0, i, k, spacing);
                 if (!biome.is(Biomes.FROZEN_OCEAN) && !biome.is(Biomes.DEEP_FROZEN_OCEAN)) {
                     continue;
                 }
@@ -53,12 +53,12 @@ final class TileBiomes {
      * The biome at the sea's top at sample (i, k) of a tile, {@code spacing}
      * blocks apart, computed once: a sample and the cell it starts share it.
      */
-    static Holder<Biome> sea(PreviewDimension d, Holder<Biome>[] seaBiomes, int x0, int z0, int i, int k,
-                             int spacing) {
+    static Holder<Biome> sea(PreviewDimension d, AskedGenerator asked, Holder<Biome>[] seaBiomes, int x0, int z0,
+                             int i, int k, int spacing) {
         int index = k * PreviewTile.SAMPLES + i;
         Holder<Biome> biome = seaBiomes[index];
         if (biome == null) {
-            biome = Mc.noiseBiome(d.biomes, QuartPos.fromBlock(x0 + i * spacing),
+            biome = Mc.noiseBiome(asked.biomes(), QuartPos.fromBlock(x0 + i * spacing),
                     QuartPos.fromBlock(d.seaLevel - 1), QuartPos.fromBlock(z0 + k * spacing), d.columnSampler.get());
             seaBiomes[index] = biome;
         }
@@ -83,15 +83,15 @@ final class TileBiomes {
      * returned; null for the other chunks.
      */
     @SuppressWarnings("unchecked")
-    static Holder<Biome>[] chunks(PreviewDimension d, PreviewTile tile, int x0, int z0, int level, LodWorld world,
-                                  int cx0, int cx1, int cz0, int cz1) {
+    static Holder<Biome>[] chunks(PreviewDimension d, AskedGenerator asked, PreviewTile tile, int x0, int z0, int level,
+                                  LodWorld world, int cx0, int cx1, int cz0, int cz1) {
         Holder<Biome>[] out = new Holder[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
         for (int cz = Math.max(0, cz0); cz < Math.min(PreviewTile.CHUNKS, cz1); cz++) {
             for (int cx = Math.max(0, cx0); cx < Math.min(PreviewTile.CHUNKS, cx1); cx++) {
                 int x = x0 + ((cx * 16 + 8) << level);
                 int z = z0 + ((cz * 16 + 8) << level);
                 int y = tile.sample(cx * 4 + 2, cz * 4 + 2);
-                Holder<Biome> biome = Mc.noiseBiome(d.biomes, QuartPos.fromBlock(x),
+                Holder<Biome> biome = Mc.noiseBiome(asked.biomes(), QuartPos.fromBlock(x),
                         QuartPos.fromBlock(y), QuartPos.fromBlock(z), d.columnSampler.get());
                 out[cz * PreviewTile.CHUNKS + cx] = biome;
                 tile.setBiome(cx, cz, world.biomes().id(BlockKeys.key(biome)));

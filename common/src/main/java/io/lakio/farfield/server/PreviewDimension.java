@@ -83,6 +83,9 @@ final class PreviewDimension {
     final boolean snows;
     /** The generator's own ground; null where the noise router tells it (ADR-199). */
     final GeneratorTerrain terrain;
+    /** The world's generator, which the near tiles ask, and its copies for the far ones (ADR-202). */
+    final AskedGenerator own;
+    final GeneratorCopies copies;
     final boolean end;
     final long seed;
     final PreviewVillages villages;
@@ -183,6 +186,8 @@ final class PreviewDimension {
         snows = GeneratorTerrain.snows(level);
         fluid = snows && look.sea() ? settings.defaultFluid() : null;
         terrain = look.source() == TerrainSource.GENERATOR ? new GeneratorTerrain(level, generator, look, snows) : null;
+        own = new AskedGenerator(generator, biomes, terrain);
+        copies = new GeneratorCopies(level, own, look, snows, sampler);
         int bottom = terrain != null ? level.getMinBuildHeight() : noise.minY(); // a void's height
         landAbove = fluid != null ? Math.max(seaLevel, bottom) : bottom;
         end = key == Level.END;
@@ -212,6 +217,15 @@ final class PreviewDimension {
             rise -= 2.0;
         }
         return rise > 2.0 ? (int) (said + rise) : NoisePreview.UNKNOWN;
+    }
+
+    /** A quarter of {@code tileLevel} left the threads; the last coarse one lets the generator's copy go. */
+    void finished(int tileLevel) {
+        if (tileLevel == 0) {
+            fineInFlight.decrementAndGet();
+        } else if (coarseInFlight.decrementAndGet() == 0) {
+            copies.drop();
+        }
     }
 
     boolean solid(int x, int y, int z) {
