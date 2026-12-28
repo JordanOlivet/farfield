@@ -8,6 +8,7 @@
 
 - `release.yml` passes the id under `secrets:`, from the secret `CURSEFORGE_ID` (set on 2026-12-27), and no longer as an input. The shared workflow takes it since ci-workflows PR #18, under `@v1`.
 - The release skill names the secret, and its checks after a release read the masked id and the CurseForge upload in the log.
+- The repository variable `CURSEFORGE_ID`, no longer read, was deleted after the merge of PR #50.
 
 The Modrinth id stays a variable. The logs of the releases up to 1.4.0 keep the CurseForge id.
 
@@ -19,4 +20,3 @@ The Modrinth id stays a variable. The logs of the releases up to 1.4.0 keep the 
 ## Not verified
 
 - Farfield's own release: only a pushed tag runs it. To read in the log of 1.5.0: one `curseforge-id: ***` line in each Publish job (the other `curseforge-id:` lines, the unused input, are empty), and CurseForge named in each `Successfully published` line. A missing or empty secret would skip CurseForge with the run still green; `gh secret list` shows it exists, its value cannot be read back.
-- The repository variable `CURSEFORGE_ID` is no longer read. It can be deleted once that release has gone through.
