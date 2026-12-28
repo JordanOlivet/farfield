@@ -36,6 +36,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-41 `mod-check.py` calls a run clean although the game refused the scene's commands: a world made by a dedicated server allows none, so every teleport failed and all the captures showed the same place (journal 2026-12-26-mod-generators)
 - [ ] R-42 The render thread's time for far seas: 0.44 ms a frame before R-40, 0.80 ms after, at the worst case, most likely their sections sorted and written again each frame in the translucent list, to be measured apart first (journal 2026-12-27-black-strips)
 - [ ] R-43 Flat land at the water's edge drawn as sea in the preview: its height is often one block under the real ground, 1,672 of 5,951 samples near the sea (journal 2026-12-27-black-strips)
+- [ ] R-48 Nether Overworld's author told of its two crashes, both in its own fog code: its Forge 1.20.1 jar is not remapped and crashes without Farfield (#37), and on 1.21.11 it takes the fog's color for the fog's data on entering the Nether; then #37 answered with the run without Farfield (journal 2026-12-19-release-1.4.0, R-29.5)
 
 ## Dropped
 
