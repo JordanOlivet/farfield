@@ -6,8 +6,8 @@
 - The hand-made tag `0.1.0-pre-alpha` predates the workflow and stays as it is.
 
 ## Repository setup (Farfield on GitHub)
-- Variables: `MODRINTH_ID` (project id, from the Modrinth project page), `CURSEFORGE_ID` (numeric id, from the CurseForge About Project panel).
-- Secrets: `MODRINTH_TOKEN` (Modrinth personal access token with create-version rights), `CURSEFORGE_TOKEN` (CurseForge API token).
+- Variable: `MODRINTH_ID` (project id, from the Modrinth project page).
+- Secrets: `CURSEFORGE_ID` (numeric id, from the CurseForge About Project panel; a secret so the public logs mask it, R-45), `MODRINTH_TOKEN` (Modrinth personal access token with create-version rights), `CURSEFORGE_TOKEN` (CurseForge API token).
 - Set them with the secret-entry procedure (`github-secret-entry` skill), never through the chat.
 - The reusable workflow lives in JordanOlivet/ci-workflows as `publish-mod.yml@v1`. Its PR must be merged before a tag can run; the auto-tag moves `v1`.
 
