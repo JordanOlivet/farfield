@@ -3,8 +3,10 @@ name: Release
 # Push a tag v<gradle.properties version>[-<pre-release>] (e.g. v0.1.0-alpha.1)
 # to build every loader and Minecraft version's jar at that version and publish
 # them to Modrinth, CurseForge and a GitHub Release (ADR-031, ADR-165). Needs the
-# repository variables MODRINTH_ID and CURSEFORGE_ID and the secrets
-# MODRINTH_TOKEN and CURSEFORGE_TOKEN.
+# repository variable MODRINTH_ID and the secrets CURSEFORGE_ID, MODRINTH_TOKEN
+# and CURSEFORGE_TOKEN. The CurseForge id is a secret because this repository's
+# logs are public: they print an input and mask a secret. Without it, CurseForge
+# is skipped and the run stays green.
 #
 # One target per loader and Minecraft version, each with its game version and a
 # version suffix of its own (Modrinth refuses one version number twice): a
@@ -30,7 +32,6 @@ jobs:
       mod-name: Farfield
       java-versions: 21
       modrinth-id: ${{ vars.MODRINTH_ID }}
-      curseforge-id: ${{ vars.CURSEFORGE_ID }}
       targets: >-
         [{"loader":"forge neoforge","label":"Forge 1.20.1","files":"forge/build/libs/farfield-forge-1.20.1-*.jar",
           "game-versions":"1.20.1","java-versions":"17","version-suffix":"forge-1.20.1"},
@@ -57,5 +58,6 @@ jobs:
          {"loader":"fabric","label":"Fabric 26.3","files":"fabric/build/libs/farfield-fabric-26.3-*.jar",
           "game-versions":"26.3","java-versions":"25","version-suffix":"fabric-26.3"}]
     secrets:
+      curseforge-id: ${{ secrets.CURSEFORGE_ID }}
       modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
       curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
