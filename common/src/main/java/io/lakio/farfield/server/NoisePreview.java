@@ -898,7 +898,7 @@ final class NoisePreview {
                 } else {
                     m.surface(biome, x, h, z, steep);
                 }
-                if (h > d.seaLevel && iceberg(icebergs, cx, cz)) {
+                if (h > d.seaLevel && TileBiomes.iceberg(icebergs, cx, cz)) {
                     // Vanilla caps the highest icebergs with a few blocks of snow from sea + 18 to 27.
                     m.set(h - 1 > d.generator.getSeaLevel() + ICEBERG_SNOW ? m.snow : m.packedIce, m.packedIce);
                     icebergCells[cz * PreviewTile.CELLS + cx] = true;
@@ -909,7 +909,7 @@ final class NoisePreview {
                 // The cell's own biome at the sea's top, as vanilla, not the chunk's: one
                 // chunk-wide biome left whole chunks of open water in a frozen sea.
                 if (m.ice >= 0 && low < d.seaLevel) {
-                    Holder<Biome> surface = seaBiome(d, seaBiomes, x0, z0, cx, cz, spacing);
+                    Holder<Biome> surface = TileBiomes.sea(d, seaBiomes, x0, z0, cx, cz, spacing);
                     tile.setFrozen(cx, cz, !Mc.warmEnoughToRain(surface.value(),
                             new BlockPos(x + spacing / 2, d.seaLevel - 1, z + spacing / 2), d.seaLevel));
                 }
@@ -956,10 +956,10 @@ final class NoisePreview {
         // Biomes at the sea's top by quart, shared by the icebergs (samples) and the frozen cells.
         @SuppressWarnings("unchecked")
         Holder<Biome>[] seaBiomes = new Holder[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        boolean[] icebergs = icebergs(d, tile, x0, z0, PreviewTile.GRID, seaBiomes, i0, i1, k0, k1, built);
+        boolean[] icebergs = TileBiomes.icebergs(d, tile, x0, z0, PreviewTile.GRID, seaBiomes, i0, i1, k0, k1, built);
         long t = stage(d, HEIGHTS, start);
         Materials m = new Materials(world, d);
-        Holder<Biome>[] chunkBiomes = biomes(d, tile, x0, z0, 0, world, i0 / 4, (i1 + 3) / 4, k0 / 4, (k1 + 3) / 4);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, 0, world, i0 / 4, (i1 + 3) / 4, k0 / 4, (k1 + 3) / 4);
         t = stage(d, BIOMES, t);
         boolean[] icebergCells = cells(d, tile, x0, z0, PreviewTile.GRID, m, chunkBiomes, icebergs, seaBiomes, null,
                 null, i0, i1, k0, k1, built);
@@ -1042,13 +1042,13 @@ final class NoisePreview {
         }
         @SuppressWarnings("unchecked")
         Holder<Biome>[] seaBiomes = new Holder[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        boolean[] icebergs = icebergs(d, tile, x0, z0, spacing, seaBiomes, i0, i0 + half, k0, k0 + half, built);
+        boolean[] icebergs = TileBiomes.icebergs(d, tile, x0, z0, spacing, seaBiomes, i0, i0 + half, k0, k0 + half, built);
         long t = stage(d, HEIGHTS, start);
         Materials m = new Materials(world, d);
         int ch0x = i0 / 4;
         int ch0z = k0 / 4;
         int chunks = PreviewTile.CHUNKS / 2;
-        Holder<Biome>[] chunkBiomes = biomes(d, tile, x0, z0, level, world, ch0x, ch0x + chunks, ch0z, ch0z + chunks);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, level, world, ch0x, ch0x + chunks, ch0z, ch0z + chunks);
         t = stage(d, BIOMES, t);
         // From GROUND_ONLY up (E.3a): the surface rules' ground, no plants, canopy or biome sample.
         boolean groundOnly = level >= PreviewPyramid.GROUND_ONLY;
@@ -1153,7 +1153,7 @@ final class NoisePreview {
                 }
             }
         }
-        Holder<Biome>[] chunkBiomes = biomes(d, tile, x0, z0, 0, d.world, lx, lx + window, lz, lz + window);
+        Holder<Biome>[] chunkBiomes = TileBiomes.chunks(d, tile, x0, z0, 0, d.world, lx, lx + window, lz, lz + window);
         Holder<Biome> fallback = chunkBiomes[lz * PreviewTile.CHUNKS + lx];
         for (int c = 0; c < chunkBiomes.length; c++) {
             if (chunkBiomes[c] == null) {
@@ -1240,67 +1240,6 @@ final class NoisePreview {
     private static final int ICEBERG_SNOW = 22;
 
     /**
-     * Raises the samples [i0, i1] x [k0, k1] ({@code spacing} blocks apart;
-     * those of built quarters kept) under the sea of a frozen ocean to the
-     * icebergs vanilla's surface rule builds there; returns which samples
-     * rose, {@code k * SAMPLES + i}.
-     */
-    private static boolean[] icebergs(PreviewDimension d, PreviewTile tile, int x0, int z0, int spacing,
-                                      Holder<Biome>[] seaBiomes, int i0, int i1, int k0, int k1, int built) {
-        boolean[] raised = new boolean[PreviewTile.SAMPLES * PreviewTile.SAMPLES];
-        if (d.fluid == null || !d.fluid.is(Blocks.WATER)) {
-            return raised;
-        }
-        for (int k = k0; k <= k1; k++) {
-            for (int i = i0; i <= i1; i++) {
-                if (tile.sample(i, k) > d.seaLevel || SurfaceSearch.kept(built, i, k)) {
-                    continue;
-                }
-                int x = x0 + i * spacing;
-                int z = z0 + k * spacing;
-                Holder<Biome> biome = seaBiome(d, seaBiomes, x0, z0, i, k, spacing);
-                if (!biome.is(Biomes.FROZEN_OCEAN) && !biome.is(Biomes.DEEP_FROZEN_OCEAN)) {
-                    continue;
-                }
-                int top = d.iceberg(biome.value(), x, z);
-                if (top != UNKNOWN && top > tile.sample(i, k)) {
-                    tile.setHeight(i, k, top);
-                    raised[k * PreviewTile.SAMPLES + i] = true;
-                }
-            }
-        }
-        return raised;
-    }
-
-    /**
-     * The biome at the sea's top at sample (i, k) of a tile, {@code spacing}
-     * blocks apart, computed once: a sample and the cell it starts share it.
-     */
-    private static Holder<Biome> seaBiome(PreviewDimension d, Holder<Biome>[] seaBiomes, int x0, int z0, int i, int k,
-                                          int spacing) {
-        int index = k * PreviewTile.SAMPLES + i;
-        Holder<Biome> biome = seaBiomes[index];
-        if (biome == null) {
-            biome = d.biomes.getNoiseBiome(QuartPos.fromBlock(x0 + i * spacing),
-                    QuartPos.fromBlock(d.seaLevel - 1), QuartPos.fromBlock(z0 + k * spacing), d.columnSampler.get());
-            seaBiomes[index] = biome;
-        }
-        return biome;
-    }
-
-    /** Whether cell (cx, cz) touches a raised sample. */
-    private static boolean iceberg(boolean[] raised, int cx, int cz) {
-        for (int k = cz; k <= Math.min(cz + 1, PreviewTile.SAMPLES - 1); k++) {
-            for (int i = cx; i <= Math.min(cx + 1, PreviewTile.SAMPLES - 1); i++) {
-                if (raised[k * PreviewTile.SAMPLES + i]) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
      * Adds the houses of the villages near a tile whose corner lies in the
      * blocks [bx0, bx1) x [bz0, bz1) (a quarter); returns the villages near
      * it (no trees grow in them). The tile's heights stand for the ground
@@ -1339,29 +1278,6 @@ final class NoisePreview {
             }
         }
         return false;
-    }
-
-    /**
-     * The biome at the surface of the center of chunks [cx0, cx1) x [cz0,
-     * cz1) (chunks {@code 16 << level} blocks wide), stored in the tile and
-     * returned; null for the other chunks.
-     */
-    @SuppressWarnings("unchecked")
-    private static Holder<Biome>[] biomes(PreviewDimension d, PreviewTile tile, int x0, int z0, int level, LodWorld world,
-                                          int cx0, int cx1, int cz0, int cz1) {
-        Holder<Biome>[] out = new Holder[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
-        for (int cz = Math.max(0, cz0); cz < Math.min(PreviewTile.CHUNKS, cz1); cz++) {
-            for (int cx = Math.max(0, cx0); cx < Math.min(PreviewTile.CHUNKS, cx1); cx++) {
-                int x = x0 + ((cx * 16 + 8) << level);
-                int z = z0 + ((cz * 16 + 8) << level);
-                int y = tile.sample(cx * 4 + 2, cz * 4 + 2);
-                Holder<Biome> biome = d.biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y),
-                        QuartPos.fromBlock(z), d.columnSampler.get());
-                out[cz * PreviewTile.CHUNKS + cx] = biome;
-                tile.setBiome(cx, cz, world.biomes().id(BlockKeys.key(biome)));
-            }
-        }
-        return out;
     }
 
     /** Material ids of one world for the surface guesses; {@link #surface} sets {@link #top} and {@link #filler}. */
