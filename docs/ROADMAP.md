@@ -8,7 +8,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 
 - [x] R-13 `LodRenderer.java` (5,332 lines) split below the ratchet's threshold
 - [x] R-14 The dead code Error Prone's `UnusedVariable` reports removed, and the rule on so it does not come back (ADR-203, journal 2026-12-31-dead-code)
-- [~] R-18 The preview and the LODs in every dimension: the Nether first, and with it the modded dimensions under a ceiling, such as Antarchy's Thoraxis and Cavaryn (#3, plan: plans/milestone-2.md, G.4)
+- [~] R-18 The preview and the LODs in every dimension: the Nether first, and with it the modded dimensions under a ceiling, such as Antarchy's Thoraxis and Cavaryn (#3, plan: plans/every-dimension.md)
 - [x] R-39 The preview in a world whose terrain comes from a mod's own generator, such as Archipelago World, at the overworld's quality (#43, plan: plans/mod-generators.md)
 - [x] R-44 The sea of a generator with its own terrain drawn at its real height: Archipelago World's stands one block above the sea level it answers, and the preview drew it a block too low (ADR-201, journal 2026-12-28-mod-sea)
 - [x] R-46 Archipelago World at the maximum draw distance without running out of memory: the far tiles filled the generator's own cache, and now ask copies of it that are let go (#43, ADR-202, journal 2026-12-28-generator-memory)
