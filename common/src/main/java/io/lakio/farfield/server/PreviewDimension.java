@@ -126,9 +126,9 @@ final class PreviewDimension {
     final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
     final AtomicInteger built = new AtomicInteger();
     final AtomicLong builtNanos = new AtomicLong();
-    /** Time of each {@link NoisePreview#STAGES} of the tiles built since the last report. */
+    /** Time of each {@link TileBuilder#STAGES} of the tiles built since the last report. */
     final java.util.concurrent.atomic.AtomicLongArray stageNanos =
-            new java.util.concurrent.atomic.AtomicLongArray(NoisePreview.STAGES.length);
+            new java.util.concurrent.atomic.AtomicLongArray(TileBuilder.STAGES.length);
     int left = -1;
     /** The farthest distance a player's preview was built to at the last schedule (E.3b), for the logs. */
     volatile int range = PreviewPyramid.MAX_RANGE;

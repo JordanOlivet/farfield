@@ -269,7 +269,7 @@ final class FeatureSpike {
                     return;
                 }
                 StringBuilder line = new StringBuilder();
-                String[] names = NoisePreview.stages();
+                String[] names = TileBuilder.stages();
                 for (int i = 0; i < names.length; i++) {
                     line.append(i == 0 ? "" : ", ").append(names[i]).append(' ').append(stages[i] / 1_000_000).append(" ms");
                 }
