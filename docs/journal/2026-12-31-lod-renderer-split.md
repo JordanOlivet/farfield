@@ -42,7 +42,7 @@ Two agents without this session's context compared the old class with the new on
 
 ## The frame, before and after
 
-Fabric 1.21.1 dev client, `62e4fd05` against `7ea8157f`, four games in turn (before, after, before, after), no other game on the PC. The worst case, read back in the log: window height 2019 (3840x2019), draw distance 33,554,432, render distance 32, fov 0.0, no frame cap. Each game makes the same new world, fills its view for 45 s, holds a still view, then replays the `east` flight. Means weighted by the frames of each `LOD renderer:` line, over the six lines from 40 s after the first:
+Fabric 1.21.1 dev client, `62e4fd05` against `7560b6ec`, four games in turn (before, after, before, after), no other game on the PC. The worst case, read back in the log: window height 2019 (3840x2019), draw distance 33,554,432, render distance 32, fov 0.0, no frame cap. Each game makes the same new world, fills its view for 45 s, holds a still view, then replays the `east` flight. Means weighted by the frames of each `LOD renderer:` line, over the six lines from 40 s after the first:
 
 | | Before | After |
 |---|---|---|
@@ -60,7 +60,7 @@ One error line, in the first game after the split, as the world closed: `LOD mai
 
 ## Dimensions and a shader pack
 
-Fabric 1.21.1, the test world, 854x480, `abcd1a5b`; no error line from Farfield in either game.
+Fabric 1.21.1, the test world, 854x480, `a44de2b4`; no error line from Farfield in either game.
 
 - Overworld, Nether, End, back to the same spot of the overworld: 611 sections drawn and 1,925 resident before and after, no hole left, the two captures 0.22 % apart. The Nether and the End log open holes, as games before the split did (at most 2,920 columns).
 - Complementary Reimagined 5.9.3 with Iris 1.8.8 and Sodium 0.6.13, on, off, on again, off again: the programs are built both times, the framebuffers complete, the two captures with the pack 0.08 % apart, the two without 0.00 %.
