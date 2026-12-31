@@ -135,7 +135,7 @@ final class LookProbe {
                     .append("; preview section: ").append(renderer.rendererState(PreviewLayer.toPreview(key)));
         }
         log.append("\n  preview chunk: ").append(renderer.previewLayer.describeChunk(hx >> 4, hz >> 4));
-        log.append("\n  game: ").append(renderer.gameState(mc, hx >> 4, hy >> 4, hz >> 4, from));
+        log.append("\n  game: ").append(renderer.compiled.gameState(mc, hx >> 4, hy >> 4, hz >> 4, from));
         Farfield.LOG.info("LOD debug here: {}", log);
         return head + " (details in the log).";
     }
