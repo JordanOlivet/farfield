@@ -129,6 +129,7 @@ public final class LodRenderer {
     /** The sections the last selection draws. */
     private final DrawnSections drawn = new DrawnSections(resident, colors);
     private final PreviewHandOver handOver = new PreviewHandOver(drawn);
+    private final SelectionTrigger reselect = new SelectionTrigger();
     private final TintBuffers tintBuffers = new TintBuffers();
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
     private final SectionSource source = new SectionSource();
@@ -150,31 +151,15 @@ public final class LodRenderer {
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
     /** A resident mesh the selection has not used for this long is freed. */
     private static final long EVICT_AFTER_NANOS = 10_000_000_000L;
-    /** The selection runs again when the camera moved this far (squared blocks)... */
-    private static final double RESELECT_DISTANCE_SQ = 8 * 8;
     /**
      * The largest far / near ratio of the LODs' depth range (ADR-140): the
      * near plane moves out past 8 blocks only for draw distances past about
      * 4 million blocks.
      */
     private static final float DEPTH_RATIO = 1 << 20;
-    /** ...or after this long anyway... */
-    private static final long RESELECT_NANOS = 1_000_000_000L;
-    /** ...but never sooner than this after the last one (ADR-140)... */
-    private static final long MIN_RESELECT_NANOS = 40_000_000L;
-    /**
-     * ...nor than this many times the last one's own time (ADR-143): a
-     * selection keeps at most about a fifth of the render thread, however far
-     * it reaches.
-     */
-    private static final long SELECTION_SHARE = 5;
-    /** The last selection's time on the render thread. */
-    private long lastSelectNanos;
     /** Sections freed by one eviction call; the rest go on the next frames (ADR-143). */
     private static final int EVICT_PER_FRAME = 512;
     private boolean evictBacklog;
-    /** ...or when the view turned by more than about 25 degrees: the wanted meshes go in view order. */
-    private static final double RESELECT_TURN_COS = 0.9;
     /** A camera jump this far between two frames (squared blocks) counts as a teleport for the fill line. */
     private static final double TELEPORT_DISTANCE_SQ = 256 * 256;
     /** How long after a join or a teleport the fill line waits at most before it is logged... */
@@ -311,7 +296,6 @@ public final class LodRenderer {
     private final WantOrder wantOrder = new WantOrder();
     /** The next entry of {@link #wantOrder} to request. */
     private int wantCursor;
-    private boolean selectionDirty = true;
     /** The noise preview setting the last selection ran with. */
     private boolean selectedPreview;
     /** The preview light setting the resident preview meshes were built with (ADR-117). */
@@ -439,13 +423,6 @@ public final class LodRenderer {
     /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
     private double outsideDetail = Double.MAX_VALUE;
     private double pendingDetail = 1e-9;
-    private long selectionTime;
-    private double selectedX;
-    private double selectedY;
-    private double selectedZ;
-    private float selectedLookX;
-    private float selectedLookY;
-    private float selectedLookZ;
     private double lastCamX;
     private double lastCamY;
     private double lastCamZ;
@@ -918,11 +895,11 @@ public final class LodRenderer {
         stream = io.lakio.farfield.client.StreamSessions.of(world);
         if (RenderSettings.forcedLevel() != wantedForcedLevel) {
             wantedForcedLevel = RenderSettings.forcedLevel(); // the level lock, a diagnostic: the next selection takes it
-            selectionDirty = true;
+            reselect.ask();
         }
         if (stream != null && stream.generation() != streamGeneration) {
             streamGeneration = stream.generation(); // region indexes arrived: more sections exist
-            selectionDirty = true;
+            reselect.ask();
         }
         long frameStart = System.nanoTime();
         RenderSettings.resize(meshers, RenderSettings.effectiveThreads(RenderSettings.meshThreads()), "LOD mesher");
@@ -959,23 +936,19 @@ public final class LodRenderer {
         lastCamX = cam.x;
         lastCamY = cam.y;
         lastCamZ = cam.z;
-        double dx = cam.x - selectedX;
-        double dy = cam.y - selectedY;
-        double dz = cam.z - selectedZ;
         org.joml.Vector3f look = frameLook.set(camera.getLookVector());
-        boolean turned = look.x * selectedLookX + look.y * selectedLookY + look.z * selectedLookZ < RESELECT_TURN_COS;
         updateDetail(mc, projection);
         if (nextRest != 0 && System.nanoTime() >= nextRest) {
             nextRest = 0;
-            selectionDirty = true; // a resting real section may be asked now (ADR-156)
+            reselect.ask(); // a resting real section may be asked now (ADR-156)
         }
         double distance = source.reach(selectionDistance());
         if (distance != lastSelectionDistance) {
             lastSelectionDistance = distance;
-            selectionDirty = true;
+            reselect.ask();
         }
         if (source.previewShown() != selectedPreview) {
-            selectionDirty = true;
+            reselect.ask();
         }
         if (RenderSettings.previewLight() != meshedPreviewLight
                 || RenderSettings.previewFeatures() != meshedPreviewFeatures) {
@@ -991,7 +964,7 @@ public final class LodRenderer {
                     n++;
                 }
             }
-            selectionDirty = true;
+            reselect.ask();
             if (light) {
                 Farfield.LOG.info("LOD preview light switched {}: {} preview sections meshed again",
                         meshedPreviewLight ? "on" : "off", n);
@@ -1006,17 +979,12 @@ public final class LodRenderer {
         }
         long takeStart = System.nanoTime();
         if (takePreviewSelection()) {
-            selectionDirty = true; // a new selection result: drawn with the next selection
+            reselect.ask(); // a new selection result: drawn with the next selection
         }
         takeNanos = System.nanoTime() - takeStart;
-        // At most one selection per MIN_RESELECT_NANOS (ADR-140): in flight each new mesh made the
-        // next frame select again, a selection every frame.
         if (applying) {
             continueApply(System.nanoTime() + APPLY_BUDGET_NANOS);
-        } else if ((selectionDirty || turned || dx * dx + dy * dy + dz * dz > RESELECT_DISTANCE_SQ
-                || frameStart - selectionTime > RESELECT_NANOS)
-                && (selectionTime == 0 || frameStart - selectionTime
-                        >= Math.max(MIN_RESELECT_NANOS, SELECTION_SHARE * lastSelectNanos))) {
+        } else if (reselect.due(cam, look, frameStart)) {
             long selectStart = System.nanoTime();
             select(level, cam, look, frameStart);
             selectNanos = System.nanoTime() - selectStart;
@@ -1120,7 +1088,7 @@ public final class LodRenderer {
         double current = Double.isNaN(wantedDetail) ? selector.detail() : wantedDetail;
         if (Math.abs(detail - current) > current * 0.02) {
             wantedDetail = detail; // the next selection takes it (ADR-147)
-            selectionDirty = true;
+            reselect.ask();
             if (Math.abs(detail - loggedDetail) > loggedDetail * 0.1) {
                 loggedDetail = detail;
                 if (RenderSettings.performanceLogs()) {
@@ -1134,14 +1102,7 @@ public final class LodRenderer {
 
     private void select(ClientLevel level, Vec3 cam, org.joml.Vector3f look, long now) {
         long start = System.nanoTime();
-        selectionTime = now;
-        selectedX = cam.x;
-        selectedY = cam.y;
-        selectedZ = cam.z;
-        selectedLookX = look.x;
-        selectedLookY = look.y;
-        selectedLookZ = look.z;
-        selectionDirty = false;
+        reselect.started(cam, look, now);
         selections++;
         if (FrameProbe.enabled()) {
             FrameProbe.note("select");
@@ -1268,11 +1229,11 @@ public final class LodRenderer {
         culling.endSplit();
         // The camera moves up to the reselection distance before the next selection.
         drawnExtent = Math.min(ViewFrustum.MAX_DISTANCE * 4, Math.max(lastSelectionDistance, Math.sqrt(applyExtentSq))
-                + Math.sqrt(RESELECT_DISTANCE_SQ));
+                + Math.sqrt(SelectionTrigger.RESELECT_DISTANCE_SQ));
         geometryExtent = applyExtentSq == 0 ? 0
-                : Math.min(drawnExtent, Math.sqrt(applyExtentSq) + Math.sqrt(RESELECT_DISTANCE_SQ));
+                : Math.min(drawnExtent, Math.sqrt(applyExtentSq) + Math.sqrt(SelectionTrigger.RESELECT_DISTANCE_SQ));
         drawnNearest = applyNearestSq == Double.MAX_VALUE ? 0
-                : Math.max(0, Math.sqrt(applyNearestSq) - Math.sqrt(RESELECT_DISTANCE_SQ));
+                : Math.max(0, Math.sqrt(applyNearestSq) - Math.sqrt(SelectionTrigger.RESELECT_DISTANCE_SQ));
         if (FrameProbe.enabled()) {
             LongIterator added = drawn.iterator();
             while (added.hasNext()) {
@@ -1373,7 +1334,7 @@ public final class LodRenderer {
         updateReveal(applyTime);
         finishNanos = System.nanoTime() - start;
         applyNanos += System.nanoTime() - start;
-        lastSelectNanos = applyNanos;
+        reselect.took(applyNanos);
     }
 
     /** This frame's end of a selection's apply, and its ordering and hand-off parts (worst-frame line). */
@@ -1692,8 +1653,8 @@ public final class LodRenderer {
      * each lasted, and logs a few new ones with what every level knows there.
      */
     private void scanHoles(long now, int renderDistance) {
-        int cx0 = (int) Math.floor(selectedX) >> 4;
-        int cz0 = (int) Math.floor(selectedZ) >> 4;
+        int cx0 = reselect.chunkX();
+        int cz0 = reselect.chunkZ();
         int r = HOLE_RADIUS_CHUNKS;
         int count = 0;
         it.unimi.dsi.fastutil.longs.LongOpenHashSet seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
@@ -1797,8 +1758,8 @@ public final class LodRenderer {
         if (watch == null) {
             return;
         }
-        int cx0 = (int) Math.floor(selectedX) >> 4;
-        int cz0 = (int) Math.floor(selectedZ) >> 4;
+        int cx0 = reselect.chunkX();
+        int cz0 = reselect.chunkZ();
         int r = HOLE_RADIUS_CHUNKS;
         for (int dz = -r; dz <= r; dz++) {
             for (int dx = -r; dx <= r; dx++) {
@@ -1956,7 +1917,7 @@ public final class LodRenderer {
         drawn.clear();
         applying = false;
         appliedSelectionTime = 0;
-        selectionDirty = true;
+        reselect.ask();
         world = next;
         previewGeneration++;
         previewJob = null;
@@ -2299,7 +2260,7 @@ public final class LodRenderer {
             // The neighbor sees this section in the opposite direction.
             if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
                 markStale(neighbor, MeshJobs.BORDER_CHANGED);
-                selectionDirty = true;
+                reselect.ask();
             }
         }
     }
@@ -2327,14 +2288,14 @@ public final class LodRenderer {
             while (waiting.hasNext()) {
                 if (stream == null || !stream.storing(source.fold(waiting.nextLong()))) {
                     waiting.remove();
-                    selectionDirty = true;
+                    reselect.ask();
                 }
             }
         }
         Long key;
         long restNow = System.nanoTime();
         while ((key = source.pollWritten(cam.x, cam.z)) != null) {
-            selectionDirty = true;
+            reselect.ask();
             if (resident.containsKey(key.longValue())) {
                 markStale(key.longValue(), MeshJobs.REAL_WRITTEN);
                 rest(key.longValue(), restNow);
@@ -2370,7 +2331,7 @@ public final class LodRenderer {
         }
         previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, awaitsMesh), System.nanoTime());
         if (previewLayer.drainChanges(changedTiles)) {
-            selectionDirty = true;
+            reselect.ask();
         }
         if (!changedTiles.isEmpty() || previewLayer.coarseChanged()) {
             long swap = swapSeq++;
@@ -2390,7 +2351,7 @@ public final class LodRenderer {
             changedTiles.clear();
         }
         if (stale.size() != staleBefore) {
-            selectionDirty = true; // the selection orders stale sections with the wanted ones
+            reselect.ask(); // the selection orders stale sections with the wanted ones
         }
     }
 
@@ -2563,7 +2524,7 @@ public final class LodRenderer {
             return 0;
         }
         if (stale.contains(m.key())) {
-            selectionDirty = true; // changed while in flight: ordered again with the others
+            reselect.ask(); // changed while in flight: ordered again with the others
             windowJobs.outdatedOnArrival();
             fillJobs.outdatedOnArrival();
         }
@@ -2587,11 +2548,11 @@ public final class LodRenderer {
         }
         if (rewrittenMeanwhile) {
             markStale(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
-            selectionDirty = true;
+            reselect.ask();
         }
         if (r == null) {
             r = resident.add(m.key());
-            selectionDirty = true; // a parent may now descend
+            reselect.ask(); // a parent may now descend
         } else if (r.quadCount > 0) {
             quads.release(r.start, r.quadCount);
         }
@@ -2676,7 +2637,7 @@ public final class LodRenderer {
             occlusion.unlinkNeighbors(evicted.getLong(i));
         }
         if (!evicted.isEmpty()) {
-            selectionDirty = true;
+            reselect.ask();
         }
     }
 
@@ -2720,7 +2681,7 @@ public final class LodRenderer {
                 break;
             }
             evict(resident.keyAt(slot));
-            selectionDirty = true;
+            reselect.ask();
         }
         for (int i = 0, n = evicted.size(); i < n; i++) {
             occlusion.unlinkNeighbors(evicted.getLong(i));
@@ -2755,7 +2716,7 @@ public final class LodRenderer {
         if (missing != missingModel || level != colorLevel) {
             if (missingModel != null) {
                 stale.addAll(resident.keySet());
-                selectionDirty = true;
+                reselect.ask();
             }
             missingModel = missing;
             colorLevel = level;
@@ -2814,7 +2775,7 @@ public final class LodRenderer {
                         markStale(k, MeshJobs.LOOKS);
                     }
                     it.remove();
-                    selectionDirty = true;
+                    reselect.ask();
                 }
             }
         }
