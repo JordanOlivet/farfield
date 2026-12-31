@@ -14,7 +14,6 @@ import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
-import io.lakio.farfield.core.mesh.BiomeBlend;
 import io.lakio.farfield.core.mesh.FaceDirections;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
 import io.lakio.farfield.core.mesh.MeshBuffer;
@@ -128,6 +127,7 @@ public final class LodRenderer {
     private final FaceTextures faceTextures = new FaceTextures();
     private final MaterialLooks colors = new MaterialLooks(faceTextures);
     private final BiomeTints tints = new BiomeTints();
+    private final BiomeBlends blends = new BiomeBlends(resident, tints);
     private final TintBuffers tintBuffers = new TintBuffers();
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
     private final SectionSource source = new SectionSource();
@@ -145,12 +145,6 @@ public final class LodRenderer {
      * view went in one frame, 41 to 116 ms.
      */
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
-    /** Surface biome per 4x4-voxel column and section slot, two 16-bit entries per int (SurfaceBiomes). */
-    private static final int BIOME_COLUMN_INTS = LodSection.BIOME_CELLS_PER_AXIS * LodSection.BIOME_CELLS_PER_AXIS / 2;
-    /** Per section slot: blended tints per column and kind (BiomeBlend), then the radius + 1 they were made with. */
-    private static final int BLEND_SLOT_INTS = BiomeBlend.COLUMNS * BiomeTints.KINDS + 1;
-    /** Render-thread time per frame for blending sections again (neighbors arrived, radius or tints changed). */
-    private static final long BLEND_BUDGET_NANOS = 1_000_000L;
     /** A resident mesh the selection has not used for this long is freed. */
     private static final long EVICT_AFTER_NANOS = 10_000_000_000L;
     /** The selection runs again when the camera moved this far (squared blocks)... */
@@ -246,21 +240,6 @@ public final class LodRenderer {
     private long translucentOffset;
     private int translucentCount;
     private GlBuffer colorBuffer;
-    /** Per section slot, its columns' surface biomes ({@link #BIOME_COLUMN_INTS}), for biome blending. */
-    private GlBuffer biomeColumns;
-    /**
-     * Per section slot, its columns' tints blended once ({@link #BLEND_SLOT_INTS}, binding 10):
-     * the shader reads 4 of them per fragment instead of blending up to 25 columns.
-     */
-    private GlBuffer blendedTints;
-    /** Sections to blend again within {@link #BLEND_BUDGET_NANOS}: a neighbor arrived, the radius or the tints changed. */
-    private final LongOpenHashSet blendDirty = new LongOpenHashSet();
-    private final int[][] blendSections = new int[9][];
-    private final int[] blendScratch = new int[BLEND_SLOT_INTS];
-    /** A slot's stamp when it holds no blend. */
-    private static final int[] NO_BLEND = {0};
-    /** Vanilla's Biome Blend the blended tints follow; -1 before the first frame. */
-    private int blendRadius = -1;
     private final LongArrayList evicted = new LongArrayList();
     /** Chunk columns whose preview fragments are discarded ({@link #handOver}), around the camera. */
     private GlBuffer previewHidden;
@@ -973,9 +952,7 @@ public final class LodRenderer {
         colorBuffer = new GlBuffer(4096L * MaterialColors.STRIDE * 4);
         tintBuffers.create();
         occlusion.create(slots);
-        biomeColumns = new GlBuffer(slots * BIOME_COLUMN_INTS * 4);
-        // Not cleared: a slot's blends are read only behind the stamp its first upload writes.
-        blendedTints = new GlBuffer(slots * BLEND_SLOT_INTS * 4, false);
+        blends.create(slots);
         previewHidden = new GlBuffer((long) HIDDEN_SIDE * HIDDEN_SIDE / 8);
         indirect = new GlBuffer(1024L * COMMAND_BYTES);
         // Not cleared: the culling pass reads its candidates below its count, uploaded first, and the draws
@@ -1054,7 +1031,7 @@ public final class LodRenderer {
         takeNanos = 0;
         selectNanos = 0;
         finishHandOffNanos = 0;
-        updateBlends();
+        blends.update();
         phase[0] = System.nanoTime();
         applyRewrites(camera.getPosition());
         phase[1] = System.nanoTime();
@@ -2520,7 +2497,7 @@ public final class LodRenderer {
             }
         }
         resident.clear();
-        blendDirty.clear();
+        blends.clear();
         requested.clear();
         rewrittenWhileMeshing.clear();
         waitingStore.clear();
@@ -2768,7 +2745,7 @@ public final class LodRenderer {
         }
         // Every section's columns, even without quads: its neighbors blend with them.
         int[] columns = SurfaceBiomes.columns(section, mesher.get(), surfaceScratch.get());
-        int[] packed = new int[BIOME_COLUMN_INTS];
+        int[] packed = new int[BiomeBlends.BIOME_COLUMN_INTS];
         for (int i = 0; i < packed.length; i++) {
             packed[i] = columns[2 * i] | columns[2 * i + 1] << 16;
         }
@@ -3231,12 +3208,7 @@ public final class LodRenderer {
         }
         occlusion.upload(r, m.occupancy());
         if (m.biomeColumns() != null) {
-            long needed = (long) (r.slot + 1) * BIOME_COLUMN_INTS * 4;
-            if (needed > biomeColumns.size()) {
-                biomeColumns.grow(Math.max(needed, biomeColumns.size() * 2), biomeColumns.size());
-            }
-            biomeColumns.upload((long) r.slot * BIOME_COLUMN_INTS * 4, m.biomeColumns());
-            r.biomeColumns = m.biomeColumns();
+            blends.upload(r, m.biomeColumns());
         }
         meshesUploaded++;
         if (r.quadCount > 0) {
@@ -3248,13 +3220,7 @@ public final class LodRenderer {
         resident.write(m.key(), r);
         occlusion.linkNeighbors(m.key(), r);
         long blend = System.nanoTime();
-        if (fresh) {
-            blendSection(m.key(), r);
-        } else {
-            // A new mesh of a drawn section: its slot holds its last blend meanwhile (ADR-148).
-            blendDirty.add(m.key());
-        }
-        markBlendNeighbors(m.key());
+        blends.meshed(m.key(), r, fresh);
         uploadBlendNanos += System.nanoTime() - blend;
         return r.quadCount;
     }
@@ -3311,83 +3277,6 @@ public final class LodRenderer {
             quads.release(r.start, r.quadCount);
         }
         meshesEvicted++;
-    }
-
-    /**
-     * Blends a section's columns into its slot (BiomeBlend) when its level and
-     * the radius send its fragments that way; otherwise clears the slot's
-     * radius, so the shader never reads the blends of the slot's last section.
-     */
-    private void blendSection(long key, Resident r) {
-        long needed = (long) (r.slot + 1) * BLEND_SLOT_INTS * 4;
-        if (needed > blendedTints.size()) {
-            blendedTints.grow(Math.max(needed, blendedTints.size() * 2), blendedTints.size());
-        }
-        int level = drawLevel(key);
-        if (r.biomeColumns == null || !BiomeBlend.needed(blendRadius, level)) {
-            blendedTints.upload(((long) r.slot * BLEND_SLOT_INTS + BLEND_SLOT_INTS - 1) * 4, NO_BLEND);
-            return;
-        }
-        int keyLevel = LodKey.level(key);
-        int x = LodKey.x(key);
-        int y = LodKey.y(key);
-        int z = LodKey.z(key);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                int i = (dx + 1) * 3 + dz + 1;
-                if (i == 4) {
-                    blendSections[i] = r.biomeColumns;
-                    continue;
-                }
-                // The neighbors the shader sees: those of the neighbor table, which holds them with occluders.
-                Resident n = resident.get(LodKey.pack(keyLevel, x + dx, y, z + dz));
-                blendSections[i] = n != null && n.occluders ? n.biomeColumns : null;
-            }
-        }
-        BiomeBlend.blend(blendSections, tints.table(), tints.length() / BiomeTints.KINDS, tints.kinds(),
-                BiomeTints.KINDS, level, blendRadius, blendScratch);
-        blendScratch[BLEND_SLOT_INTS - 1] = blendRadius + 1;
-        blendedTints.upload((long) r.slot * BLEND_SLOT_INTS * 4, blendScratch);
-    }
-
-    /** Its horizontal neighbors blend with a section's columns: they are blended again. */
-    private void markBlendNeighbors(long key) {
-        // At a level no blend is read, a neighbor's blend is only its stamp of 0, written at its upload.
-        if (blendRadius <= 0 || !BiomeBlend.needed(blendRadius, drawLevel(key))) {
-            return;
-        }
-        int keyLevel = LodKey.level(key);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                long k = LodKey.pack(keyLevel, LodKey.x(key) + dx, LodKey.y(key), LodKey.z(key) + dz);
-                if ((dx != 0 || dz != 0) && resident.containsKey(k)) {
-                    blendDirty.add(k);
-                }
-            }
-        }
-    }
-
-    /** Follows vanilla's Biome Blend, then blends the waiting sections within {@link #BLEND_BUDGET_NANOS}. */
-    private void updateBlends() {
-        int radius = Minecraft.getInstance().options.biomeBlendRadius().get();
-        if (radius != blendRadius) {
-            blendRadius = radius;
-            blendDirty.clear();
-            blendDirty.addAll(resident.keySet());
-        }
-        if (blendDirty.isEmpty()) {
-            return;
-        }
-        long end = System.nanoTime() + BLEND_BUDGET_NANOS;
-        LongIterator it = blendDirty.iterator();
-        while (it.hasNext() && System.nanoTime() < end) {
-            long key = it.nextLong();
-            it.remove();
-            Resident r = resident.get(key);
-            if (r != null) {
-                blendSection(key, r);
-            }
-        }
     }
 
     /**
@@ -3526,7 +3415,7 @@ public final class LodRenderer {
         }
         atlas = faceTextures.upload();
         if (tintBuffers.update(tints, world.biomes(), biomes, plains, level)) {
-            blendDirty.addAll(resident.keySet()); // their blends hold the old tints
+            blends.tintsChanged(); // their blends hold the old tints
         }
     }
 
@@ -3762,9 +3651,8 @@ public final class LodRenderer {
         tintBuffers.bind();
         occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, biomeColumns.id());
+        blends.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 10, blendedTints.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
         GlStateManager._enableDepthTest();
@@ -3850,9 +3738,8 @@ public final class LodRenderer {
         tintBuffers.bind();
         occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, biomeColumns.id());
+        blends.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 10, blendedTints.id());
         if (packed || dh) {
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         }
