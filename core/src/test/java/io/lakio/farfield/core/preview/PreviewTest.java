@@ -197,12 +197,12 @@ class PreviewTest {
             int sy = Math.floorDiv(70, size);
             for (int sx = 0; sx < PreviewTile.BLOCKS / size; sx++) {
                 LodSection byArea = PreviewVoxels.build(level, sx, sy, 0, tiles, mask, AIR, -64, -1, -1, -1, 0);
-                PreviewVoxels.blockByBlockTrees = true;
+                SectionStamp.blockByBlockTrees = true;
                 LodSection byBlock;
                 try {
                     byBlock = PreviewVoxels.build(level, sx, sy, 0, tiles, mask, AIR, -64, -1, -1, -1, 0);
                 } finally {
-                    PreviewVoxels.blockByBlockTrees = false;
+                    SectionStamp.blockByBlockTrees = false;
                 }
                 for (int y = 0; y < LodSection.SIZE; y++) {
                     for (int z = 0; z < LodSection.SIZE; z++) {
