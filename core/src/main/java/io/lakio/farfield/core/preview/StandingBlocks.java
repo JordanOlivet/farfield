@@ -14,9 +14,9 @@ final class StandingBlocks {
     private StandingBlocks() {
     }
 
-    /** Stamps the trees whose blocks fall in the section (see the class comment). */
-    static LodSection trees(LodSection section, int level, int ox, int oy, int oz, PreviewColumns.TileCache cache, PreviewVoxels.Mask mask,
-                                    int air, int layerAxis, int layerIndex, PreviewVoxels.Shown shown) {
+    /** Stamps the trees whose blocks fall in the section (see {@link PreviewVoxels}). */
+    static LodSection trees(LodSection section, int level, int ox, int oy, int oz, PreviewColumns.TileCache cache,
+                            PreviewVoxels.Mask mask, int air, int layerAxis, int layerIndex, PreviewVoxels.Shown shown) {
         int s = 1 << level;
         int size = S * s;
         SectionStamp stamp = new SectionStamp(section, level, ox, oy, oz, size, mask, air, layerAxis, layerIndex);
@@ -27,7 +27,8 @@ final class StandingBlocks {
         }
     }
 
-    private static LodSection trees(SectionStamp stamp, int ox, int oy, int oz, int size, PreviewColumns.TileCache cache, PreviewVoxels.Mask mask,
+    private static LodSection trees(SectionStamp stamp, int ox, int oy, int oz, int size,
+                                    PreviewColumns.TileCache cache, PreviewVoxels.Mask mask,
                                     PreviewVoxels.Shown shown) {
         // Crowns reach less than a chunk: the chunks around the footprint are enough.
         for (int chunkZ = (oz >> 4) - 1; chunkZ <= ((oz + size - 1) >> 4) + 1; chunkZ++) {

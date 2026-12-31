@@ -353,7 +353,7 @@ final class PreviewColumns {
     /**
      * The tiles of a block area, each looked up from the source once, on
      * first use (ADR-118: a section reads its lakes per column, and the
-     * client's store takes a shared lock on every read). PreviewVoxels.Tiles outside the
+     * client's store takes a shared lock on every read). Tiles outside the
      * area go to the source.
      */
     static final class NearTiles implements PreviewVoxels.Tiles {

@@ -2,7 +2,7 @@ package io.lakio.farfield.core.preview;
 
 import io.lakio.farfield.core.lod.LodSection;
 
-/** Writes tree blocks into a section, or counts them per voxel on coarse levels. */
+/** Writes the blocks of trees, features and buildings into a section, or counts them per voxel on coarse levels. */
 final class SectionStamp {
 
     private static final int S = LodSection.SIZE;

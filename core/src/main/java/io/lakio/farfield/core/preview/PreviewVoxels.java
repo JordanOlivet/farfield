@@ -580,5 +580,4 @@ public final class PreviewVoxels {
         }
         return section;
     }
-
 }
