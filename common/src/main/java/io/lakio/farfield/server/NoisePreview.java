@@ -234,15 +234,13 @@ final class NoisePreview {
         return quarters;
     }
 
-    /** Blocks a finer level's quarters wait behind the coarser front, per level (ADR-127). */
-    private static final double LEVEL_LAG = PreviewPyramid.LEVEL_LAG;
     /** Blocks a coarse quarter waiting for its canopy waits behind everything else. */
     private static final double REFINE_LAG = 8192;
     /**
      * Submits the quarters of the pyramid missing around the players
      * (ADR-126, ADR-127), in rings: by their distance alone (a pure circle:
      * counting those behind farther filled the view no sooner, ADR-127), a
-     * finer level's {@link #LEVEL_LAG} blocks behind the coarser one, so a
+     * finer level's {@link PreviewPyramid#LEVEL_LAG} blocks behind the coarser one, so a
      * coarse disc grows from the player and the detail follows it; in turn
      * with a far front, the coarsest level's quarters by distance, so it
      * reaches the border early (ADR-139); one quarter of a
@@ -1287,18 +1285,10 @@ final class NoisePreview {
         final int below;
         final int water;
         final int grass;
-        final int dirt;
-        final int sand;
-        final int sandstone;
-        final int redSand;
-        final int terracotta;
-        final int gravel;
-        final int stone;
         final int snow;
         final int packedIce;
         /** A snow layer, on tree tops. */
         final int snowLayer;
-        final int mycelium;
         /** Ice over a frozen water sea; -1 for other fluids. */
         final int ice;
         int top;
@@ -1311,17 +1301,9 @@ final class NoisePreview {
             water = d.fluid == null ? -1 : id(d.fluid);
             ice = d.fluid != null && d.fluid.is(Blocks.WATER) ? id(Blocks.ICE.defaultBlockState()) : -1;
             grass = id(Blocks.GRASS_BLOCK.defaultBlockState());
-            dirt = id(Blocks.DIRT.defaultBlockState());
-            sand = id(Blocks.SAND.defaultBlockState());
-            sandstone = id(Blocks.SANDSTONE.defaultBlockState());
-            redSand = id(Blocks.RED_SAND.defaultBlockState());
-            terracotta = id(Blocks.TERRACOTTA.defaultBlockState());
-            gravel = id(Blocks.GRAVEL.defaultBlockState());
-            stone = id(Blocks.STONE.defaultBlockState());
             snow = id(Blocks.SNOW_BLOCK.defaultBlockState());
             packedIce = id(Blocks.PACKED_ICE.defaultBlockState());
             snowLayer = id(Blocks.SNOW.defaultBlockState());
-            mycelium = id(Blocks.MYCELIUM.defaultBlockState());
         }
 
         /** Walls and roof of a village style ({@link PreviewVillages}). */

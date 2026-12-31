@@ -26,7 +26,6 @@ import net.minecraft.world.level.chunk.BlockColumn;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -35,7 +34,6 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.SurfaceRules;
 import net.minecraft.world.level.levelgen.SurfaceSystem;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
-import net.minecraft.world.ticks.ProtoChunkTicks;
 
 /**
  * The generator's own surface rules evaluated on one column at a time, for
@@ -205,11 +203,9 @@ final class SurfaceColumns {
 
     /** One column for the badlands pillars: the ground to its height, the sea, air above, what they set. */
     private final class Column implements BlockColumn {
-        int ground;
         int height;
 
         void reset(int h) {
-            ground = h;
             height = h;
         }
 

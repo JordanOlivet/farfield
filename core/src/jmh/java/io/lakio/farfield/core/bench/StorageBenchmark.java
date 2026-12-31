@@ -304,7 +304,6 @@ public final class StorageBenchmark {
         final GrowableBytes nbt = new GrowableBytes(256 * 1024);
         final RegionFile.RawChunk rawChunk = new RegionFile.RawChunk();
         final MipBuilder mips = new MipBuilder(air, m -> shapeOf(blocks.key(m)));
-        final int[] brickMaterials = new int[LodSection.BRICK_VOLUME];
 
         Worker() {
             if (dictCompress != null) {

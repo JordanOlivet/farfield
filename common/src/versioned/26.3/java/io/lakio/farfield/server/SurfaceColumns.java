@@ -64,8 +64,6 @@ final class SurfaceColumns {
     private final Column column = new Column();
     /** The chunk's surface per column ({@code z * 16 + x}), the sea's over lower ground, for the slope. */
     private final int[] tops = new int[256];
-    private int chunkX0;
-    private int chunkZ0;
 
     private SurfaceColumns(Access a, MaterialRuleContext context, RuleEvaluator rule, MaterialSystem system,
                            ServerLevel level, BlockState defaultBlock, BlockState fluid, int seaLevel,

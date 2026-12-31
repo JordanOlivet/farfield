@@ -313,7 +313,6 @@ public final class FrameProbe {
             return; // this slot's readback is still in flight: the frame is dropped
         }
         long start = System.nanoTime();
-        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         int previousRead = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int previousPack = glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING);

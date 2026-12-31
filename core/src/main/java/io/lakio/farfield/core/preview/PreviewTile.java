@@ -519,8 +519,8 @@ public final class PreviewTile {
             for (int cx = c0x; cx < c0x + CHUNKS / 2; cx++) {
                 int c = cz * CHUNKS + cx;
                 biomes[c] = from.biomes[c];
-                plants[c] = remapPlants(from, from.plants[c], false);
-                seaPlants[c] = remapPlants(from, from.seaPlants[c], true);
+                plants[c] = remapPlants(from, from.plants[c]);
+                seaPlants[c] = remapPlants(from, from.seaPlants[c]);
                 trees[c] = remapTrees(from, from.trees[c]);
             }
         }
@@ -602,7 +602,7 @@ public final class PreviewTile {
     }
 
     /** A chunk's plant entries of another tile with this tile's kinds; null for none. */
-    private int[] remapPlants(PreviewTile from, int[] entries, boolean sea) {
+    private int[] remapPlants(PreviewTile from, int[] entries) {
         if (entries == null) {
             return null;
         }
