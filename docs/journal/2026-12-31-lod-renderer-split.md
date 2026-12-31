@@ -29,3 +29,13 @@
 - The fields of `LodRenderer` are in the order the classes need each other. The compiler catches a field read before its line in an initializer, not one read inside a constructor.
 - A counter emptied with each stat line is emptied with the performance logs off too, or the first line after turning them on counts since the start.
 - Stonecutter's replacements of 26.x write the simple name `GlCompat`: a file with a replaced call imports it, or 26.3 alone fails to compile.
+
+## Review
+
+Two agents without this session's context compared the old class with the new ones, one for the GPU and the draws, one for the meshes and the selection. Neither found a change of behavior. Fixed: comments naming a class the code had left, a javadoc on the wrong field, a test made again every 60 frames, two writes from outside into another class's state. Left as it was before the split: `RememberedSizes` ignores an error on its small file without a log line.
+
+## Verified
+
+- Each commit: `projectCheck` and the `common` sources of the six Minecraft versions compile (the first two commits were compiled on the six versions afterwards).
+- `projectCheck build` on the last extraction: every loader and version, the unit tests, 12 jars.
+- Every code line of the old class was looked for in the new ones by a script: what differs is a rename or a call to a collaborator.
