@@ -21,6 +21,7 @@ Run the check as `.\gradlew.bat projectCheck`, never as Gradle's `check`: with S
 - A finding is fixed; a rule is never turned off for one line without its reason on that line. In a file of `ratchet-baseline.txt`, a fix may not add a line: say the same in the same lines (a field typed `ConcurrentHashMap` instead of `Map` tells the rule a removal while iterating is safe).
 - To list every finding at once (the first failing node stops the others), name the seven rules, and `UnusedVariable`, with `warn(...)` instead of `error(...)` for one run; `allErrorsAsWarnings` alone does not lower a rule named explicitly. Restore the convention after.
 - A planted bug proves a new test fails only when the test itself is the red line. A red build can come from Error Prone or a compile error instead: read the failing test's name in the Gradle output or `core/build/test-results` before counting it as seen failing, and replant if it was another failure.
+- A check that compiles every Minecraft version can fail on the network, not on the code: `:forge:1.20.1:createMinecraftArtifacts` failed with "Could not HEAD ... forge-1.20.1-47.4.29-userdev.jar ... Read timed out" while the six `common` nodes compiled. Read the "What went wrong" block first, re-run that node, and say so in the report; do not change the code for it.
 - Report the check with its command and its output. A check not run is "not verified", with the reason.
 
 Evidence of the design: the CLAUDE.md section on the check (ADR-186, ADR-187) and the ci-workflows pin, checked against the pushed head.
