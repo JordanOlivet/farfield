@@ -791,168 +791,15 @@ public final class PreviewTile {
 
     /**
      * The level-0 tile at offset ({@code ox}, {@code oz}) inside this one, 0
-     * to {@code (1 << level) - 1} each (this tile itself at level 0): its
-     * samples interpolated from this tile's, its cells, chunks and canopy
-     * those it lies in, the canopy turned into feature runs ({@link
-     * #growCanopy}). Neither this tile nor its arrays are shared with it.
+     * to {@code (1 << level) - 1} each ({@link PreviewTileExpansion#expand}).
      */
     public PreviewTile expand(int ox, int oz) {
-        int scale = 1 << level;
-        if (ox < 0 || oz < 0 || ox >= scale || oz >= scale) {
-            throw new IllegalArgumentException("offset " + ox + ", " + oz + " in a level-" + level + " tile");
-        }
-        PreviewTile t = new PreviewTile();
-        int bx0 = ox * BLOCKS;
-        int bz0 = oz * BLOCKS;
-        expandHeights(t, bx0, bz0);
-        t.below = below;
-        t.water = water;
-        t.seaLevel = seaLevel;
-        t.ice = ice;
-        t.iceberg = iceberg;
-        t.plantGround = plantGround;
-        t.canopySnow = canopySnow;
-        t.plantKinds.addAll(plantKinds);
-        int cellShift = Integer.numberOfTrailingZeros(GRID) + level;
-        for (int cz = 0; cz < CELLS; cz++) {
-            int from = ((bz0 + cz * GRID) >> cellShift) * CELLS;
-            for (int cx = 0; cx < CELLS; cx++) {
-                int c = from + ((bx0 + cx * GRID) >> cellShift);
-                int i = cz * CELLS + cx;
-                t.top[i] = top[c];
-                t.filler[i] = filler[c];
-                t.canopy[i] = canopy[c];
-                if ((frozen[c >> 6] >>> c & 1) != 0) {
-                    t.frozen[i >> 6] |= 1L << i;
-                }
-            }
-        }
-        int chunkShift = 4 + level;
-        for (int cz = 0; cz < CHUNKS; cz++) {
-            for (int cx = 0; cx < CHUNKS; cx++) {
-                int c = ((bz0 + cz * 16) >> chunkShift) * CHUNKS + ((bx0 + cx * 16) >> chunkShift);
-                int i = cz * CHUNKS + cx;
-                t.biomes[i] = biomes[c];
-                t.plants[i] = plants[c] == null ? null : plants[c].clone();
-                t.seaPlants[i] = seaPlants[c] == null ? null : seaPlants[c].clone();
-            }
-        }
-        if (level == 0) {
-            t.kinds.addAll(kinds);
-            for (int c = 0; c < trees.length; c++) {
-                t.trees[c] = trees[c] == null ? null : trees[c].clone();
-            }
-            t.buildings.addAll(buildings);
-            for (int c = 0; c < features.length; c++) {
-                t.features[c] = features[c] == null ? null : features[c].clone();
-            }
-            t.lights = lights.clone();
-            t.pits = pits.clone();
-        }
-        t.growCanopy();
-        return t;
+        return PreviewTileExpansion.expand(this, ox, oz);
     }
 
-    /**
-     * The {@link #summary()} of the level-0 tile {@link #expand} would cut at
-     * offset ({@code ox}, {@code oz}), without growing its canopy into runs:
-     * a section's existence asks it on the render thread.
-     */
+    /** The {@link #summary()} of the tile {@link #expand} would cut there, cheaper. */
     public Summary expandedSummary(int ox, int oz) {
-        int scale = 1 << level;
-        if (ox < 0 || oz < 0 || ox >= scale || oz >= scale) {
-            throw new IllegalArgumentException("offset " + ox + ", " + oz + " in a level-" + level + " tile");
-        }
-        PreviewTile t = new PreviewTile();
-        int bx0 = ox * BLOCKS;
-        int bz0 = oz * BLOCKS;
-        expandHeights(t, bx0, bz0);
-        t.water = water;
-        t.seaLevel = seaLevel;
-        t.canopySnow = canopySnow;
-        int cellShift = Integer.numberOfTrailingZeros(GRID) + level;
-        for (int cz = 0; cz < CELLS; cz++) {
-            int from = ((bz0 + cz * GRID) >> cellShift) * CELLS;
-            for (int cx = 0; cx < CELLS; cx++) {
-                t.canopy[cz * CELLS + cx] = canopy[from + ((bx0 + cx * GRID) >> cellShift)];
-            }
-        }
-        return t.summary();
-    }
-
-    /** Sets the samples of {@code t} from this tile's, its corner at block (bx0, bz0) of this one. */
-    private void expandHeights(PreviewTile t, int bx0, int bz0) {
-        // In longs: from level 10 the products, from level 14 the area itself, overflow an int (E.3d).
-        long span = (long) GRID << level;
-        long area = span * span;
-        for (int k = 0; k < SAMPLES; k++) {
-            int pz = bz0 + k * GRID;
-            int ck = (int) Math.min(pz / span, SAMPLES - 2);
-            long fz = pz - ck * span;
-            for (int i = 0; i < SAMPLES; i++) {
-                int px = bx0 + i * GRID;
-                int ci = (int) Math.min(px / span, SAMPLES - 2);
-                long fx = px - ci * span;
-                int[] c = undersides == null ? null
-                        : floatingCorners(ci, ck, (fx * 2 >= span ? 1 : 0) | (fz * 2 >= span ? 2 : 0));
-                long h00 = c == null ? sample(ci, ck) : c[0];
-                long h10 = c == null ? sample(ci + 1, ck) : c[1];
-                long h01 = c == null ? sample(ci, ck + 1) : c[2];
-                long h11 = c == null ? sample(ci + 1, ck + 1) : c[3];
-                long a = h00 * (span - fx) + h10 * fx;
-                long b = h01 * (span - fx) + h11 * fx;
-                t.setHeight(i, k, (int) Math.floorDiv(a * (span - fz) + b * fz + area / 2, area));
-                if (undersides != null) {
-                    if (c == null) {
-                        t.setUnderside(i, k, SOLID_DOWN);
-                    } else {
-                        long ua = (long) c[4] * (span - fx) + (long) c[5] * fx;
-                        long ub = (long) c[6] * (span - fx) + (long) c[7] * fx;
-                        t.setUnderside(i, k, (int) Math.floorDiv(ua * (span - fz) + ub * fz + area / 2, area));
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Turns the canopy of a level-0 tile into feature runs: every feature
-     * column of the tile under a cell with a canopy and no runs of its own
-     * gets one run of the canopy's material from {@code top - thickness} to
-     * {@code top} blocks above the ground there, and a voxel of snow over it
-     * when the canopy is snowy. The canopy stays.
-     */
-    public void growCanopy() {
-        if (level != 0) {
-            throw new IllegalStateException("a level-" + level + " tile grows its canopy once cut");
-        }
-        int first = FEATURE_MARGIN / FEATURE_VOXEL;
-        int last = (FEATURE_MARGIN + BLOCKS) / FEATURE_VOXEL;
-        for (int fz = first; fz < last; fz++) {
-            int bz = fz * FEATURE_VOXEL - FEATURE_MARGIN;
-            for (int fx = first; fx < last; fx++) {
-                int bx = fx * FEATURE_VOXEL - FEATURE_MARGIN;
-                int word = canopy[(bz / GRID) * CELLS + bx / GRID];
-                int c = fz * FEATURE_SIDE + fx;
-                if (word == 0 || features[c] != null) {
-                    continue;
-                }
-                int ground = height(bx, bz);
-                int topY = ground + canopyTop(word);
-                int bottomY = Math.max(ground, topY - canopyThickness(word));
-                int vy0 = Math.floorDiv(bottomY, FEATURE_VOXEL);
-                int vy1 = Math.floorDiv(topY - 1, FEATURE_VOXEL) + 1;
-                boolean snow = canopySnowy(word) && canopySnow >= 0;
-                int[] runs = snow ? new int[4] : new int[2];
-                runs[0] = featureRun(vy0, Math.max(1, vy1 - vy0));
-                runs[1] = canopyMaterial(word);
-                if (snow) {
-                    runs[2] = featureRun(vy0 + Math.max(1, vy1 - vy0), 1);
-                    runs[3] = canopySnow;
-                }
-                features[c] = runs;
-            }
-        }
+        return PreviewTileExpansion.expandedSummary(this, ox, oz);
     }
 
     public void setHeight(int i, int k, int surfaceY) {
@@ -1029,7 +876,7 @@ public final class PreviewTile {
      * nearest to corner {@code near} (bit 0 along X, bit 1 along Z); null
      * when one goes down solid. See {@link #floatCorners}.
      */
-    private int[] floatingCorners(int i, int k, int near) {
+    int[] floatingCorners(int i, int k, int near) {
         int[] c = {sample(i, k), sample(i + 1, k), sample(i, k + 1), sample(i + 1, k + 1),
                 underside(i, k), underside(i + 1, k), underside(i, k + 1), underside(i + 1, k + 1)};
         return floatCorners(c, near, layerGap()) ? c : null;
