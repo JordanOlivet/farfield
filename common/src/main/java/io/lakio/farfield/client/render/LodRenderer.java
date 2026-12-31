@@ -2,8 +2,6 @@ package io.lakio.farfield.client.render;
 
 import io.lakio.farfield.compat.GlCompat;
 
-import io.lakio.farfield.compat.GameFog;
-
 import com.mojang.blaze3d.platform.GlStateManager;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.client.LodWorldProvider;
@@ -139,6 +137,7 @@ public final class LodRenderer {
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
+    private final LodFog fog = new LodFog(source, pack);
     private final GpuTimers timers = new GpuTimers();
 
     /** Mesh jobs in flight: 32 to 128 filled the view as fast (ADR-056). */
@@ -217,9 +216,6 @@ public final class LodRenderer {
     /** Changes on every resource reload: the colors are built again. */
     private Object missingModel;
     private ClientLevel colorLevel;
-    private static boolean pushedFog;
-    private static boolean followVanillaFog;
-    private static boolean thickFogDimension;
     private double lastSelectionDistance = -1;
     /**
      * The farthest drawn LOD geometry from the camera at the last selection,
@@ -597,12 +593,8 @@ public final class LodRenderer {
      * @param thickDimension  the dimension has thick fog (the Nether)
      */
     public static void setFogState(boolean pushed, boolean followVanilla, boolean thickDimension) {
-        pushedFog = pushed;
-        followVanillaFog = followVanilla;
-        thickFogDimension = thickDimension;
+        INSTANCE.fog.set(pushed, followVanilla, thickDimension);
     }
-
-    private static boolean bossFogLeftOut;
 
     /**
      * Whether a boss bar's world fog is left out (ADR-179): while LODs are
@@ -613,14 +605,7 @@ public final class LodRenderer {
      * @param created the game's own answer: a boss bar in view creates world fog
      */
     public static boolean leavesOutBossFog(boolean created) {
-        boolean leftOut = created && drawsBeyondVanilla();
-        if (leftOut != bossFogLeftOut) {
-            bossFogLeftOut = leftOut;
-            if (leftOut) {
-                Farfield.LOG.info("Boss fog left out while the LODs are drawn (ADR-179)");
-            }
-        }
-        return leftOut;
+        return INSTANCE.fog.leavesOutBossFog(created && drawsBeyondVanilla());
     }
 
     /**
@@ -628,22 +613,6 @@ public final class LodRenderer {
      */
     public static double fogReach() {
         return INSTANCE.source.reach();
-    }
-
-    /**
-     * How far sections are selected: nothing is drawn or kept beyond the
-     * fog, which hides it anyway (water and lava fog excepted: they come and
-     * go, and would evict every mesh).
-     */
-    private double selectionDistance() {
-        int distance = thickFogDimension ? RenderSettings.thickFogDistance() : RenderSettings.drawDistance();
-        if (distance == RenderConfig.FOG_OFF) {
-            return RenderConfig.DEFAULT_DRAW_DISTANCE; // no fog: the 4,096 blocks of before E.3b
-        }
-        if (distance == RenderConfig.FOG_VANILLA) {
-            return 0; // the game's thick fog is opaque within its render distance
-        }
-        return Math.min(ViewFrustum.MAX_DISTANCE, pack.capped(distance));
     }
 
     /**
@@ -912,7 +881,7 @@ public final class LodRenderer {
         if (stale.restOver()) {
             reselect.ask(); // a resting real section may be asked now (ADR-156)
         }
-        double distance = source.reach(selectionDistance());
+        double distance = source.reach(fog.selectionDistance());
         if (distance != lastSelectionDistance) {
             lastSelectionDistance = distance;
             reselect.ask();
@@ -943,7 +912,7 @@ public final class LodRenderer {
                         PreviewLayer.featuresText(meshedPreviewFeatures), n);
             }
         }
-        view.update(viewRotation, projection, selectionDistance(), drawnExtent);
+        view.update(viewRotation, projection, fog.selectionDistance(), drawnExtent);
         if (stream != null) {
             stream.askRegions(); // the regions the selection's thread wanted an index of (ADR-147)
         }
@@ -2764,7 +2733,6 @@ public final class LodRenderer {
         int blockX = (int) Math.floor(cam.x);
         int blockY = (int) Math.floor(cam.y);
         int blockZ = (int) Math.floor(cam.z);
-        float[] fogColor = GameFog.color();
         GlStateManager._glUseProgram(s.program.id());
         if (s.pack) {
             pack.link().bind(s.program.id());
@@ -2777,21 +2745,7 @@ public final class LodRenderer {
         compiled.use(s, selector.forcedLevel() >= 0);
         handOver.use(s);
         glUniform1i(s.lightmap, LodShader.LIGHTMAP_UNIT);
-        glUniform4f(s.fogColor, fogColor[0], fogColor[1], fogColor[2], 1f);
-        if (pushedFog || followVanillaFog) {
-            // The game's terrain fog, set up just before the LODs draw (moved out by
-            // the fog mixin, or kept); its shape only when kept, as the LOD fog was a sphere.
-            glUniform2f(s.fog, GameFog.start(), GameFog.end());
-            glUniform1i(s.fogCylinder, followVanillaFog && GameFog.cylinder() ? 1 : 0);
-        } else {
-            // The fog mixin did not run or left a mod's fog alone: the LODs' own far fog.
-            // None when the player hid it (ADR-140): far past anything drawn.
-            int shown = thickFogDimension ? RenderSettings.thickFogDistance() : RenderSettings.fogDistance();
-            float end = shown == RenderConfig.FOG_OFF ? 1e30f
-                    : (float) source.reach(Math.max(RenderConfig.MIN_FOG_DISTANCE, selectionDistance()));
-            glUniform2f(s.fog, end * 0.6f, end);
-            glUniform1i(s.fogCylinder, 0);
-        }
+        fog.use(s);
         s.setWater(translucent, mc.level, world);
         glUniform1i(s.debugLevels, RenderSettings.debugLevels() ? 1 : 0);
         // Vanilla's Smooth Lighting option, as the game's terrain (ADR-116); the debug switch on top.
