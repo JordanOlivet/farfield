@@ -26,11 +26,11 @@ import io.lakio.farfield.core.select.WantOrder;
 import io.lakio.farfield.core.util.RangeAllocator;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.RenderSettings;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -139,7 +139,6 @@ public final class LodRenderer {
     private long startedNanos;
     /** The quad buffer is compacted down after staying at most a quarter used this long (a spyglass zoom grows it). */
     private static final long SHRINK_AFTER_NANOS = 10_000_000_000L;
-    private static final int SECTION_BYTES = 32;
     private static final int OCCUPANCY_INTS = LodSection.SIZE * LodSection.SIZE;
     /** Neighbor slots per section slot: (dx + 1) * 9 + (dy + 1) * 3 + (dz + 1), slot + 1 or 0. */
     private static final int NEIGHBOR_INTS = 27;
@@ -246,7 +245,6 @@ public final class LodRenderer {
     private GlBuffer quads;
     /** Since when the quad buffer has been at most a quarter used, -1 when it is not. */
     private long arenaLowSince = -1;
-    private GlBuffer sectionInfo;
     private GlBuffer colorBuffer;
     private final TintBuffers tintBuffers = new TintBuffers();
     /** Opaque voxels per section slot ({@link #OCCUPANCY_INTS} ints), for ambient occlusion. */
@@ -270,14 +268,6 @@ public final class LodRenderer {
     private int blendRadius = -1;
     private final int[] neighborScratch = new int[NEIGHBOR_INTS];
     private final int[] oneInt = new int[1];
-    /**
-     * Per slot (ADR-148): the resident section's key and the last time the
-     * selection used it (drawn, or relied on to descend), {@link Long#MAX_VALUE}
-     * for a free slot. The evictions scan these arrays in order: walking the
-     * resident map read every section's object, 1 to 1.5 ms each 60 frames.
-     */
-    private long[] slotKeys = new long[1024];
-    private long[] slotLastUsed = new long[1024];
     /**
      * Single ints written into the neighbor tables this frame, by int index,
      * the last write kept: one compute pass writes them all before the draws
@@ -308,7 +298,6 @@ public final class LodRenderer {
     private int cullCameraBlockU;
     private int cullCameraFracU;
     private int cullPlantsU;
-    private GlBuffer cullGroups;
     private GlBuffer cullCandidates;
     private GlBuffer gpuCommands;
     private GlBuffer gpuCounts;
@@ -331,10 +320,6 @@ public final class LodRenderer {
     private long gpuQuadsCandidate;
     /** Translucent sections of this frame, the translucent order's indexes point here. */
     private final LongArrayList frameTranslucent = new LongArrayList();
-    /** Slots freed since the last selection: reused only after it, so no culled slot draws another section. */
-    private final it.unimi.dsi.fastutil.ints.IntArrayList pendingFreeSlots = new it.unimi.dsi.fastutil.ints.IntArrayList();
-    private static final int CULL_INTS = 16;
-    private static final int[] NO_CULL_GROUPS = new int[CULL_INTS];
     private final org.joml.Vector4f plane = new org.joml.Vector4f();
     private final float[] planes = new float[24];
     /** The shared index buffer of {@link #INDEXED_QUADS} quads. */
@@ -382,7 +367,6 @@ public final class LodRenderer {
     private int streamGeneration;
     private final AtomicInteger generation = new AtomicInteger();
     private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
-    private final Long2ObjectOpenHashMap<Resident> resident = new Long2ObjectOpenHashMap<>();
     private final LongOpenHashSet requested = new LongOpenHashSet();
     private final LongOpenHashSet stale = new LongOpenHashSet();
     /** Sections written while their first mesh was being built: meshed again once it lands. */
@@ -420,9 +404,6 @@ public final class LodRenderer {
             ThreadLocal.withInitial(() -> new int[LodSection.BIOME_CELLS_PER_AXIS * LodSection.BIOME_CELLS_PER_AXIS]);
     private final ThreadLocal<byte[][]> borderLights =
             ThreadLocal.withInitial(() -> new byte[6][LodSection.SIZE * LodSection.SIZE]);
-    private int[] freeSlots = new int[0];
-    private int freeSlotCount;
-    private int slotCount;
 
     // Cached selection and per-frame scratch, reused to keep steady frames allocation-free.
     private final LongArrayList drawList = new LongArrayList();
@@ -612,20 +593,6 @@ public final class LodRenderer {
     /** Bumped when a running preview selection's result no longer applies (another world, the preview off). */
     private int previewGeneration;
     private PreviewSelection previewResult = new PreviewSelection(0);
-    /** The sections the last selection relied on to descend (ADR-147): never evicted while it stands. */
-    private LongOpenHashSet reliedReal = new LongOpenHashSet();
-    private LongOpenHashSet reliedPreview = new LongOpenHashSet();
-
-    private boolean relied(long key) {
-        return PreviewLayer.isPreview(key) ? reliedPreview.contains(key) : reliedReal.contains(key);
-    }
-
-    /** The resident preview sections, kept with {@link #resident}: what a preview selection takes as ready. */
-    private final LongOpenHashSet previewResident = new LongOpenHashSet();
-    /** The resident real sections and their octants, kept with {@link #resident} for the selection (ADR-147). */
-    private final LongOpenHashSet realResident = new LongOpenHashSet();
-    private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap realOctants =
-            new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     /** The detail and level lock the next selection takes (set on its thread at its start, ADR-147). */
     private double wantedDetail = Double.NaN;
     private int wantedForcedLevel = -1;
@@ -1042,7 +1009,7 @@ public final class LodRenderer {
         arena = new RangeAllocator(startQuads);
         // The per-slot buffers at the slots the last session used (ADR-144): each doubling is a copy.
         long slots = remembered.slots();
-        sectionInfo = new GlBuffer(Math.max(4096, slots) * SECTION_BYTES);
+        resident.create(slots);
         colorBuffer = new GlBuffer(4096L * MaterialColors.STRIDE * 4);
         tintBuffers.create();
         // Not cleared: a slot's voxels are read only when its section info or a neighbor table says it holds
@@ -1054,7 +1021,6 @@ public final class LodRenderer {
         blendedTints = new GlBuffer(slots * BLEND_SLOT_INTS * 4, false);
         previewHidden = new GlBuffer((long) HIDDEN_SIDE * HIDDEN_SIDE / 8);
         indirect = new GlBuffer(1024L * COMMAND_BYTES);
-        cullGroups = new GlBuffer(Math.max(4096, slots) * CULL_INTS * 4);
         // Not cleared: the culling pass reads its candidates below its count, uploaded first, and the draws
         // read the commands it wrote below its counts. A cleared growth took 5.3 ms in one frame.
         cullCandidates = new GlBuffer(4096L * 4, false);
@@ -1457,8 +1423,7 @@ public final class LodRenderer {
         }
         // What the selection relied on to descend stays resident: the evictions ask these sets (ADR-147);
         // marking each of their tens of thousands of sections at every selection cost the render thread.
-        reliedReal = p.realRelied;
-        reliedPreview = p.relied;
+        resident.relyOn(p.realRelied, p.relied);
         beginApply(cam, now);
         applyMinY = level.getMinBuildHeight();
         applyMaxY = level.getMaxBuildHeight();
@@ -1506,7 +1471,7 @@ public final class LodRenderer {
             applyNearestSq = Math.min(applyNearestSq, nearSq);
             Resident r = resident.get(key);
             if (r != null) {
-                slotLastUsed[r.slot] = applyTime;
+                resident.used(r, applyTime);
                 if (r.quadCount > 0) {
                     applyMaxDrawn = Math.max(applyMaxDrawn, nearSq);
                 }
@@ -1558,12 +1523,7 @@ public final class LodRenderer {
         nextGpuSlots = slots;
         gpuQuads = nextGpuQuads;
         System.arraycopy(nextWhy, 0, cpuWhy, 0, cpuWhy.length);
-        // Slots freed while the list was built: out of it, then free for new sections (no list names them now).
-        if (!pendingFreeSlots.isEmpty()) {
-            it.unimi.dsi.fastutil.ints.IntOpenHashSet freed = new it.unimi.dsi.fastutil.ints.IntOpenHashSet(pendingFreeSlots);
-            gpuSlots.removeIf(freed::contains);
-            freePendingSlots();
-        }
+        resident.recycleSlots(gpuSlots);
         uploadCandidates();
         // The camera moves up to the reselection distance before the next selection.
         drawnExtent = Math.min(ViewFrustum.MAX_DISTANCE * 4, Math.max(lastSelectionDistance, Math.sqrt(applyExtentSq))
@@ -1677,6 +1637,7 @@ public final class LodRenderer {
 
     private final ViewFrustum view = new ViewFrustum();
     private final RememberedSizes remembered = new RememberedSizes();
+    private final ResidentSections resident = new ResidentSections(remembered);
     private final PackPrograms pack = new PackPrograms();
     private final GpuTimers timers = new GpuTimers();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
@@ -1803,9 +1764,9 @@ public final class LodRenderer {
      * the settings. Render thread, no preview selection running.
      */
     private void startPreviewSelection(ClientLevel level, Vec3 cam) {
-        LongOpenHashSet ready = previewResident.clone(); // an array copy: walking the residents cost a millisecond
-        LongOpenHashSet realReady = realResident.clone();
-        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap octants = realOctants.clone();
+        LongOpenHashSet ready = resident.previewKeys().clone(); // an array copy: walking the residents cost a millisecond
+        LongOpenHashSet realReady = resident.realKeys().clone();
+        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap octants = resident.realOctants().clone();
         boolean preview = selectedPreview;
         StreamClient streamAt = stream;
         LodWorld worldAt = world;
@@ -2030,8 +1991,8 @@ public final class LodRenderer {
         glUniform3i(cullCameraBlockU, blockX, blockY, blockZ);
         glUniform3f(cullCameraFracU, (float) (cam.x - blockX), (float) (cam.y - blockY), (float) (cam.z - blockZ));
         glUniform1i(cullPlantsU, RenderSettings.drawPlants() ? 1 : 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, cullGroups.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sectionInfo.id());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, resident.groupsBufferId());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resident.recordsBufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, cullCandidates.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, gpuCommands.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, gpuCounts.id());
@@ -2619,9 +2580,6 @@ public final class LodRenderer {
             }
         }
         resident.clear();
-        previewResident.clear();
-        realResident.clear();
-        realOctants.clear();
         blendDirty.clear();
         requested.clear();
         rewrittenWhileMeshing.clear();
@@ -2652,9 +2610,6 @@ public final class LodRenderer {
         neighborWrites.clear();
         colors.reset();
         tints.reset();
-        freeSlotCount = 0;
-        slotCount = 0;
-        pendingFreeSlots.clear();
         gpuCandidates = 0;
         cpuList.clear();
         gpuTranslucent.clear();
@@ -3083,7 +3038,7 @@ public final class LodRenderer {
             long now = System.nanoTime();
             previewLayer.prepareTouched(changedTiles);
             // The preview's residents only: the real ones were walked too, then left by the test.
-            LongIterator keys = previewResident.iterator();
+            LongIterator keys = resident.previewKeys().iterator();
             while (keys.hasNext()) {
                 long k = keys.nextLong();
                 if (previewLayer.touched(k, changedTiles)) {
@@ -3305,15 +3260,7 @@ public final class LodRenderer {
             selectionDirty = true;
         }
         if (r == null) {
-            r = new Resident(allocateSlot());
-            slotKeys[r.slot] = m.key();
-            slotLastUsed[r.slot] = System.nanoTime();
-            resident.put(m.key(), r);
-            if (PreviewLayer.isPreview(m.key())) {
-                previewResident.add(m.key());
-            } else {
-                realResident.add(m.key());
-            }
+            r = resident.add(m.key());
             selectionDirty = true; // a parent may now descend
         } else if (r.quadCount > 0) {
             arena.release(r.start, r.quadCount);
@@ -3330,7 +3277,7 @@ public final class LodRenderer {
         r.borderFaces = m.borderFaces();
         r.octants = m.octants();
         if (!PreviewLayer.isPreview(m.key())) {
-            realOctants.put(m.key(), m.octants());
+            resident.realOctants().put(m.key(), m.octants());
         }
         if (!PreviewLayer.isPreview(m.key())) {
             noteHandOver(m.key(), r.columns, m.columns());
@@ -3374,7 +3321,7 @@ public final class LodRenderer {
                 sendQuads(start, m.quads());
             }
         }
-        writeSection(m.key(), r);
+        resident.write(m.key(), r);
         linkNeighbors(m.key(), r);
         long blend = System.nanoTime();
         if (fresh) {
@@ -3408,9 +3355,9 @@ public final class LodRenderer {
     /** Frees every resident section the last selection did not use. */
     private void evictNotSelected() {
         evicted.clear();
-        for (int slot = 0; slot < slotCount; slot++) {
-            if (slotLastUsed[slot] < appliedSelectionTime && !relied(slotKeys[slot])) {
-                evict(slotKeys[slot]);
+        for (int slot = 0; slot < resident.slotCount(); slot++) {
+            if (resident.lastUsed(slot) < appliedSelectionTime && !resident.relied(resident.keyAt(slot))) {
+                evict(resident.keyAt(slot));
             }
         }
         for (int i = 0, n = evicted.size(); i < n; i++) {
@@ -3436,13 +3383,9 @@ public final class LodRenderer {
                 previewPartial.remove(key);
             }
         }
-        previewResident.remove(key);
-        realResident.remove(key);
-        realOctants.remove(key);
         if (r.quadCount > 0) {
             arena.release(r.start, r.quadCount);
         }
-        releaseSlot(r.slot);
         meshesEvicted++;
     }
 
@@ -3492,9 +3435,9 @@ public final class LodRenderer {
         GlBuffer smaller = new GlBuffer(target * 8, false);
         RangeAllocator packed = new RangeAllocator(target);
         int moved = 0;
-        ObjectIterator<Long2ObjectOpenHashMap.Entry<Resident>> it = resident.long2ObjectEntrySet().fastIterator();
+        ObjectIterator<Long2ObjectMap.Entry<Resident>> it = resident.entries();
         while (it.hasNext()) {
-            Long2ObjectOpenHashMap.Entry<Resident> e = it.next();
+            Long2ObjectMap.Entry<Resident> e = it.next();
             Resident r = e.getValue();
             if (r.quadCount == 0) {
                 continue;
@@ -3502,7 +3445,7 @@ public final class LodRenderer {
             long start = packed.allocate(r.quadCount);
             quads.copyTo(smaller, r.start * 8, start * 8, (long) r.quadCount * 8);
             r.start = start;
-            writeSection(e.getLongKey(), r);
+            resident.write(e.getLongKey(), r);
             moved++;
         }
         quads.close();
@@ -3512,73 +3455,6 @@ public final class LodRenderer {
                 capacity * 8 >> 20, target * 8 >> 20, used * 8 >> 20, moved);
         remembered.quads(arena.capacity());
     }
-
-    private int allocateSlot() {
-        if (freeSlotCount > 0) {
-            return freeSlots[--freeSlotCount];
-        }
-        int slot = slotCount++;
-        if (slotCount > slotKeys.length) {
-            slotKeys = java.util.Arrays.copyOf(slotKeys, slotKeys.length * 2);
-            slotLastUsed = java.util.Arrays.copyOf(slotLastUsed, slotLastUsed.length * 2);
-        }
-        remembered.slotsUsed(slotCount);
-        long needed = (long) slotCount * SECTION_BYTES;
-        if (needed > sectionInfo.size()) {
-            sectionInfo.grow(sectionInfo.size() * 2, sectionInfo.size());
-        }
-        if ((long) slotCount * CULL_INTS * 4 > cullGroups.size()) {
-            cullGroups.grow(cullGroups.size() * 2, cullGroups.size());
-        }
-        return slot;
-    }
-
-    private void releaseSlot(int slot) {
-        slotLastUsed[slot] = Long.MAX_VALUE;
-        // Its GPU record emptied, and the slot kept until the next selection (ADR-146): the culled
-        // candidates of the last selection may still name it.
-        cullGroups.upload((long) slot * CULL_INTS * 4, NO_CULL_GROUPS);
-        pendingFreeSlots.add(slot);
-    }
-
-    /** The slots freed since the last selection go back to the free list: no candidate names them now. */
-    private void freePendingSlots() {
-        for (int i = 0, n = pendingFreeSlots.size(); i < n; i++) {
-            freeSlot(pendingFreeSlots.getInt(i));
-        }
-        pendingFreeSlots.clear();
-    }
-
-    private void freeSlot(int slot) {
-        if (freeSlots.length == freeSlotCount) {
-            freeSlots = java.util.Arrays.copyOf(freeSlots, Math.max(64, freeSlotCount * 2));
-        }
-        freeSlots[freeSlotCount++] = slot;
-    }
-
-    private void writeSection(long key, Resident r) {
-        int level = drawLevel(key);
-        int size = LodSection.SIZE << level;
-        // Reused arrays: the upload copies them at once (glNamedBufferSubData).
-        int[] info = sectionScratch;
-        info[0] = LodKey.x(key) * size;
-        info[1] = LodKey.y(key) * size;
-        info[2] = LodKey.z(key) * size;
-        info[3] = level;
-        info[4] = (int) r.start;
-        info[5] = r.quadCount;
-        info[6] = r.occluders ? 1 : 0;
-        info[7] = PreviewLayer.isPreview(key) ? 1 : 0;
-        sectionInfo.upload((long) r.slot * SECTION_BYTES, info);
-        int[] record = cullScratch;
-        java.util.Arrays.fill(record, 0);
-        System.arraycopy(r.groups, 0, record, 0, Math.min(Resident.PLANT_GROUP + 2, r.groups.length));
-        record[Resident.PLANT_GROUP + 2] = r.cutout ? 1 : 0;
-        cullGroups.upload((long) r.slot * CULL_INTS * 4, record);
-    }
-
-    private final int[] sectionScratch = new int[8];
-    private final int[] cullScratch = new int[CULL_INTS];
 
     /**
      * Writes a section's neighbor slots and its own slot into its resident
@@ -3766,16 +3642,16 @@ public final class LodRenderer {
     private boolean evictUnused(long now) {
         evicted.clear();
         boolean more = false;
-        for (int slot = 0; slot < slotCount; slot++) {
+        for (int slot = 0; slot < resident.slotCount(); slot++) {
             // A free slot's MAX_VALUE gives a negative difference.
-            if (now - slotLastUsed[slot] <= EVICT_AFTER_NANOS || relied(slotKeys[slot])) {
+            if (now - resident.lastUsed(slot) <= EVICT_AFTER_NANOS || resident.relied(resident.keyAt(slot))) {
                 continue;
             }
             if (evicted.size() >= EVICT_PER_FRAME) {
                 more = true;
                 break;
             }
-            evict(slotKeys[slot]);
+            evict(resident.keyAt(slot));
             selectionDirty = true;
         }
         for (int i = 0, n = evicted.size(); i < n; i++) {
@@ -4124,7 +4000,7 @@ public final class LodRenderer {
 
         GlStateManager._glBindVertexArray(vao);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, quads.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sectionInfo.id());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resident.recordsBufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
         tintBuffers.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
@@ -4213,7 +4089,7 @@ public final class LodRenderer {
 
         GlStateManager._glBindVertexArray(vao);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, quads.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sectionInfo.id());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resident.recordsBufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
         tintBuffers.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
