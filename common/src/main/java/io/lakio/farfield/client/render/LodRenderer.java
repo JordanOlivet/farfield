@@ -23,14 +23,11 @@ import io.lakio.farfield.core.mesh.SurfaceBiomes;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.select.MeshJobs;
 import io.lakio.farfield.core.select.WantOrder;
-import io.lakio.farfield.core.util.RangeAllocator;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.RenderSettings;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -132,13 +129,6 @@ public final class LodRenderer {
      * view went in one frame, 41 to 116 ms.
      */
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
-    /** The mapped ring the quads go through (ADR-149): a frame's uploads, three frames in flight, and room. */
-    private static final long UPLOAD_RING_BYTES = 64L << 20;
-    /** The quad buffer's start, and its floor when compacted for the first minute (the first view loading). */
-    private long startQuads = RememberedSizes.INITIAL_QUADS;
-    private long startedNanos;
-    /** The quad buffer is compacted down after staying at most a quarter used this long (a spyglass zoom grows it). */
-    private static final long SHRINK_AFTER_NANOS = 10_000_000_000L;
     private static final int OCCUPANCY_INTS = LodSection.SIZE * LodSection.SIZE;
     /** Neighbor slots per section slot: (dx + 1) * 9 + (dy + 1) * 3 + (dz + 1), slot + 1 or 0. */
     private static final int NEIGHBOR_INTS = 27;
@@ -242,17 +232,12 @@ public final class LodRenderer {
     private Vec3 translucentCam;
     private long translucentOffset;
     private int translucentCount;
-    private GlBuffer quads;
-    /** Since when the quad buffer has been at most a quarter used, -1 when it is not. */
-    private long arenaLowSince = -1;
     private GlBuffer colorBuffer;
     private final TintBuffers tintBuffers = new TintBuffers();
     /** Opaque voxels per section slot ({@link #OCCUPANCY_INTS} ints), for ambient occlusion. */
     private GlBuffer occupancy;
     /** Per section slot, the slots of its resident same-level neighbors ({@link #NEIGHBOR_INTS}). */
     private GlBuffer neighborSlots;
-    /** The quads' way to the GPU without waiting on the driver (ADR-149); null: sent directly. */
-    private StagingRing uploadRing;
     /** Per section slot, its columns' surface biomes ({@link #BIOME_COLUMN_INTS}), for biome blending. */
     private GlBuffer biomeColumns;
     /**
@@ -325,7 +310,6 @@ public final class LodRenderer {
     /** The shared index buffer of {@link #INDEXED_QUADS} quads. */
     private GlBuffer quadIndices;
     private int vao;
-    private RangeAllocator arena;
 
     private final FaceTextures faceTextures = new FaceTextures();
     private final MaterialLooks colors = new MaterialLooks(faceTextures);
@@ -689,8 +673,6 @@ public final class LodRenderer {
     private final long[] phase = new long[TIMED_PHASES];
     /** Each step's time summed over the frames since the last stat line, for its mean (ADR-146). */
     private final long[] stepNanos = new long[TIMED_PHASES + 1];
-    /** Within this frame's uploads: the quads sent and the biome blends (ADR-144). */
-    private long uploadQuadsNanos;
     private long uploadBlendNanos;
     /** The steps of the longest LOD frame since the last stat line. */
     private String worstFrame = "";
@@ -994,19 +976,7 @@ public final class LodRenderer {
         pack.create();
         timers.create();
         remembered.read();
-        startQuads = remembered.quads();
-        startedNanos = System.nanoTime();
-        quads = new GlBuffer(startQuads * 8, false);
-        if (!Boolean.getBoolean("farfield.directUploads")) {
-            try {
-                uploadRing = new StagingRing(UPLOAD_RING_BYTES);
-                Farfield.LOG.info("LOD meshes uploaded through a {} MB mapped ring", UPLOAD_RING_BYTES >> 20);
-            } catch (RuntimeException e) {
-                uploadRing = null;
-                Farfield.LOG.warn("LOD upload ring unavailable, meshes sent directly", e);
-            }
-        }
-        arena = new RangeAllocator(startQuads);
+        quads.create();
         // The per-slot buffers at the slots the last session used (ADR-144): each doubling is a copy.
         long slots = remembered.slots();
         resident.create(slots);
@@ -1066,7 +1036,7 @@ public final class LodRenderer {
         quadIndices.upload(0, indices);
         glVertexArrayElementBuffer(vao, quadIndices.id());
         Farfield.LOG.info("LOD renderer ready on {}, OpenGL {} ({} MB of quads to start, {} meshes in flight at most)",
-                glGetString(GL_RENDERER), glGetString(GL_VERSION), startQuads * 8 >> 20, MAX_IN_FLIGHT);
+                glGetString(GL_RENDERER), glGetString(GL_VERSION), quads.capacity() * 8 >> 20, MAX_IN_FLIGHT);
         return true;
     }
 
@@ -1098,7 +1068,7 @@ public final class LodRenderer {
         timers.read();
         int uploadedBefore = meshesUploaded;
         long growBefore = GlBuffer.growNanos;
-        uploadQuadsNanos = 0;
+        quads.takeSendNanos();
         uploadBlendNanos = 0;
         finishNanos = 0;
         finishOrderNanos = 0;
@@ -1110,9 +1080,7 @@ public final class LodRenderer {
         applyRewrites(camera.getPosition());
         phase[1] = System.nanoTime();
         uploadMeshes();
-        if (uploadRing != null) {
-            uploadRing.endFrame();
-        }
+        quads.endFrame();
         phase[2] = System.nanoTime();
         uploadColors(mc, level, looksBudget(frameStart));
         phase[3] = System.nanoTime();
@@ -1283,7 +1251,7 @@ public final class LodRenderer {
         if (frame % 60 == 0 || evictBacklog) {
             evictBacklog = evictUnused(frameStart);
             if (frame % 60 == 0) {
-                shrinkArena(frameStart);
+                quads.shrink(frameStart, resident, this::hasStagedQuads);
             }
         }
         phase[8] = System.nanoTime();
@@ -1312,7 +1280,7 @@ public final class LodRenderer {
             }
             worstFrame = steps.append(" us; ").append(meshesUploaded - uploadedBefore).append(" meshes uploaded")
                     .append(", buffers grown ").append((GlBuffer.growNanos - growBefore) / 1000).append(" us, quads sent ")
-                    .append(uploadQuadsNanos / 1000).append(" us, blends ").append(uploadBlendNanos / 1000).append(" us")
+                    .append(quads.takeSendNanos() / 1000).append(" us, blends ").append(uploadBlendNanos / 1000).append(" us")
                     .append(", preview selection taken ").append(takeNanos / 1000).append(" us, selected ")
                     .append(selectNanos / 1000).append(" us")
                     .append(", selection applied ").append(finishNanos / 1000).append(" us (ordered ")
@@ -1637,6 +1605,7 @@ public final class LodRenderer {
 
     private final ViewFrustum view = new ViewFrustum();
     private final RememberedSizes remembered = new RememberedSizes();
+    private final QuadBuffer quads = new QuadBuffer(remembered);
     private final ResidentSections resident = new ResidentSections(remembered);
     private final PackPrograms pack = new PackPrograms();
     private final GpuTimers timers = new GpuTimers();
@@ -2489,7 +2458,7 @@ public final class LodRenderer {
                         cacheCounts[1] == 0 ? 0 : cacheCounts[0] * 100 / cacheCounts[1], cacheCounts[1]);
             }
         }
-        long[] ringCounts = uploadRing == null ? new long[2] : uploadRing.takeCounts();
+        long[] ringCounts = quads.takeRingCounts();
         if (RenderSettings.performanceLogs()) {
             Farfield.LOG.info("LOD renderer: {} sections drawn, {} resident, {} MB of {} MB quads used, {} meshing,"
                             + " {} meshes uploaded and {} freed, {} selections since last line; per frame {} us on the"
@@ -2503,7 +2472,7 @@ public final class LodRenderer {
                             + " its tests; {} orders put a section the game draws last; {} MB of quads through the upload ring,"
                             + " {} meshes sent directly",
                     count, resident.size(),
-                    arena.used() * 8 >> 20, arena.capacity() * 8 >> 20, requested.size(), meshesUploaded, meshesEvicted,
+                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requested.size(), meshesUploaded, meshesEvicted,
                     selections, frameNanos / 1000 / Math.max(1, timedFrames),
                     timers.totalMicros(),
                     RenderSettings.depthPrepass() ? timers.passMicros(0) + " us" : "off",
@@ -2576,7 +2545,7 @@ public final class LodRenderer {
         generation.incrementAndGet();
         for (Resident r : resident.values()) {
             if (r.quadCount > 0) {
-                arena.release(r.start, r.quadCount);
+                quads.release(r.start, r.quadCount);
             }
         }
         resident.clear();
@@ -3129,23 +3098,14 @@ public final class LodRenderer {
         if (m.generation() == generation.get()) {
             long start = -1;
             if (m.quads().length > 0) {
-                start = arena.allocate(m.quads().length); // no growth nor eviction here: sent at the swap if full
+                start = quads.allocate(m.quads().length); // no growth nor eviction here: sent at the swap if full
                 if (start >= 0) {
-                    sendQuads(start, m.quads());
+                    quads.send(start, m.quads());
                 }
             }
             swap.ready.add(new Staged(m, start));
         }
         return true;
-    }
-
-    /** Sends a mesh's quads to the quad buffer at quad {@code start}: through the ring, or directly when it is full. */
-    private void sendQuads(long start, long[] data) {
-        long sent = System.nanoTime();
-        if (uploadRing == null || !uploadRing.copy(data, data.length, quads, start * 8)) {
-            quads.upload(start * 8, data, data.length);
-        }
-        uploadQuadsNanos += System.nanoTime() - sent;
     }
 
     /** Whether a swap holds quads sent ahead of it: their ranges are in the arena but no resident's. */
@@ -3163,7 +3123,7 @@ public final class LodRenderer {
     /** Frees a staged mesh's quads; true, for removeIf. */
     private boolean unstage(Staged st) {
         if (st.start() >= 0) {
-            arena.release(st.start(), st.mesh().quads().length);
+            quads.release(st.start(), st.mesh().quads().length);
         }
         return true;
     }
@@ -3228,7 +3188,7 @@ public final class LodRenderer {
         boolean rewrittenMeanwhile = rewrittenWhileMeshing.remove(m.key());
         if (m.generation() != generation.get()) {
             if (staged >= 0) {
-                arena.release(staged, m.quads().length);
+                quads.release(staged, m.quads().length);
             }
             return 0;
         }
@@ -3263,7 +3223,7 @@ public final class LodRenderer {
             r = resident.add(m.key());
             selectionDirty = true; // a parent may now descend
         } else if (r.quadCount > 0) {
-            arena.release(r.start, r.quadCount);
+            quads.release(r.start, r.quadCount);
         }
         if (!fresh && !r.drawnOnce) {
             windowJobs.replacedUndrawn();
@@ -3318,7 +3278,7 @@ public final class LodRenderer {
         if (r.quadCount > 0) {
             r.start = start;
             if (staged < 0) {
-                sendQuads(start, m.quads());
+                quads.send(start, m.quads());
             }
         }
         resident.write(m.key(), r);
@@ -3336,18 +3296,18 @@ public final class LodRenderer {
     }
 
     /**
-     * Room for {@code count} quads: the arena, grown up to {@link #MAX_QUADS},
+     * Room for {@code count} quads: the arena, grown up to {@link RememberedSizes#MAX_QUADS},
      * then freed of the sections the last selection did not use; -1 when even
      * that is not enough (the result waits and is meshed again later).
      */
     private long allocateQuads(int count) {
-        long start = arena.allocate(count);
-        if (start < 0 && growArena(count)) {
-            start = arena.allocate(count);
+        long start = quads.allocate(count);
+        if (start < 0 && quads.grow(count)) {
+            start = quads.allocate(count);
         }
         if (start < 0) {
             evictNotSelected();
-            start = arena.allocate(count);
+            start = quads.allocate(count);
         }
         return start;
     }
@@ -3384,76 +3344,9 @@ public final class LodRenderer {
             }
         }
         if (r.quadCount > 0) {
-            arena.release(r.start, r.quadCount);
+            quads.release(r.start, r.quadCount);
         }
         meshesEvicted++;
-    }
-
-    private boolean growArena(long needed) {
-        long capacity = arena.capacity();
-        long target = Math.max(capacity * 2, capacity + needed);
-        if (target > RememberedSizes.MAX_QUADS) {
-            return false;
-        }
-        long start = System.nanoTime();
-        quads.grow(target * 8, capacity * 8);
-        arena.grow(target);
-        Farfield.LOG.info("LOD quad buffer grown to {} MB in {} ms", target * 8 >> 20,
-                (System.nanoTime() - start) / 1_000_000);
-        remembered.quads(target);
-        return true;
-    }
-
-    /**
-     * Compacts the quad buffer into a smaller one once it has stayed mostly
-     * empty for {@link #SHRINK_AFTER_NANOS}: a zoom grows it to hold a view's
-     * worth of finer sections, which are freed after it. The residents' quads
-     * are copied on the GPU one after another and their records point at
-     * their new start; draw commands address quads from that start, so they
-     * stay as they are.
-     */
-    private void shrinkArena(long now) {
-        long capacity = arena.capacity();
-        long used = arena.used();
-        // The remembered start holds while the first view loads (still mostly empty), then the buffer may go
-        // down to fit a smaller view, and that size is remembered instead.
-        long floor = now - startedNanos < 60_000_000_000L ? startQuads : RememberedSizes.INITIAL_QUADS;
-        long target = RangeAllocator.shrunkCapacity(capacity, used, floor);
-        if (target < 0) {
-            arenaLowSince = -1;
-            return;
-        }
-        if (arenaLowSince < 0) {
-            arenaLowSince = now;
-            return;
-        }
-        if (now - arenaLowSince < SHRINK_AFTER_NANOS || hasStagedQuads()) {
-            return; // the packing moves the residents' quads only: tried again once the swaps are in
-        }
-        arenaLowSince = -1;
-        // Not cleared, as the first quad buffer: its later growths stay uncleared too.
-        GlBuffer smaller = new GlBuffer(target * 8, false);
-        RangeAllocator packed = new RangeAllocator(target);
-        int moved = 0;
-        ObjectIterator<Long2ObjectMap.Entry<Resident>> it = resident.entries();
-        while (it.hasNext()) {
-            Long2ObjectMap.Entry<Resident> e = it.next();
-            Resident r = e.getValue();
-            if (r.quadCount == 0) {
-                continue;
-            }
-            long start = packed.allocate(r.quadCount);
-            quads.copyTo(smaller, r.start * 8, start * 8, (long) r.quadCount * 8);
-            r.start = start;
-            resident.write(e.getLongKey(), r);
-            moved++;
-        }
-        quads.close();
-        quads = smaller;
-        arena = packed;
-        Farfield.LOG.info("LOD quad buffer shrunk from {} to {} MB ({} MB used, {} sections moved)",
-                capacity * 8 >> 20, target * 8 >> 20, used * 8 >> 20, moved);
-        remembered.quads(arena.capacity());
     }
 
     /**
