@@ -47,24 +47,6 @@ public final class PreviewTile {
     public static final int CHUNKS = BLOCKS / 16;
     /** Blocks under the top one that show the filler (dirt under grass). */
     public static final int FILLER_DEPTH = 3;
-    /**
-     * Format 2 adds the trees, 3 their shapes and the buildings, 4 the ice,
-     * 5 the grid the heights were computed on, 6 the snow on tree tops and
-     * tiered spruces, 7 the icebergs, 8 the plants, 9 only the plants the
-     * renderer draws as plants, 10 a quarter as many plants (measured
-     * against generated chunks), 11 the world's own features instead of the
-     * guessed trees, 12 vines-like plants as plants and nothing LODs leave
-     * out among the features (ADR-080), 13 the trees of snowy forests
-     * (ADR-086), 14 and 15 the ground from the surface rules (ADR-101,
-     * ADR-104), 16 the plants under the sea (ADR-105), 17 the light sources
-     * of the features (ADR-117), 18 the lakes they dig (ADR-118); older
-     * tiles are built again; 19 the levels of the pyramid, the canopy, and
-     * no far grid any more (ADR-126); 20 built by quarters (ADR-127); 21 the
-     * heights searched from vanilla's estimate without caves (ADR-133); 22
-     * the levels from 3 up with the ground only, from the surface rules
-     * (ADR-135); 23 the undersides of floating ground (ADR-159).
-     */
-    private static final int FORMAT = 23;
     /** {@link #underside(int, int)} of a sample whose ground goes down solid (no underside stored). */
     public static final int SOLID_DOWN = Integer.MIN_VALUE;
     /** Blocks a side of a feature voxel. */
@@ -78,55 +60,55 @@ public final class PreviewTile {
     /** Most tree kinds a tile holds (the kind rides in 8 bits of a tree). */
     public static final int MAX_KINDS = 255;
 
-    private final short[] heights = new short[SAMPLES * SAMPLES];
+    final short[] heights = new short[SAMPLES * SAMPLES];
     /**
      * Per sample, the lowest solid block under its surface where the ground
      * floats (ADR-159: the End's islands), {@link Short#MIN_VALUE} where it
      * goes down solid; null for a tile without floating ground. A sample
      * with no ground at all has its underside at its height.
      */
-    private short[] undersides;
+    short[] undersides;
     /** The pyramid's level: the tile covers {@code BLOCKS << level} blocks a side. */
-    private int level;
+    int level;
     /** Bits 0 to 3: quarter q built; bits 4 to 7: quarter q complete ({@link #quarters()}). */
-    private int quarters = ALL_QUARTERS;
+    int quarters = ALL_QUARTERS;
     /** Per cell, its canopy ({@link #canopyWord}), 0 for none. */
-    private final int[] canopy = new int[CELLS * CELLS];
+    final int[] canopy = new int[CELLS * CELLS];
     /** The snow on canopies that carry it; -1 for none. */
-    private int canopySnow = -1;
-    private final int[] top = new int[CELLS * CELLS];
-    private final int[] filler = new int[CELLS * CELLS];
-    private final int[] biomes = new int[CHUNKS * CHUNKS];
-    private int below;
-    private int water = -1;
-    private int seaLevel;
-    private int ice = -1;
+    int canopySnow = -1;
+    final int[] top = new int[CELLS * CELLS];
+    final int[] filler = new int[CELLS * CELLS];
+    final int[] biomes = new int[CHUNKS * CHUNKS];
+    int below;
+    int water = -1;
+    int seaLevel;
+    int ice = -1;
     /** Material of frozen ocean icebergs: a cell whose filler it is shows it all the way down; -1 for none. */
-    private int iceberg = -1;
+    int iceberg = -1;
     /** One bit per cell, {@code cz * CELLS + cx}: the sea's top block is ice there. */
-    private final long[] frozen = new long[CELLS * CELLS / 64];
-    private final java.util.List<TreeKind> kinds = new java.util.ArrayList<>();
+    final long[] frozen = new long[CELLS * CELLS / 64];
+    final java.util.List<TreeKind> kinds = new java.util.ArrayList<>();
     /** Per chunk, its trees: x | z << 4 (in the chunk) | kind << 8. */
-    private final int[][] trees = new int[CHUNKS * CHUNKS][];
+    final int[][] trees = new int[CHUNKS * CHUNKS][];
     /** Materials of the plant kinds. */
-    private final java.util.List<Integer> plantKinds = new java.util.ArrayList<>();
+    final java.util.List<Integer> plantKinds = new java.util.ArrayList<>();
     /** Per chunk, its plants: kind | mean count per chunk in sixteenths << 8. */
-    private final int[][] plants = new int[CHUNKS * CHUNKS][];
+    final int[][] plants = new int[CHUNKS * CHUNKS][];
     /** Per chunk, its plants under the sea ({@link #seaPlantEntry}). */
-    private final int[][] seaPlants = new int[CHUNKS * CHUNKS][];
+    final int[][] seaPlants = new int[CHUNKS * CHUNKS][];
     /** The top material plants grow on; -1 for none. */
-    private int plantGround = -1;
+    int plantGround = -1;
     /**
      * Per feature column ({@code fz * FEATURE_SIDE + fx}), its runs bottom up,
      * two ints each: {@code voxelY << 8 | voxels} (voxelY in {@link
      * #FEATURE_VOXEL}-block units, may be negative), then the material; null
      * for none.
      */
-    private final int[][] features = new int[FEATURE_SIDE * FEATURE_SIDE][];
+    final int[][] features = new int[FEATURE_SIDE * FEATURE_SIDE][];
     /** Light sources of the features (ADR-117): pairs of {@link #lightWord} and block y. */
-    private int[] lights = new int[0];
+    int[] lights = new int[0];
     /** The columns the features dug (ADR-118): {@link #PIT_INTS} ints each, sorted by {@link #pitWord}. */
-    private int[] pits = new int[0];
+    int[] pits = new int[0];
 
     /** Crown shapes of a {@link TreeKind}. */
     public static final int BLOB = 0;
@@ -164,7 +146,7 @@ public final class PreviewTile {
     public record Building(int x, int z, int width, int depth, int floor, int top, int wall, int roof) {
     }
 
-    private final java.util.List<Building> buildings = new java.util.ArrayList<>();
+    final java.util.List<Building> buildings = new java.util.ArrayList<>();
 
     public void addBuilding(Building b) {
         buildings.add(b);
@@ -334,7 +316,7 @@ public final class PreviewTile {
         return (word >> 10 & 0x3FF) - FEATURE_MARGIN;
     }
 
-    private static int[] sortedPits(int[] entries) {
+    static int[] sortedPits(int[] entries) {
         int n = entries.length / PIT_INTS;
         long[] order = new long[n];
         for (int i = 0; i < n; i++) {
@@ -1423,268 +1405,10 @@ public final class PreviewTile {
     }
 
     public void encode(ByteWriter out) {
-        out.writeVarInt(FORMAT);
-        out.writeVarInt(level);
-        out.writeVarInt(quarters);
-        out.writeVarInt(below);
-        out.writeVarInt(water + 1);
-        out.writeInt(seaLevel);
-        out.writeVarInt(ice + 1);
-        out.writeVarInt(iceberg + 1);
-        for (long bits : frozen) {
-            out.writeLong(bits);
-        }
-        // Rows of height deltas: small numbers for the compressor.
-        for (int k = 0; k < SAMPLES; k++) {
-            int previous = k == 0 ? 0 : sample(0, k - 1);
-            for (int i = 0; i < SAMPLES; i++) {
-                int h = sample(i, k);
-                out.writeVarInt(zigZag(h - previous));
-                previous = h;
-            }
-        }
-        // The undersides as depths under the surface, 0 for none (ADR-159).
-        out.writeVarInt(undersides == null ? 0 : 1);
-        if (undersides != null) {
-            for (int k = 0; k < SAMPLES; k++) {
-                for (int i = 0; i < SAMPLES; i++) {
-                    int u = underside(i, k);
-                    out.writeVarInt(u == SOLID_DOWN ? 0 : zigZag(sample(i, k) - u) + 1);
-                }
-            }
-        }
-        for (int v : top) {
-            out.writeVarInt(v);
-        }
-        for (int v : filler) {
-            out.writeVarInt(v);
-        }
-        for (int v : biomes) {
-            out.writeVarInt(v + 1);
-        }
-        out.writeVarInt(kinds.size());
-        for (TreeKind k : kinds) {
-            out.writeVarInt(k.trunk());
-            out.writeVarInt(k.leaves());
-            out.writeVarInt(k.height());
-            out.writeVarInt(k.radius());
-            out.writeVarInt(k.crownHeight());
-            out.writeVarInt(k.shape());
-            out.writeVarInt(k.snow() + 1);
-        }
-        for (int[] list : trees) {
-            int n = list == null ? 0 : list.length;
-            out.writeVarInt(n);
-            for (int i = 0; i < n; i++) {
-                out.writeVarInt(list[i]);
-            }
-        }
-        out.writeVarInt(buildings.size());
-        for (Building b : buildings) {
-            out.writeInt(b.x());
-            out.writeInt(b.z());
-            out.writeVarInt(b.width());
-            out.writeVarInt(b.depth());
-            out.writeInt(b.floor());
-            out.writeInt(b.top());
-            out.writeVarInt(b.wall());
-            out.writeVarInt(b.roof());
-        }
-        out.writeVarInt(plantGround + 1);
-        out.writeVarInt(plantKinds.size());
-        for (int material : plantKinds) {
-            out.writeVarInt(material);
-        }
-        for (int[] list : plants) {
-            int n = list == null ? 0 : list.length;
-            out.writeVarInt(n);
-            for (int i = 0; i < n; i++) {
-                out.writeVarInt(list[i]);
-            }
-        }
-        for (int[] list : seaPlants) {
-            int n = list == null ? 0 : list.length;
-            out.writeVarInt(n);
-            for (int i = 0; i < n; i++) {
-                out.writeVarInt(list[i]);
-            }
-        }
-        // Feature runs: per column their count, then each run's rise from the last one's top
-        // (small numbers for the compressor), its length and its material.
-        for (int[] runs : features) {
-            int n = runs == null ? 0 : runs.length / 2;
-            out.writeVarInt(n);
-            int y = 0;
-            for (int r = 0; r < n; r++) {
-                int word = runs[r * 2];
-                out.writeVarInt(zigZag((word >> 8) - y));
-                out.writeVarInt(word & 0xFF);
-                out.writeVarInt(runs[r * 2 + 1]);
-                y = (word >> 8) + (word & 0xFF);
-            }
-        }
-        out.writeVarInt(lights.length / 2);
-        for (int i = 0; i < lights.length; i += 2) {
-            out.writeVarInt(lights[i]);
-            out.writeVarInt(zigZag(lights[i + 1]));
-        }
-        out.writeVarInt(pits.length / PIT_INTS);
-        for (int i = 0; i < pits.length; i += PIT_INTS) {
-            out.writeVarInt(pits[i]);
-            out.writeVarInt(zigZag(pits[i + 1]));
-            out.writeVarInt(pits[i + 2] - pits[i + 1]);
-            out.writeVarInt(pits[i + 3] + 1);
-        }
-        out.writeVarInt(canopySnow + 1);
-        boolean anyCanopy = hasCanopy();
-        out.writeVarInt(anyCanopy ? 1 : 0);
-        if (anyCanopy) {
-            for (int w : canopy) {
-                out.writeVarInt(w);
-            }
-        }
+        PreviewTileCodec.encode(this, out);
     }
 
     public static PreviewTile decode(ByteReader in) {
-        int format = in.readVarInt();
-        if (format != FORMAT) {
-            throw new IllegalArgumentException("unknown preview tile format " + format);
-        }
-        PreviewTile t = new PreviewTile();
-        t.setLevel(in.readVarInt());
-        t.quarters = in.readVarInt() & ALL_QUARTERS;
-        t.below = in.readVarInt();
-        t.water = in.readVarInt() - 1;
-        t.seaLevel = in.readInt();
-        t.ice = in.readVarInt() - 1;
-        t.iceberg = in.readVarInt() - 1;
-        for (int i = 0; i < t.frozen.length; i++) {
-            t.frozen[i] = in.readLong();
-        }
-        for (int k = 0; k < SAMPLES; k++) {
-            int previous = k == 0 ? 0 : t.sample(0, k - 1);
-            for (int i = 0; i < SAMPLES; i++) {
-                int h = previous + unZigZag(in.readVarInt());
-                t.setHeight(i, k, h);
-                previous = h;
-            }
-        }
-        if (in.readVarInt() != 0) {
-            for (int k = 0; k < SAMPLES; k++) {
-                for (int i = 0; i < SAMPLES; i++) {
-                    int depth = in.readVarInt();
-                    t.setUnderside(i, k, depth == 0 ? SOLID_DOWN : t.sample(i, k) - unZigZag(depth - 1));
-                }
-            }
-        }
-        for (int i = 0; i < t.top.length; i++) {
-            t.top[i] = in.readVarInt();
-        }
-        for (int i = 0; i < t.filler.length; i++) {
-            t.filler[i] = in.readVarInt();
-        }
-        for (int i = 0; i < t.biomes.length; i++) {
-            t.biomes[i] = in.readVarInt() - 1;
-        }
-        int kinds = in.readVarInt();
-        for (int i = 0; i < kinds; i++) {
-            t.kinds.add(new TreeKind(in.readVarInt(), in.readVarInt(), in.readVarInt(), in.readVarInt(),
-                    in.readVarInt(), in.readVarInt(), in.readVarInt() - 1));
-        }
-        for (int c = 0; c < t.trees.length; c++) {
-            int n = in.readVarInt();
-            if (n > 0) {
-                int[] list = new int[n];
-                for (int i = 0; i < n; i++) {
-                    list[i] = in.readVarInt();
-                }
-                t.trees[c] = list;
-            }
-        }
-        int buildings = in.readVarInt();
-        for (int i = 0; i < buildings; i++) {
-            t.buildings.add(new Building(in.readInt(), in.readInt(), in.readVarInt(), in.readVarInt(), in.readInt(),
-                    in.readInt(), in.readVarInt(), in.readVarInt()));
-        }
-        t.plantGround = in.readVarInt() - 1;
-        int plantKinds = in.readVarInt();
-        for (int i = 0; i < plantKinds; i++) {
-            t.plantKinds.add(in.readVarInt());
-        }
-        for (int c = 0; c < t.plants.length; c++) {
-            int n = in.readVarInt();
-            if (n > 0) {
-                int[] list = new int[n];
-                for (int i = 0; i < n; i++) {
-                    list[i] = in.readVarInt();
-                }
-                t.plants[c] = list;
-            }
-        }
-        for (int c = 0; c < t.seaPlants.length; c++) {
-            int n = in.readVarInt();
-            if (n > 0) {
-                int[] list = new int[n];
-                for (int i = 0; i < n; i++) {
-                    list[i] = in.readVarInt();
-                }
-                t.seaPlants[c] = list;
-            }
-        }
-        for (int c = 0; c < t.features.length; c++) {
-            int n = in.readVarInt();
-            if (n < 0 || n > 4096) {
-                throw new IllegalArgumentException("bad feature run count " + n);
-            }
-            if (n > 0) {
-                int[] runs = new int[n * 2];
-                int y = 0;
-                for (int r = 0; r < n; r++) {
-                    int voxelY = y + unZigZag(in.readVarInt());
-                    int voxels = in.readVarInt();
-                    runs[r * 2] = featureRun(voxelY, voxels);
-                    runs[r * 2 + 1] = in.readVarInt();
-                    y = voxelY + voxels;
-                }
-                t.features[c] = runs;
-            }
-        }
-        int lights = in.readVarInt();
-        if (lights < 0 || lights > FEATURE_SIDE * FEATURE_SIDE * 64) {
-            throw new IllegalArgumentException("bad light source count " + lights);
-        }
-        t.lights = new int[lights * 2];
-        for (int i = 0; i < t.lights.length; i += 2) {
-            t.lights[i] = in.readVarInt();
-            t.lights[i + 1] = unZigZag(in.readVarInt());
-        }
-        int pits = in.readVarInt();
-        int columns = (BLOCKS + 2 * FEATURE_MARGIN) * (BLOCKS + 2 * FEATURE_MARGIN);
-        if (pits < 0 || pits > columns) {
-            throw new IllegalArgumentException("bad dug column count " + pits);
-        }
-        int[] entries = new int[pits * PIT_INTS];
-        for (int i = 0; i < entries.length; i += PIT_INTS) {
-            entries[i] = in.readVarInt();
-            entries[i + 1] = unZigZag(in.readVarInt());
-            entries[i + 2] = entries[i + 1] + in.readVarInt();
-            entries[i + 3] = in.readVarInt() - 1;
-        }
-        t.pits = sortedPits(entries);
-        t.canopySnow = in.readVarInt() - 1;
-        if (in.readVarInt() != 0) {
-            for (int i = 0; i < t.canopy.length; i++) {
-                t.canopy[i] = in.readVarInt();
-            }
-        }
-        return t;
-    }
-
-    private static int zigZag(int v) {
-        return (v << 1) ^ (v >> 31);
-    }
-
-    private static int unZigZag(int v) {
-        return (v >>> 1) ^ -(v & 1);
+        return PreviewTileCodec.decode(in);
     }
 }
