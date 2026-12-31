@@ -265,10 +265,10 @@ public final class PreviewStore {
                         parts.put(sources[q], part);
                     }
                     if (!values) {
-                        t.copyTileValues(part);
+                        PreviewTileQuarters.copyTileValues(t, part);
                         values = true;
                     }
-                    t.copyQuarter(part, q);
+                    PreviewTileQuarters.copyQuarter(t, part, q);
                 }
             }
         }
