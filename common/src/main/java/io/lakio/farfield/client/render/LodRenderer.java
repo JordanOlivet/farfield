@@ -28,7 +28,6 @@ import io.lakio.farfield.core.util.RangeAllocator;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.RenderSettings;
 import io.lakio.farfield.mixin.client.LevelRendererAccessor;
-import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -57,7 +56,6 @@ import java.io.IOException;
 import java.nio.IntBuffer;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntPredicate;
@@ -230,15 +228,6 @@ public final class LodRenderer {
     /** GPU timestamps per frame: start, then after the pre-pass, opaque, plant and translucent passes. */
     private static final int TIMESTAMPS = 5;
     private static final int[][] STEP = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
-    /**
-     * Quad groups of a section, in range order: opaque quads by direction,
-     * then translucent ones by direction, so a pass draws only the directions
-     * that can face the camera ({@link FaceDirections}); then the plants'
-     * diagonals ({@link #PLANT_GROUP}), drawn whatever the direction.
-     */
-    private static final int GROUPS = 2 * Quad.DIRECTIONS + 1;
-    /** The group of the plants' diagonals: opaque with holes, turned toward the camera by the shader. */
-    private static final int PLANT_GROUP = 2 * Quad.DIRECTIONS;
     /** An indexed indirect command: count, instances, first index, base vertex, base instance (the slot). */
     private static final int COMMAND_INTS = 5;
     private static final int COMMAND_BYTES = COMMAND_INTS * 4;
@@ -864,60 +853,6 @@ public final class LodRenderer {
     /** Sections in view the game draws entirely, skipped ({@link #gameDrawsAll}). */
     private long leftToGame;
     private long nextStats;
-
-    private static final class Resident {
-        final int slot;
-        long start;
-        int quadCount;
-        /** The first quads of the range are opaque, then translucent ones, then plants. */
-        int opaqueCount;
-        /** Start of each quad group in the range ({@link #GROUPS}), then {@link #quadCount}. */
-        int[] groups = new int[GROUPS + 1];
-        /** Some opaque faces have holes to cut out (or were meshed before their colors were built). */
-        boolean cutout;
-        /** Highest material of its quads (-1 for none). */
-        int maxMaterial = -1;
-        /** The materials of its quads: drawn once all their looks are built (ADR-078). */
-        int[] materials = new int[0];
-        /** {@link MaterialLooks#version} {@link #looksReady} was found at. */
-        int looksVersion = -1;
-        boolean looksReady;
-        /** Its opaque voxels are in the occupancy buffer (ambient occlusion). */
-        boolean occluders;
-        /** Its columns' surface biomes as uploaded ({@link #BIOME_COLUMN_INTS}), for blending it and its neighbors. */
-        int[] biomeColumns;
-        /** Directions whose neighbor lights some of its faces ({@link BinaryGreedyMesher#borderFaces}). */
-        int borderFaces;
-        /** The octants its quads draw in: a parent showing a new child's octant covers it until it is meshed. */
-        int octants;
-        /** Its current mesh was drawn by a selection at least once ({@link MeshJobs#replacedUndrawn}). */
-        boolean drawnOnce;
-        /** The chunk columns its quads draw in ({@link Quad#markColumns}); null without quads. */
-        long[] columns;
-        /** Per direction, a hash of its layer a neighbor there reads; null before its first mesh. */
-        long[] borders;
-
-        Resident(int slot) {
-            this.slot = slot;
-        }
-    }
-
-    /** {@code groups}: start of each quad group ({@link #GROUPS}), then the quad count. */
-    /** {@code provisional}: {@code cutout} was guessed for materials whose looks were not built yet. */
-    /** {@code octants}: the octants its quads draw in ({@link Quad#octants}). */
-    private record MeshResult(int generation, long key, long[] quads, int[] groups, boolean cutout,
-                              boolean provisional, int[] occupancy, int[] biomeColumns,
-                              int maxMaterial, int[] materials, int borderFaces, int octants, long[] columns,
-                              long[] borders) {
-    }
-
-    private static final int[] NO_GROUPS = new int[GROUPS + 1];
-    private static final int[] NO_MATERIALS = new int[0];
-
-    private static MeshResult emptyMesh(int generation, long key) {
-        return new MeshResult(generation, key, new long[0], NO_GROUPS, false, false, null, null, -1, NO_MATERIALS, 0, 0,
-                null, null);
-    }
 
     private LodRenderer() {
     }
@@ -1638,7 +1573,7 @@ public final class LodRenderer {
             if (r == null || r.quadCount == 0) {
                 continue;
             }
-            if (!looksReady(r)) {
+            if (!r.looksReady(colors)) {
                 if (FrameProbe.enabled()) {
                     FrameProbe.note("looks" + probeName(key));
                 }
@@ -1656,10 +1591,10 @@ public final class LodRenderer {
             // Plants' diagonals face every way and always cut their holes: their own pass,
             // so a section with grass keeps its faces in the solid one (ADR-059).
             if (RenderSettings.drawPlants()) {
-                plantQuadsSubmitted += r.groups[PLANT_GROUP + 1] - r.groups[PLANT_GROUP];
-                addCommand(PLANTS, r.groups[PLANT_GROUP], r.groups[PLANT_GROUP + 1], r.slot);
+                plantQuadsSubmitted += r.groups[Resident.PLANT_GROUP + 1] - r.groups[Resident.PLANT_GROUP];
+                addCommand(PLANTS, r.groups[Resident.PLANT_GROUP], r.groups[Resident.PLANT_GROUP + 1], r.slot);
             }
-            if (r.groups[PLANT_GROUP] > r.opaqueCount) {
+            if (r.groups[Resident.PLANT_GROUP] > r.opaqueCount) {
                 translucentOrder.add((long) Float.floatToIntBits(centerDistanceSq(key, cam)) << 32
                         | (long) frameTranslucent.size() << 6 | faces);
                 frameTranslucent.add(key);
@@ -2605,7 +2540,7 @@ public final class LodRenderer {
             nextWhy[1]++;
             return; // nothing to draw: a mesh that comes asks for another selection
         }
-        if (!splitGpu || !looksReady(r)) {
+        if (!splitGpu || !r.looksReady(colors)) {
             nextWhy[!splitGpu ? 0 : 3]++;
             nextCpuList.add(key);
             return;
@@ -2619,7 +2554,7 @@ public final class LodRenderer {
         }
         nextGpuSlots.add(r.slot);
         nextGpuQuads += r.quadCount;
-        if (r.groups[PLANT_GROUP] > r.opaqueCount) {
+        if (r.groups[Resident.PLANT_GROUP] > r.opaqueCount) {
             nextGpuTranslucent.add(key);
         }
     }
@@ -2894,29 +2829,9 @@ public final class LodRenderer {
         out.append(stale.contains(key) ? ", stale" : "").append(requested.contains(key) ? ", meshing" : "");
     }
 
-    /** Whether every material of a resident section has its look, so it is drawn. */
-    private boolean looksReady(Resident r) {
-        int version = colors.version();
-        if (r.looksVersion != version) {
-            r.looksVersion = version;
-            boolean ready = true;
-            for (int m : r.materials) {
-                if (!colors.built(m)) {
-                    ready = false;
-                    break;
-                }
-            }
-            r.looksReady = ready;
-        }
-        return r.looksReady;
-    }
-
-    /** The coarsest draw level whose sections keep their chunk columns (8 KB a section at most). */
-    private static final int MAX_COLUMNS_LEVEL = 7;
-
     /** Whether a resident section of draw level {@code level} has quads in a chunk column it draws. */
     private boolean drawsColumn(Resident r, int level, int chunkX, int chunkZ) {
-        if (level > MAX_COLUMNS_LEVEL || r == null || r.columns == null || !looksReady(r)) {
+        if (level > Resident.MAX_COLUMNS_LEVEL || r == null || r.columns == null || !r.looksReady(colors)) {
             return false;
         }
         int side = 2 << level;
@@ -3412,10 +3327,10 @@ public final class LodRenderer {
                         }
                     }
                 }
-                result = section == null ? emptyMesh(gen, key) : mesh(w, gen, key, section);
+                result = section == null ? MeshResult.empty(gen, key) : mesh(w, gen, key, section);
             } catch (IOException | RuntimeException e) {
                 Farfield.LOG.debug("LOD mesh of {} failed", LodKey.toString(key), e);
-                result = emptyMesh(gen, key);
+                result = MeshResult.empty(gen, key);
             }
             meshNanos.addAndGet(System.nanoTime() - start);
             meshCpuNanos.addAndGet(cpuTime() - cpuStart);
@@ -3489,7 +3404,7 @@ public final class LodRenderer {
         boolean preview = PreviewLayer.isPreview(key);
         int dropped = preview ? PreviewLayer.maskGround(w) : -1;
         int droppedFluid = preview ? PreviewLayer.maskFluid(w) : -1;
-        int[] groups = new int[GROUPS + 1];
+        int[] groups = new int[Resident.GROUPS + 1];
         for (int d = 0; d <= MeshBuffer.PLANTS; d++) {
             long[] quads = out.quads(d);
             for (int i = 0, c = out.count(d); i < c; i++) {
@@ -3499,11 +3414,11 @@ public final class LodRenderer {
                 }
             }
         }
-        for (int g = 0; g < GROUPS; g++) {
+        for (int g = 0; g < Resident.GROUPS; g++) {
             groups[g + 1] += groups[g];
         }
-        long[] all = new long[groups[GROUPS]];
-        int[] next = java.util.Arrays.copyOf(groups, GROUPS);
+        long[] all = new long[groups[Resident.GROUPS]];
+        int[] next = java.util.Arrays.copyOf(groups, Resident.GROUPS);
         boolean cutout = false;
         boolean provisional = false;
         for (int d = 0; d <= MeshBuffer.PLANTS; d++) {
@@ -3514,7 +3429,7 @@ public final class LodRenderer {
                 if (m != dropped && m != droppedFluid) {
                     int g = group(classes, m, d);
                     all[next[g]++] = q;
-                    if (g == PLANT_GROUP) {
+                    if (g == Resident.PLANT_GROUP) {
                         // Plants go to the cutout pass on their own; the section's faces keep theirs.
                         provisional |= !colors.built(m);
                     } else if (g < Quad.DIRECTIONS) {
@@ -3546,7 +3461,7 @@ public final class LodRenderer {
         int level = drawLevel(key);
         // The chunk columns a section draws, for the hole detector near the player: none kept above
         // level 7 (E.3d), where a section spans up to 65,536 chunks a side and the detector never looks.
-        long[] drawnColumns = all.length == 0 || level > MAX_COLUMNS_LEVEL ? null
+        long[] drawnColumns = all.length == 0 || level > Resident.MAX_COLUMNS_LEVEL ? null
                 : new long[Math.max(1, (4 << (2 * level)) >> 6)];
         for (long q : all) {
             maxMaterial = Math.max(maxMaterial, Quad.material(q));
@@ -3570,7 +3485,7 @@ public final class LodRenderer {
     /** @param list a face direction, or {@link MeshBuffer#PLANTS} */
     private static int group(MaterialClassifier classes, int material, int list) {
         if (list == MeshBuffer.PLANTS) {
-            return PLANT_GROUP;
+            return Resident.PLANT_GROUP;
         }
         return classes.classOf(material) == MaterialClassifier.TRANSLUCENT ? Quad.DIRECTIONS + list : list;
     }
@@ -3666,7 +3581,7 @@ public final class LodRenderer {
             long neighbor = LodKey.pack(LodKey.level(key), LodKey.x(key) + STEP[d][0], y, LodKey.z(key) + STEP[d][2]);
             Resident r = resident.get(neighbor);
             // The neighbor sees this section in the opposite direction.
-            if (r != null && (r.groups[PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
+            if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
                 markStale(neighbor, MeshJobs.BORDER_CHANGED);
                 selectionDirty = true;
             }
@@ -3732,7 +3647,7 @@ public final class LodRenderer {
                 long neighbor = LodKey.pack(LodKey.level(k), LodKey.x(k) + STEP[d][0], y, LodKey.z(k) + STEP[d][2]);
                 Resident r = resident.get(neighbor);
                 // The neighbor sees this section in the opposite direction.
-                if (r != null && (r.groups[PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
+                if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
                     markStale(neighbor, MeshJobs.WRITE_NEIGHBOR);
                 }
             }
@@ -3813,7 +3728,7 @@ public final class LodRenderer {
             Swap o = swaps.get(old);
             if (o != null) {
                 o.waiting.remove(key);
-                o.ready.removeIf(st -> st.mesh().key == key && unstage(st)); // a newer mesh replaces it
+                o.ready.removeIf(st -> st.mesh().key() == key && unstage(st)); // a newer mesh replaces it
             }
         }
         swaps.computeIfAbsent(swap, b -> new Swap(now)).waiting.add(key);
@@ -3824,22 +3739,22 @@ public final class LodRenderer {
      * meshed; a mesh begun before its section went stale goes in as usual.
      */
     private boolean deferSwap(MeshResult m) {
-        long id = swapOf.get(m.key);
-        if (id < 0 || stale.contains(m.key)) {
+        long id = swapOf.get(m.key());
+        if (id < 0 || stale.contains(m.key())) {
             return false;
         }
-        swapOf.remove(m.key);
+        swapOf.remove(m.key());
         Swap swap = swaps.get(id);
         if (swap == null) {
             return false;
         }
-        swap.waiting.remove(m.key);
-        if (m.generation == generation.get()) {
+        swap.waiting.remove(m.key());
+        if (m.generation() == generation.get()) {
             long start = -1;
-            if (m.quads.length > 0) {
-                start = arena.allocate(m.quads.length); // no growth nor eviction here: sent at the swap if full
+            if (m.quads().length > 0) {
+                start = arena.allocate(m.quads().length); // no growth nor eviction here: sent at the swap if full
                 if (start >= 0) {
-                    sendQuads(start, m.quads);
+                    sendQuads(start, m.quads());
                 }
             }
             swap.ready.add(new Staged(m, start));
@@ -3871,7 +3786,7 @@ public final class LodRenderer {
     /** Frees a staged mesh's quads; true, for removeIf. */
     private boolean unstage(Staged st) {
         if (st.start() >= 0) {
-            arena.release(st.start(), st.mesh().quads.length);
+            arena.release(st.start(), st.mesh().quads().length);
         }
         return true;
     }
@@ -3911,7 +3826,7 @@ public final class LodRenderer {
         long deadline = System.nanoTime() + UPLOAD_BUDGET_NANOS;
         MeshResult m;
         while (budget > 0 && (m = done.poll()) != null) {
-            requested.remove(m.key);
+            requested.remove(m.key());
             if (deferSwap(m)) {
                 if (System.nanoTime() > deadline) {
                     break; // a swap's quads count in the frame's time too
@@ -3933,14 +3848,14 @@ public final class LodRenderer {
      */
     private long upload(MeshResult m, long staged) {
         // Written while its first mesh was being built: that mesh may hold the old data.
-        boolean rewrittenMeanwhile = rewrittenWhileMeshing.remove(m.key);
-        if (m.generation != generation.get()) {
+        boolean rewrittenMeanwhile = rewrittenWhileMeshing.remove(m.key());
+        if (m.generation() != generation.get()) {
             if (staged >= 0) {
-                arena.release(staged, m.quads.length);
+                arena.release(staged, m.quads().length);
             }
             return 0;
         }
-        if (stale.contains(m.key)) {
+        if (stale.contains(m.key())) {
             selectionDirty = true; // changed while in flight: ordered again with the others
             windowJobs.outdatedOnArrival();
             fillJobs.outdatedOnArrival();
@@ -3949,33 +3864,33 @@ public final class LodRenderer {
         // Room for the quads first: a section kept empty for want of room was taken
         // as ready and never meshed again (holes for minutes after a spyglass).
         long start = staged;
-        if (m.quads.length > 0 && staged < 0) {
-            start = allocateQuads(m.quads.length);
+        if (m.quads().length > 0 && staged < 0) {
+            start = allocateQuads(m.quads().length);
             if (start < 0) {
-                if (resident.containsKey(m.key)) {
-                    markStale(m.key, MeshJobs.OTHER); // keeps its old mesh, meshed again later
+                if (resident.containsKey(m.key())) {
+                    markStale(m.key(), MeshJobs.OTHER); // keeps its old mesh, meshed again later
                 }
                 return 0;
             }
         }
-        Resident r = resident.get(m.key);
+        Resident r = resident.get(m.key());
         boolean fresh = r == null;
         if (FrameProbe.enabled()) {
-            FrameProbe.note(probeName(m.key) + (fresh ? "new" : "") + (drawn.contains(m.key) ? "d" : "") + "q" + m.quads.length);
+            FrameProbe.note(probeName(m.key()) + (fresh ? "new" : "") + (drawn.contains(m.key()) ? "d" : "") + "q" + m.quads().length);
         }
         if (rewrittenMeanwhile) {
-            markStale(m.key, MeshJobs.WRITTEN_WHILE_MESHING);
+            markStale(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
             selectionDirty = true;
         }
         if (r == null) {
             r = new Resident(allocateSlot());
-            slotKeys[r.slot] = m.key;
+            slotKeys[r.slot] = m.key();
             slotLastUsed[r.slot] = System.nanoTime();
-            resident.put(m.key, r);
-            if (PreviewLayer.isPreview(m.key)) {
-                previewResident.add(m.key);
+            resident.put(m.key(), r);
+            if (PreviewLayer.isPreview(m.key())) {
+                previewResident.add(m.key());
             } else {
-                realResident.add(m.key);
+                realResident.add(m.key());
             }
             selectionDirty = true; // a parent may now descend
         } else if (r.quadCount > 0) {
@@ -3986,67 +3901,67 @@ public final class LodRenderer {
             fillJobs.replacedUndrawn();
         }
         r.drawnOnce = false;
-        r.quadCount = m.quads.length;
-        r.opaqueCount = m.groups[Quad.DIRECTIONS];
-        r.groups = m.groups;
-        r.cutout = m.cutout;
-        r.borderFaces = m.borderFaces;
-        r.octants = m.octants;
-        if (!PreviewLayer.isPreview(m.key)) {
-            realOctants.put(m.key, m.octants);
+        r.quadCount = m.quads().length;
+        r.opaqueCount = m.groups()[Quad.DIRECTIONS];
+        r.groups = m.groups();
+        r.cutout = m.cutout();
+        r.borderFaces = m.borderFaces();
+        r.octants = m.octants();
+        if (!PreviewLayer.isPreview(m.key())) {
+            realOctants.put(m.key(), m.octants());
         }
-        if (!PreviewLayer.isPreview(m.key)) {
-            noteHandOver(m.key, r.columns, m.columns);
+        if (!PreviewLayer.isPreview(m.key())) {
+            noteHandOver(m.key(), r.columns, m.columns());
         }
-        r.columns = m.columns;
+        r.columns = m.columns();
         long[] oldBorders = r.borders;
-        r.borders = m.borders;
-        if (!fresh && m.borders != null) {
+        r.borders = m.borders();
+        if (!fresh && m.borders() != null) {
             // Its new data changed what a neighbor reads there (or it had none before): that
             // neighbor is meshed again.
-            restaleNeighbors(m.key, oldBorders, m.borders);
+            restaleNeighbors(m.key(), oldBorders, m.borders());
         }
-        r.maxMaterial = m.maxMaterial;
-        r.materials = m.materials;
+        r.maxMaterial = m.maxMaterial();
+        r.materials = m.materials();
         r.looksVersion = -1;
-        if (m.provisional) {
-            provisional.add(m.key);
+        if (m.provisional()) {
+            provisional.add(m.key());
         } else {
-            provisional.remove(m.key);
+            provisional.remove(m.key());
         }
-        r.occluders = m.occupancy != null;
+        r.occluders = m.occupancy() != null;
         if (r.occluders) {
             long needed = (long) (r.slot + 1) * OCCUPANCY_INTS * 4;
             if (needed > occupancy.size()) {
                 occupancy.grow(Math.max(needed, occupancy.size() * 2), occupancy.size());
             }
-            occupancy.upload((long) r.slot * OCCUPANCY_INTS * 4, m.occupancy);
+            occupancy.upload((long) r.slot * OCCUPANCY_INTS * 4, m.occupancy());
         }
-        if (m.biomeColumns != null) {
+        if (m.biomeColumns() != null) {
             long needed = (long) (r.slot + 1) * BIOME_COLUMN_INTS * 4;
             if (needed > biomeColumns.size()) {
                 biomeColumns.grow(Math.max(needed, biomeColumns.size() * 2), biomeColumns.size());
             }
-            biomeColumns.upload((long) r.slot * BIOME_COLUMN_INTS * 4, m.biomeColumns);
-            r.biomeColumns = m.biomeColumns;
+            biomeColumns.upload((long) r.slot * BIOME_COLUMN_INTS * 4, m.biomeColumns());
+            r.biomeColumns = m.biomeColumns();
         }
         meshesUploaded++;
         if (r.quadCount > 0) {
             r.start = start;
             if (staged < 0) {
-                sendQuads(start, m.quads);
+                sendQuads(start, m.quads());
             }
         }
-        writeSection(m.key, r);
-        linkNeighbors(m.key, r);
+        writeSection(m.key(), r);
+        linkNeighbors(m.key(), r);
         long blend = System.nanoTime();
         if (fresh) {
-            blendSection(m.key, r);
+            blendSection(m.key(), r);
         } else {
             // A new mesh of a drawn section: its slot holds its last blend meanwhile (ADR-148).
-            blendDirty.add(m.key);
+            blendDirty.add(m.key());
         }
-        markBlendNeighbors(m.key);
+        markBlendNeighbors(m.key());
         uploadBlendNanos += System.nanoTime() - blend;
         return r.quadCount;
     }
@@ -4273,8 +4188,8 @@ public final class LodRenderer {
         sectionInfo.upload((long) r.slot * SECTION_BYTES, info);
         int[] record = cullScratch;
         java.util.Arrays.fill(record, 0);
-        System.arraycopy(r.groups, 0, record, 0, Math.min(PLANT_GROUP + 2, r.groups.length));
-        record[PLANT_GROUP + 2] = r.cutout ? 1 : 0;
+        System.arraycopy(r.groups, 0, record, 0, Math.min(Resident.PLANT_GROUP + 2, r.groups.length));
+        record[Resident.PLANT_GROUP + 2] = r.cutout ? 1 : 0;
         cullGroups.upload((long) r.slot * CULL_INTS * 4, record);
     }
 
@@ -4566,7 +4481,7 @@ public final class LodRenderer {
             while (it.hasNext()) {
                 long k = it.nextLong();
                 Resident r = resident.get(k);
-                if (r == null || looksReady(r)) {
+                if (r == null || r.looksReady(colors)) {
                     if (r != null) {
                         markStale(k, MeshJobs.LOOKS);
                     }
