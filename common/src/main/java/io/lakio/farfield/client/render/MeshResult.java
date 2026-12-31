@@ -5,7 +5,7 @@ import io.lakio.farfield.core.mesh.Quad;
 /**
  * A mesh as a mesher thread hands it to the render thread.
  *
- * @param generation  the world it was asked for ({@code LodRenderer} counts them)
+ * @param generation  the world it was asked for ({@link MeshRequests} counts them)
  * @param groups      start of each quad group ({@link Resident#GROUPS}), then the quad count
  * @param provisional {@code cutout} was guessed for materials whose looks were not built yet
  * @param octants     the octants its quads draw in ({@link Quad#octants})

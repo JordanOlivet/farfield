@@ -1440,7 +1440,7 @@ final class PreviewLayer {
                 + ", others " + ((features & io.lakio.farfield.core.config.RenderConfig.FEATURE_OTHERS) != 0 ? "on" : "off");
     }
 
-    /** The material ids of real columns, whose quads {@code LodRenderer} drops. */
+    /** The material ids of real columns, whose quads {@code SectionMesher} drops. */
     static int maskGround(LodWorld w) {
         return w.blockStates().id(PreviewVoxels.MASK_GROUND_KEY);
     }

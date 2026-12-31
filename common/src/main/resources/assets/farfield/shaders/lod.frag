@@ -1,6 +1,6 @@
 #version 460 core
 
-// Variants (LodRenderer): DEPTH_ONLY, the opaque depth pre-pass (only the
+// Variants (LodPasses): DEPTH_ONLY, the opaque depth pre-pass (only the
 // discards, no shading); DEPTH_ONLY with SOLID, the pre-pass of sections
 // that cannot discard (away from the game's terrain, no face with holes):
 // without any discard in the shader, the GPU tests and writes depth before

@@ -1,6 +1,6 @@
 # LOD renderer stat line fields
 
-Source: `LodRenderer` performance log, enabled by `-Dfarfield.perfLogs=true`.
+Source: `FrameStats` performance log, enabled by `-Dfarfield.perfLogs=true`.
 
 - `per frame X us on the render thread`: mean LOD frame time on the render thread.
 - `on the GPU (depth pre-pass, opaque, plants, translucent)`: mean GPU time per pass.

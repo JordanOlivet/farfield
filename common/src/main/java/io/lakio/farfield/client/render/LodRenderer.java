@@ -18,6 +18,8 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
+import java.util.function.BooleanSupplier;
+
 import static org.lwjgl.opengl.GL46C.*;
 
 /**
@@ -77,7 +79,9 @@ import static org.lwjgl.opengl.GL46C.*;
  *       sky just before the LODs start.</li>
  * </ul>
  */
-public final class LodRenderer {    private static final LodRenderer INSTANCE = new LodRenderer();
+public final class LodRenderer {
+
+    private static final LodRenderer INSTANCE = new LodRenderer();
 
     private final RememberedSizes remembered = new RememberedSizes();
     private final QuadBuffer quads = new QuadBuffer(remembered);
@@ -124,10 +128,11 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final FrameStats stats = new FrameStats(source, resident, quads, requests, swaps, uploads, handOver, holes,
             selectionThread, wants, selection, culling, commands, timers);
 
-    private boolean evictBacklog;
+    private final BooleanSupplier stagedQuads = swaps::hasStagedQuads;
 
     private boolean initialized;
     private boolean disabled;
+    private boolean evictBacklog;
 
     private LodWorld world;
     /** On a server with Farfield, the streaming that fills {@link #world} (ADR-068); else null. */
@@ -135,7 +140,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private int streamGeneration;
     /** For the agent inbox (ADR-095): sections the last frame drew. */
     private int lastDrawn;
-
     private long frame;
 
     private LodRenderer() {
@@ -440,7 +444,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (frame % 60 == 0 || evictBacklog) {
             evictBacklog = uploads.evictUnused(frameStart);
             if (frame % 60 == 0) {
-                quads.shrink(frameStart, resident, swaps::hasStagedQuads);
+                quads.shrink(frameStart, resident, stagedQuads);
             }
         }
         stats.endStep(8);

@@ -33,7 +33,11 @@ final class LodFog {
         thickFogDimension = thickDimension;
     }
 
-    /** {@link LodRenderer#leavesOutBossFog}, {@code created} true only while LODs are drawn. */
+    /**
+     * Logs when the boss fog starts to be left out ({@link LodRenderer#leavesOutBossFog}).
+     *
+     * @param leftOut whether it is this time, returned as it is
+     */
     boolean leavesOutBossFog(boolean leftOut) {
         if (leftOut != bossFogLeftOut) {
             bossFogLeftOut = leftOut;
