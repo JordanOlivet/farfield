@@ -9,7 +9,6 @@
 1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
 1040 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
 1025 common/src/main/java/io/lakio/farfield/client/StreamClient.java
-973 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
 953 common/src/main/java/io/lakio/farfield/server/StreamServer.java
 872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
 869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
@@ -18,3 +17,4 @@
 638 common/src/main/java/io/lakio/farfield/client/render/FrameProbe.java
 620 core/src/main/java/io/lakio/farfield/core/lod/LodSection.java
 616 core/src/main/java/io/lakio/farfield/core/lod/MipBuilder.java
+607 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
