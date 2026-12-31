@@ -39,10 +39,8 @@ import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
-import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
-import java.nio.IntBuffer;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
@@ -137,6 +135,7 @@ public final class LodRenderer {
     private final ViewFrustum view = new ViewFrustum();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final FarCulling culling = new FarCulling(resident, colors, view);
+    private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
     private final GpuTimers timers = new GpuTimers();
 
@@ -197,27 +196,6 @@ public final class LodRenderer {
     private static final long LOOKS_BACKLOG_BUDGET_NANOS = 6_000_000L;
     private static final long LOOKS_FRAME_NANOS = 1_000_000_000L / 60;
     private static final int[][] STEP = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
-    /** An indexed indirect command: count, instances, first index, base vertex, base instance (the slot). */
-    private static final int COMMAND_INTS = 5;
-    static final int COMMAND_BYTES = COMMAND_INTS * 4;
-    /**
-     * Quads the shared index buffer describes: 4 vertices and 6 indices
-     * each, so the vertex shader runs 4 times per quad instead of 6 (the
-     * GPU reuses the shared corners). A longer run of quads takes several
-     * commands.
-     */
-    private static final int INDEXED_QUADS = 1 << 17;
-    /** Command lists: opaque quads of sections that cannot discard a fragment... */
-    private static final int SOLID = 0;
-    /** ...opaque quads of sections that may (near the game's terrain, or faces with holes)... */
-    private static final int DISCARD = 1;
-    /** ...translucent quads... */
-    private static final int TRANSLUCENT = 2;
-    /**
-     * ...and the plants' diagonals, drawn once after the opaque pass, outside
-     * the depth pre-pass, with their holes cut out (ADR-059).
-     */
-    private static final int PLANTS = 3;
 
     private boolean initialized;
     private boolean disabled;
@@ -245,12 +223,7 @@ public final class LodRenderer {
     private int translucentCount;
     private GlBuffer colorBuffer;
     private final LongArrayList evicted = new LongArrayList();
-    private GlBuffer indirect;
-    /** Per stat line, the GPU's sections' quads summed per frame, before the GPU's frustum test. */
-    private long gpuQuadsCandidate;
-    /** Translucent sections of this frame, the translucent order's indexes point here. */
-    private final LongArrayList frameTranslucent = new LongArrayList();
-    /** The shared index buffer of {@link #INDEXED_QUADS} quads. */
+    /** The shared index buffer of {@link DrawCommands#INDEXED_QUADS} quads. */
     private GlBuffer quadIndices;
     private int vao;
     private int atlas;
@@ -330,8 +303,6 @@ public final class LodRenderer {
 
     // Cached selection and per-frame scratch, reused to keep steady frames allocation-free.
     private final LongArrayList drawList = new LongArrayList();
-    /** Sections with translucent quads this frame: distance bits << 32 | draw list index << 6 | faces. */
-    private final LongArrayList translucentOrder = new LongArrayList();
     private final LongConsumer drawSink = drawList::add;
     /** Sections whose mesh the last selection needs, in traversal order. */
     private final LongArrayList wanted = new LongArrayList();
@@ -574,10 +545,6 @@ public final class LodRenderer {
     private final float[] matrix = new float[16];
     /** The LOD depth kept for other mods, once one asked (ADR-173). */
     private final LodDepthShare depthShare = new LodDepthShare();
-    /** Draw commands per list ({@link #SOLID}, {@link #DISCARD}, {@link #TRANSLUCENT}, {@link #PLANTS}), in indirect buffer order. */
-    private final IntBuffer[] commands = {MemoryUtil.memAllocInt(4 * 1024), MemoryUtil.memAllocInt(4 * 1024),
-            MemoryUtil.memAllocInt(4 * 1024), MemoryUtil.memAllocInt(1024)};
-    private final int[] draws = new int[4];
 
     // Statistics for the periodic log line.
     private long frame;
@@ -615,14 +582,6 @@ public final class LodRenderer {
     private int selections;
     private int meshesUploaded;
     private int meshesEvicted;
-    /** Quads of the drawn sections, and those of the directions that can face the camera (sent to the GPU). */
-    private long quadsInView;
-    private long quadsSubmitted;
-    private long plantQuadsSubmitted;
-    /** Drawn sections in the pre-pass that may discard ({@link #DISCARD}). */
-    private long discardSections;
-    /** Sections in view the game draws entirely, skipped ({@link CompiledSections#gameDrawsAll}). */
-    private long leftToGame;
     private long nextStats;
 
     private LodRenderer() {
@@ -920,11 +879,11 @@ public final class LodRenderer {
         occlusion.create(slots);
         blends.create(slots);
         handOver.create();
-        indirect = new GlBuffer(1024L * COMMAND_BYTES);
+        commands.create();
         culling.create();
         vao = glCreateVertexArrays();
-        int[] indices = new int[INDEXED_QUADS * 6];
-        for (int q = 0; q < INDEXED_QUADS; q++) {
+        int[] indices = new int[DrawCommands.INDEXED_QUADS * 6];
+        for (int q = 0; q < DrawCommands.INDEXED_QUADS; q++) {
             // Corners: 0 (0, 0), 1 (1, 0), 2 (0, 1), 3 (1, 1) along the face's (U, V).
             int v = q * 4;
             int i = q * 6;
@@ -1075,81 +1034,7 @@ public final class LodRenderer {
         watchColumns(mc.options.getEffectiveRenderDistance());
         logFill(frameStart, false);
         phase[6] = System.nanoTime();
-        for (int l = 0; l < commands.length; l++) {
-            commands[l].clear();
-            draws[l] = 0;
-        }
-        int count = 0;
-        int renderDistance = mc.options.getEffectiveRenderDistance();
-        translucentOrder.clear();
-        frameTranslucent.clear();
-        for (int i = 0, n = culling.cpuList().size(); i < n; i++) {
-            long key = culling.cpuList().getLong(i);
-            // The view first, from the key alone: most sections of the list lie outside it, and their
-            // resident was looked up for nothing.
-            int faces = view.visibleFaces(key, cam);
-            if (faces == 0) {
-                continue;
-            }
-            Resident r = resident.get(key);
-            if (r == null || r.quadCount == 0) {
-                continue;
-            }
-            if (!r.looksReady(colors)) {
-                if (FrameProbe.enabled()) {
-                    FrameProbe.note("looks" + probeName(key));
-                }
-                continue; // a material without its look yet: drawn once all have one (ADR-062, ADR-078)
-            }
-            if (compiled.gameDrawsAll(key, cam, renderDistance)) {
-                leftToGame++; // every fragment would give way to the game's terrain
-                continue;
-            }
-            count++;
-            quadsInView += r.quadCount;
-            boolean discards = r.cutout || compiled.nearGame(key) || handOver.hides(key);
-            discardSections += discards ? 1 : 0;
-            addCommands(r, discards ? DISCARD : SOLID, faces);
-            // Plants' diagonals face every way and always cut their holes: their own pass,
-            // so a section with grass keeps its faces in the solid one (ADR-059).
-            if (RenderSettings.drawPlants()) {
-                plantQuadsSubmitted += r.groups[Resident.PLANT_GROUP + 1] - r.groups[Resident.PLANT_GROUP];
-                addCommand(PLANTS, r.groups[Resident.PLANT_GROUP], r.groups[Resident.PLANT_GROUP + 1], r.slot);
-            }
-            if (r.groups[Resident.PLANT_GROUP] > r.opaqueCount) {
-                translucentOrder.add((long) Float.floatToIntBits(ViewFrustum.centerDistanceSq(key, cam)) << 32
-                        | (long) frameTranslucent.size() << 6 | faces);
-                frameTranslucent.add(key);
-            }
-        }
-        // The GPU-culled sections' translucent faces, sorted with the others (ADR-146).
-        for (int i = 0, n = culling.translucentList().size(); i < n; i++) {
-            long key = culling.translucentList().getLong(i);
-            int faces = view.visibleFaces(key, cam);
-            if (faces == 0) {
-                continue;
-            }
-            Resident r = resident.get(key);
-            if (r == null || r.quadCount == 0) {
-                continue;
-            }
-            translucentOrder.add((long) Float.floatToIntBits(ViewFrustum.centerDistanceSq(key, cam)) << 32
-                    | (long) frameTranslucent.size() << 6 | faces);
-            frameTranslucent.add(key);
-        }
-        count += culling.candidates(); // culled on the GPU: counted before its frustum test
-        gpuQuadsCandidate += culling.quads();
-        // Translucent sections far to near, as vanilla: a ray through one section's ice
-        // can reach a neighbor's water surface, which must be blended first (ADR-055).
-        // Positive floats sort as their bits.
-        java.util.Arrays.sort(translucentOrder.elements(), 0, translucentOrder.size());
-        for (int i = translucentOrder.size() - 1; i >= 0; i--) {
-            long e = translucentOrder.getLong(i);
-            long key = frameTranslucent.getLong((int) (e & 0xFFFFFFFFL) >>> 6);
-            // Within the section: side faces, then the horizontal ones facing the camera last (ADR-176).
-            int[] order = io.lakio.farfield.core.mesh.TranslucentOrder.directions(ViewFrustum.cameraBelowMiddle(key, cam));
-            addTranslucentCommands(resident.get(key), (int) e & 63, order);
-        }
+        int count = commands.build(cam, mc.options.getEffectiveRenderDistance());
         phase[7] = System.nanoTime();
         if (frame % 60 == 0 || evictBacklog) {
             evictBacklog = evictUnused(frameStart);
@@ -1393,14 +1278,14 @@ public final class LodRenderer {
             while (added.hasNext()) {
                 long k = added.nextLong();
                 if (!drawnBefore.contains(k)) {
-                    FrameProbe.note("+" + probeName(k));
+                    FrameProbe.note("+" + DrawnSections.probeName(k));
                 }
             }
             LongIterator removed = drawnBefore.iterator();
             while (removed.hasNext()) {
                 long k = removed.nextLong();
                 if (!drawn.contains(k)) {
-                    FrameProbe.note("-" + probeName(k));
+                    FrameProbe.note("-" + DrawnSections.probeName(k));
                 }
             }
         }
@@ -1926,12 +1811,6 @@ public final class LodRenderer {
         FrameProbe.endColumns();
     }
 
-    /** A section for the frame probe's notes: R (real) or P (preview), its level, [x,y,z]. */
-    private static String probeName(long key) {
-        return (PreviewLayer.isPreview(key) ? "P" : "R") + drawLevel(key) + "[" + LodKey.x(key) + "," + LodKey.y(key)
-                + "," + LodKey.z(key) + "]";
-    }
-
     /** The level a section is drawn at (preview keys carry an offset). */
     private static int drawLevel(long key) {
         return PreviewLayer.drawLevel(key);
@@ -1980,13 +1859,13 @@ public final class LodRenderer {
                     timers.passMicros(1),
                     RenderSettings.drawPlants() ? timers.passMicros(2) : "off",
                     timers.passMicros(3),
-                    quadsSubmitted / Math.max(1, timedFrames), quadsInView / Math.max(1, timedFrames),
-                    plantQuadsSubmitted / Math.max(1, timedFrames),
-                    discardSections / Math.max(1, timedFrames), leftToGame / Math.max(1, timedFrames), timedFrames,
+                    commands.quadsSubmitted / Math.max(1, timedFrames), commands.quadsInView / Math.max(1, timedFrames),
+                    commands.plantQuadsSubmitted / Math.max(1, timedFrames),
+                    commands.discardSections / Math.max(1, timedFrames), commands.leftToGame / Math.max(1, timedFrames), timedFrames,
                     String.format("%.1f", selector.detail()), maxFallbacks, maxFinerFallbacks, maxOutdatedDrawn,
                     maxFrameNanos / 1000, worstFrame, maxFrameGapNanos / 1_000_000, longFrames,
                     previewSelectNanos / 1_000_000, stepMeans(timedFrames), culling.candidates(), culling.cpuList().size(), culling.cpuReasons(),
-                    gpuQuadsCandidate / Math.max(1, timedFrames), orderedLater, ringCounts[0] >> 20, ringCounts[1]);
+                    commands.gpuQuadsCandidate / Math.max(1, timedFrames), orderedLater, ringCounts[0] >> 20, ringCounts[1]);
         }
         if (RenderSettings.performanceLogs()) {
             Farfield.LOG.info("LOD holes: at most {} chunk columns without anything drawn within {} chunks;"
@@ -2017,13 +1896,8 @@ public final class LodRenderer {
         maxTooCoarse = 0;
         maxFinerFallbacks = 0;
         maxOutdatedDrawn = 0;
-        quadsInView = 0;
-        quadsSubmitted = 0;
-        gpuQuadsCandidate = 0;
+        commands.resetCounts();
         orderedLater = 0;
-        plantQuadsSubmitted = 0;
-        discardSections = 0;
-        leftToGame = 0;
         frameNanos = 0;
         maxFrameNanos = 0;
         java.util.Arrays.fill(stepNanos, 0);
@@ -2709,7 +2583,7 @@ public final class LodRenderer {
         Resident r = resident.get(m.key());
         boolean fresh = r == null;
         if (FrameProbe.enabled()) {
-            FrameProbe.note(probeName(m.key()) + (fresh ? "new" : "") + (drawn.contains(m.key()) ? "d" : "") + "q" + m.quads().length);
+            FrameProbe.note(DrawnSections.probeName(m.key()) + (fresh ? "new" : "") + (drawn.contains(m.key()) ? "d" : "") + "q" + m.quads().length);
         }
         if (rewrittenMeanwhile) {
             markStale(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
@@ -3018,75 +2892,6 @@ public final class LodRenderer {
     private long orderedLater;
 
     /**
-     * Writes the draw commands of a section into a list: its opaque groups
-     * whose direction is in {@code faces}, adjacent groups in one command
-     * (translucent ones: {@link #addTranslucentCommands}).
-     */
-    private void addCommands(Resident r, int list, int faces) {
-        int runStart = r.groups[0];
-        int runEnd = runStart;
-        for (int d = 0; d < Quad.DIRECTIONS; d++) {
-            int start = r.groups[d];
-            int end = r.groups[d + 1];
-            if ((faces & 1 << d) == 0 || start == end) {
-                continue;
-            }
-            if (start != runEnd) {
-                addCommand(list, runStart, runEnd, r.slot);
-                runStart = start;
-            }
-            runEnd = end;
-        }
-        addCommand(list, runStart, runEnd, r.slot);
-    }
-
-    /**
-     * The translucent groups of a section facing the camera ({@code faces}),
-     * in {@code order}; ranges that follow each other in the buffer share a
-     * command.
-     */
-    private void addTranslucentCommands(Resident r, int faces, int[] order) {
-        int runStart = -1;
-        int runEnd = -1;
-        for (int d : order) {
-            int start = r.groups[Quad.DIRECTIONS + d];
-            int end = r.groups[Quad.DIRECTIONS + d + 1];
-            if ((faces & 1 << d) == 0 || start == end) {
-                continue;
-            }
-            if (start != runEnd) {
-                if (runStart >= 0) {
-                    addCommand(TRANSLUCENT, runStart, runEnd, r.slot);
-                }
-                runStart = start;
-            }
-            runEnd = end;
-        }
-        if (runStart >= 0) {
-            addCommand(TRANSLUCENT, runStart, runEnd, r.slot);
-        }
-    }
-
-    private void addCommand(int list, int start, int end, int slot) {
-        if (end == start) {
-            return;
-        }
-        while (end - start > INDEXED_QUADS) {
-            addCommand(list, start, start + INDEXED_QUADS, slot);
-            start += INDEXED_QUADS;
-        }
-        IntBuffer out = commands[list];
-        if (out.remaining() < COMMAND_INTS) {
-            out = MemoryUtil.memRealloc(out, out.capacity() * 2);
-            commands[list] = out;
-        }
-        // gl_VertexID is the index plus the base vertex: the shader reads the quads from the group's start.
-        out.put((end - start) * 6).put(1).put(0).put(start * 4).put(slot);
-        quadsSubmitted += end - start;
-        draws[list]++;
-    }
-
-    /**
      * Vanilla's lightmap texture (updated by the game renderer before the
      * level renders): binding it as the light layer stores its id in shader
      * texture slot 2, as the terrain shaders expect.
@@ -3202,7 +3007,7 @@ public final class LodRenderer {
         blends.bind();
         handOver.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commands.bufferId());
         GlStateManager._enableDepthTest();
         GlStateManager._depthFunc(GL_LEQUAL);
         // The pack reads the nearest LOD surface, translucent ones included.
@@ -3230,22 +3035,11 @@ public final class LodRenderer {
     }
 
     private void draw(Vec3 cam, Matrix4f viewRotation, Matrix4f projection, Minecraft mc) {
-        int solidDraws = draws[SOLID];
-        int discardDraws = draws[DISCARD];
-        int translucentDraws = draws[TRANSLUCENT];
-        int plantDraws = draws[PLANTS];
-        long opaqueBytes = (long) (solidDraws + discardDraws) * COMMAND_BYTES;
-        long plantOffset = opaqueBytes + (long) translucentDraws * COMMAND_BYTES;
-        long bytes = plantOffset + (long) plantDraws * COMMAND_BYTES;
-        if (bytes > indirect.size()) {
-            indirect.grow(Math.max(bytes, indirect.size() * 2), 0);
-        }
-        long offset = 0;
-        for (IntBuffer list : commands) {
-            list.flip();
-            indirect.upload(offset, list);
-            offset += (long) list.remaining() * 4;
-        }
+        int solidDraws = commands.count(DrawCommands.SOLID);
+        int discardDraws = commands.count(DrawCommands.DISCARD);
+        int translucentDraws = commands.count(DrawCommands.TRANSLUCENT);
+        int plantDraws = commands.count(DrawCommands.PLANTS);
+        commands.upload();
 
         viewProj.set(projection).mul(viewRotation);
 
@@ -3291,7 +3085,7 @@ public final class LodRenderer {
         if (packed || dh) {
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         }
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commands.bufferId());
         // The LODs' own depth convention, whatever the game's (26.2 reverses it, ADR-171); a pack
         // gives them a depth target of their own.
         GlCompat.beginLodDepth(!packed && !dh);
@@ -3320,15 +3114,15 @@ public final class LodRenderer {
                 if (solidDraws > 0) {
                     glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, 0, solidDraws, 0);
                 }
-                culling.draw(0, indirect.id());
+                culling.draw(0, commands.bufferId());
             }
             if (discardDraws > 0 || culled) {
                 use(packed && pack.depthOnly != null ? pack.depthOnly : depthOnly, cam, mc, false);
                 if (discardDraws > 0) {
-                    glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (long) solidDraws * COMMAND_BYTES,
+                    glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.offset(DrawCommands.DISCARD),
                             discardDraws, 0);
                 }
-                culling.draw(1, indirect.id());
+                culling.draw(1, commands.bufferId());
             }
             GlStateManager._colorMask(true, true, true, true);
         }
@@ -3342,8 +3136,8 @@ public final class LodRenderer {
             if (opaqueDraws > 0) {
                 glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, 0, opaqueDraws, 0);
             }
-            culling.draw(0, indirect.id());
-            culling.draw(1, indirect.id());
+            culling.draw(0, commands.bufferId());
+            culling.draw(1, commands.bufferId());
             GlStateManager._depthFunc(GL_LEQUAL);
             GlStateManager._depthMask(true);
         }
@@ -3354,9 +3148,9 @@ public final class LodRenderer {
             // holes cut out; the pre-pass would draw their thin quads twice.
             use(packed ? pack.plants : plants, cam, mc, false);
             if (plantDraws > 0) {
-                glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, plantOffset, plantDraws, 0);
+                glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.offset(DrawCommands.PLANTS), plantDraws, 0);
             }
-            culling.draw(2, indirect.id());
+            culling.draw(2, commands.bufferId());
         }
         timers.stamp(timed, 3);
         // Under a shader pack, translucent LODs wait for voxy_translucent (C.1b).
@@ -3365,7 +3159,7 @@ public final class LodRenderer {
             GlStateManager._enableBlend();
             GlStateManager._blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             GlStateManager._depthMask(false);
-            glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, opaqueBytes, translucentDraws, 0);
+            glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.offset(DrawCommands.TRANSLUCENT), translucentDraws, 0);
             GlStateManager._depthMask(true);
             GlStateManager._blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             GlStateManager._disableBlend();
@@ -3385,7 +3179,7 @@ public final class LodRenderer {
             translucentAfterDeferred = dh;
             translucentPending = translucentDraws > 0 && RenderSettings.drawTranslucent() && translucentShader != null;
             translucentCam = cam;
-            translucentOffset = opaqueBytes;
+            translucentOffset = commands.offset(DrawCommands.TRANSLUCENT);
             translucentCount = translucentDraws;
             return;
         }

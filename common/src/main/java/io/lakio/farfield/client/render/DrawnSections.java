@@ -196,4 +196,10 @@ final class DrawnSections {
         return preview == none ? ColumnFlicker.real(real)
                 : ColumnFlicker.both(real);
     }
+
+    /** A section for the frame probe's notes: R (real) or P (preview), its level, [x,y,z]. */
+    static String probeName(long key) {
+        return (PreviewLayer.isPreview(key) ? "P" : "R") + PreviewLayer.drawLevel(key) + "[" + LodKey.x(key) + "," + LodKey.y(key)
+                + "," + LodKey.z(key) + "]";
+    }
 }
