@@ -121,9 +121,10 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final GpuTimers timers = new GpuTimers();
     private final LodPasses passes = new LodPasses(quads, resident, occlusion, looks, blends, handOver, compiled,
             selectionThread, selection, culling, commands, pack, fog, timers);
+    private final FrameStats stats = new FrameStats(source, resident, quads, requests, swaps, uploads, handOver, holes,
+            selectionThread, wants, selection, culling, commands, timers);
+
     private boolean evictBacklog;
-    /** Time between two stat lines. */
-    private static final long STATS_INTERVAL_NANOS = 10_000_000_000L;
 
     private boolean initialized;
     private boolean disabled;
@@ -135,37 +136,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** For the agent inbox (ADR-095): sections the last frame drew. */
     private int lastDrawn;
 
-    // Statistics for the periodic log line.
     private long frame;
-    private long frameNanos;
-    /** The longest LOD frame on the render thread, the longest time between two frames, since the last stat line. */
-    private long maxFrameNanos;
-    private long maxFrameGapNanos;
-    private long previousFrameStart;
-    /** Frames that came more than {@link #LONG_FRAME_NANOS} after the one before, since the last stat line. */
-    private int longFrames;
-    private static final long LONG_FRAME_NANOS = 50_000_000L;
-    /** Each step's mean time a frame, in microseconds, since the last stat line (ADR-146). */
-    private String stepMeans(long frames) {
-        StringBuilder out = new StringBuilder("(");
-        for (int i = 0; i < PHASES.length; i++) {
-            out.append(i == 0 ? "" : ", ").append(PHASES[i]).append(' ').append(stepNanos[i] / 1000 / Math.max(1, frames));
-        }
-        return out.append(" us)").toString();
-    }
-
-    /** The steps of a frame, timed for {@link #worstFrame} (ADR-141). */
-    private static final String[] PHASES = {"blends", "rewrites", "uploads", "colors", "compiled", "selection", "wanted",
-            "commands", "eviction", "draw"};
-    /** A constant, not {@code PHASES.length}: the instance is built before the array in the class's init. */
-    private static final int TIMED_PHASES = 9;
-    private final long[] phase = new long[TIMED_PHASES];
-    /** Each step's time summed over the frames since the last stat line, for its mean (ADR-146). */
-    private final long[] stepNanos = new long[TIMED_PHASES + 1];
-    /** The steps of the longest LOD frame since the last stat line. */
-    private String worstFrame = "";
-    private long timedFrames;
-    private long nextStats;
 
     private LodRenderer() {
     }
@@ -427,23 +398,21 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         long frameStart = System.nanoTime();
         RenderSettings.resize(meshers, RenderSettings.effectiveThreads(RenderSettings.meshThreads()), "LOD mesher");
         frame++;
-        timers.read();
-        int uploadedBefore = uploads.meshesUploaded;
-        long growBefore = GlBuffer.growNanos;
+        stats.beginFrame();
         quads.takeSendNanos();
         uploads.beginFrame();
         selection.beginFrame();
         blends.update();
-        phase[0] = System.nanoTime();
+        stats.endStep(0);
         rewrites.apply(camera.getPosition(), stream);
-        phase[1] = System.nanoTime();
+        stats.endStep(1);
         uploads.uploadMeshes();
         quads.endFrame();
-        phase[2] = System.nanoTime();
+        stats.endStep(2);
         looks.update(mc, level, world, frameStart);
-        phase[3] = System.nanoTime();
+        stats.endStep(3);
         compiled.update(mc, level, camera, frame);
-        phase[4] = System.nanoTime();
+        stats.endStep(4);
 
         Vec3 cam = camera.getPosition();
         fill.camera(cam, frameStart);
@@ -459,114 +428,29 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             stream.askRegions(); // the regions the selection's thread wanted an index of (ADR-147)
         }
         selection.update(level, cam, look, frameStart, world, stream);
-        phase[5] = System.nanoTime();
+        stats.endStep(5);
         wants.request(world, stream);
         holes.update(frameStart, mc.options.getEffectiveRenderDistance(), world, stream);
         handOver.update(cam, frameStart);
         holes.watchColumns(mc.options.getEffectiveRenderDistance());
         fill.log(frameStart, false);
-        phase[6] = System.nanoTime();
+        stats.endStep(6);
         int count = commands.build(cam, mc.options.getEffectiveRenderDistance());
-        phase[7] = System.nanoTime();
+        stats.endStep(7);
         if (frame % 60 == 0 || evictBacklog) {
             evictBacklog = uploads.evictUnused(frameStart);
             if (frame % 60 == 0) {
                 quads.shrink(frameStart, resident, swaps::hasStagedQuads);
             }
         }
-        phase[8] = System.nanoTime();
+        stats.endStep(8);
         lastDrawn = count;
         occlusion.flushNeighborWrites();
         if (count > 0) {
             culling.cull(cam);
             passes.draw(cam, viewRotation, projection, mc, world);
         }
-        long took = System.nanoTime() - frameStart;
-        frameNanos += took;
-        long stepStart = frameStart;
-        for (int i = 0; i < PHASES.length; i++) {
-            long end = i < phase.length ? phase[i] : frameStart + took;
-            stepNanos[i] += end - stepStart;
-            stepStart = end;
-        }
-        if (took > maxFrameNanos) {
-            // The steps of the longest frame (ADR-141): what a stutter spent its time on.
-            long before = frameStart;
-            StringBuilder steps = new StringBuilder();
-            for (int i = 0; i < PHASES.length; i++) {
-                long end = i < phase.length ? phase[i] : frameStart + took;
-                steps.append(i == 0 ? "" : ", ").append(PHASES[i]).append(' ').append((end - before) / 1000);
-                before = end;
-            }
-            worstFrame = steps.append(" us; ").append(uploads.meshesUploaded - uploadedBefore).append(" meshes uploaded")
-                    .append(", buffers grown ").append((GlBuffer.growNanos - growBefore) / 1000).append(" us, quads sent ")
-                    .append(quads.takeSendNanos() / 1000).append(" us, blends ").append(uploads.uploadBlendNanos / 1000).append(" us")
-                    .append(selection.frameTimes()).toString();
-        }
-        maxFrameNanos = Math.max(maxFrameNanos, took);
-        // The whole frame, the game's own work included: the stutters a mean hides (ADR-141).
-        if (previousFrameStart != 0) {
-            maxFrameGapNanos = Math.max(maxFrameGapNanos, frameStart - previousFrameStart);
-            if (frameStart - previousFrameStart > LONG_FRAME_NANOS) {
-                longFrames++;
-            }
-        }
-        previousFrameStart = frameStart;
-        timedFrames++;
-        if (frameStart > nextStats) {
-            logStats(count);
-        }
-    }
-
-    private void logStats(int count) {
-        nextStats = System.nanoTime() + STATS_INTERVAL_NANOS;
-        requests.logStats(source.takeCounts());
-        long[] ringCounts = quads.takeRingCounts();
-        long[] handOvers = handOver.takeCounts();
-        long orderedLater = wants.takeOrderedLater();
-        long selectNanosMax = selectionThread.takeLongestNanos();
-        long[] swapCounts = swaps.takeCounts();
-        if (RenderSettings.performanceLogs()) {
-            Farfield.LOG.info("LOD renderer: {} sections drawn, {} resident, {} MB of {} MB quads used, {} meshing,"
-                            + " {} meshes uploaded and {} freed, {} selections since last line; per frame {} us on the"
-                            + " render thread and {} us on the GPU (depth pre-pass {}, opaque {}, plants {}, translucent {}),"
-                            + " {} of {} quads sent (face directions), {} of them plants, {} sections may discard, {} left"
-                            + " to the game, over {}"
-                            + " frames; detail {}; at most {} coarse fallbacks, {} finer fallbacks and {} outdated"
-                            + " sections drawn per selection; the longest LOD frame {} us ({}), the longest frame {} ms, {}"
-                            + " frames over 50 ms; the longest preview selection {} ms on its thread; steps per frame {};"
-                            + " {} sections culled on the GPU, {} on the CPU {}; {} quads in the GPU's sections before"
-                            + " its tests; {} orders put a section the game draws last; {} MB of quads through the upload ring,"
-                            + " {} meshes sent directly",
-                    count, resident.size(),
-                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requests.size(), uploads.meshesUploaded, uploads.meshesEvicted,
-                    selection.selections, frameNanos / 1000 / Math.max(1, timedFrames),
-                    timers.totalMicros(),
-                    RenderSettings.depthPrepass() ? timers.passMicros(0) + " us" : "off",
-                    timers.passMicros(1),
-                    RenderSettings.drawPlants() ? timers.passMicros(2) : "off",
-                    timers.passMicros(3),
-                    commands.quadsSubmitted / Math.max(1, timedFrames), commands.quadsInView / Math.max(1, timedFrames),
-                    commands.plantQuadsSubmitted / Math.max(1, timedFrames),
-                    commands.discardSections / Math.max(1, timedFrames), commands.leftToGame / Math.max(1, timedFrames), timedFrames,
-                    String.format("%.1f", selectionThread.detail()), selection.maxFallbacks, selection.maxFinerFallbacks, selection.maxOutdatedDrawn,
-                    maxFrameNanos / 1000, worstFrame, maxFrameGapNanos / 1_000_000, longFrames,
-                    selectNanosMax / 1_000_000, stepMeans(timedFrames), culling.candidates(), culling.cpuList().size(), culling.cpuReasons(),
-                    commands.gpuQuadsCandidate / Math.max(1, timedFrames), orderedLater, ringCounts[0] >> 20, ringCounts[1]);
-        }
-        holes.logStats(swapCounts, handOvers);
-        selection.logFallbacks();
-        selection.resetCounts();
-        commands.resetCounts();
-        frameNanos = 0;
-        maxFrameNanos = 0;
-        java.util.Arrays.fill(stepNanos, 0);
-        maxFrameGapNanos = 0;
-        longFrames = 0;
-        timedFrames = 0;
-        timers.reset();
-        uploads.meshesUploaded = 0;
-        uploads.meshesEvicted = 0;
+        stats.endFrame(frameStart, count);
     }
 
     private void switchWorld(LodWorld next) {
