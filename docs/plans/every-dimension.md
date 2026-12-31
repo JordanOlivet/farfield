@@ -25,10 +25,12 @@ Read from the code and from the game's and mods' data. Nothing was run yet.
 - [x] D.3 Decided 2026-12-31: `thick_fog_distance` stays `vanilla` by default, and no preview is built for a player for whom nothing would be drawn.
 - [x] D.4 Decided 2026-12-31: under a ceiling the preview may reach as far as in the Overworld, 4,096 blocks by default. A lower limit was proposed and refused.
 - [x] D.5 Decided 2026-12-31: under a ceiling a server sends the sections that touch a cave and leaves out those that are solid throughout. A modified client could read the ores near the caves; accepted.
+- [x] D.6 Decided 2026-12-31, on E.0's figures: under a ceiling a tile holds the real caves up to 8,192 blocks (tile levels 0 to 3), then only a floor and a roof. Caves everywhere was refused: a far tile of Cavaryn takes about 70 s, and one voxel is as high as the whole Nether by then.
+- [x] D.7 Decided 2026-12-31: D.3 holds in the Nether, whose thick fog stays the game's: its LODs show once the player raises the distance. A default of 4,096 blocks there was refused.
 
 ## Steps
 
-- [~] E.0 A throwaway prototype (branch `r18-cave-spike`, never merged): the time, size and faithfulness of a tile that keeps the density grid, near and far, and the faces it gives. The user sees the numbers before the format is fixed.
+- [x] E.0 A throwaway prototype (branch `r18-cave-spike`, never merged): the time, size and faithfulness of a tile that keeps the density grid, near and far, and the faces it gives. Done 2026-12-31, the user has seen the numbers (D.6, D.7). To build in E.2: equal parts of the density computed once, and a value past what the tile keeps not computed further (Amplified Nether 6.0 to 1.9 s a tile, no sample changed). The measures are in the journal, which comes with E.1.
 - [ ] E.1 Extractions, no behavior change: `NoisePreview`, and the parts of `PreviewTile` and `PreviewVoxels` that R-18 touches.
 - [ ] E.2 The Nether: the 3D tile, its ground, its sections, the hand-over to real chunks, the streaming with a message that a tile is gone, and D.5.
 - [ ] E.3 The caves' features: huge fungi, glowstone, lava.
