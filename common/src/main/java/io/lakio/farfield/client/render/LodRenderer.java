@@ -130,9 +130,6 @@ public final class LodRenderer {
      */
     private static final int[] FILL_CHECKS = {0, 1, 2, 5, 10, 20, 30, 45, 60};
     private static final LodRenderer INSTANCE = new LodRenderer();
-
-    /** The farthest LODs drawn (E.3b): the fog distance's maximum, the preview's coarsest tiles. */
-    private static final double MAX_DISTANCE = RenderConfig.MAX_FOG_DISTANCE;
     /** Mesh jobs in flight: 32 to 128 filled the view as fast (ADR-056). */
     private static final int MAX_IN_FLIGHT = 64;
     private static final long UPLOAD_BUDGET_QUADS = 1 << 20;
@@ -704,8 +701,6 @@ public final class LodRenderer {
     private int fillMeshes;
     /** Since when nothing is missing in view and no mesh is in flight (0: something is). */
     private long fillSettledSince;
-    private final FrustumIntersection frustum = new FrustumIntersection();
-    private final Matrix4f cullMatrix = new Matrix4f();
     /**
      * The preview's selection, on a thread of its own (ADR-143): at a large
      * distance it walked tens of thousands of preview sections, 5 to 25 ms of
@@ -1009,7 +1004,7 @@ public final class LodRenderer {
             }
             return PACK_MAX_DISTANCE;
         }
-        return Math.min(MAX_DISTANCE, distance);
+        return Math.min(ViewFrustum.MAX_DISTANCE, distance);
     }
 
     /**
@@ -1519,7 +1514,7 @@ public final class LodRenderer {
                         PreviewLayer.featuresText(meshedPreviewFeatures), n);
             }
         }
-        updateFrustum(viewRotation, projection);
+        view.update(viewRotation, projection, selectionDistance(), drawnExtent);
         if (stream != null) {
             stream.askRegions(); // the regions the selection's thread wanted an index of (ADR-147)
         }
@@ -1565,7 +1560,7 @@ public final class LodRenderer {
             long key = cpuList.getLong(i);
             // The view first, from the key alone: most sections of the list lie outside it, and their
             // resident was looked up for nothing.
-            int faces = visibleFaces(key, cam);
+            int faces = view.visibleFaces(key, cam);
             if (faces == 0) {
                 continue;
             }
@@ -1595,7 +1590,7 @@ public final class LodRenderer {
                 addCommand(PLANTS, r.groups[Resident.PLANT_GROUP], r.groups[Resident.PLANT_GROUP + 1], r.slot);
             }
             if (r.groups[Resident.PLANT_GROUP] > r.opaqueCount) {
-                translucentOrder.add((long) Float.floatToIntBits(centerDistanceSq(key, cam)) << 32
+                translucentOrder.add((long) Float.floatToIntBits(ViewFrustum.centerDistanceSq(key, cam)) << 32
                         | (long) frameTranslucent.size() << 6 | faces);
                 frameTranslucent.add(key);
             }
@@ -1603,7 +1598,7 @@ public final class LodRenderer {
         // The GPU-culled sections' translucent faces, sorted with the others (ADR-146).
         for (int i = 0, n = gpuTranslucent.size(); i < n; i++) {
             long key = gpuTranslucent.getLong(i);
-            int faces = visibleFaces(key, cam);
+            int faces = view.visibleFaces(key, cam);
             if (faces == 0) {
                 continue;
             }
@@ -1611,7 +1606,7 @@ public final class LodRenderer {
             if (r == null || r.quadCount == 0) {
                 continue;
             }
-            translucentOrder.add((long) Float.floatToIntBits(centerDistanceSq(key, cam)) << 32
+            translucentOrder.add((long) Float.floatToIntBits(ViewFrustum.centerDistanceSq(key, cam)) << 32
                     | (long) frameTranslucent.size() << 6 | faces);
             frameTranslucent.add(key);
         }
@@ -1625,7 +1620,7 @@ public final class LodRenderer {
             long e = translucentOrder.getLong(i);
             long key = frameTranslucent.getLong((int) (e & 0xFFFFFFFFL) >>> 6);
             // Within the section: side faces, then the horizontal ones facing the camera last (ADR-176).
-            int[] order = io.lakio.farfield.core.mesh.TranslucentOrder.directions(cameraBelowMiddle(key, cam));
+            int[] order = io.lakio.farfield.core.mesh.TranslucentOrder.directions(ViewFrustum.cameraBelowMiddle(key, cam));
             addTranslucentCommands(resident.get(key), (int) e & 63, order);
         }
         phase[7] = System.nanoTime();
@@ -2149,7 +2144,7 @@ public final class LodRenderer {
         }
         uploadCandidates();
         // The camera moves up to the reselection distance before the next selection.
-        drawnExtent = Math.min(MAX_DISTANCE * 4, Math.max(lastSelectionDistance, Math.sqrt(applyExtentSq))
+        drawnExtent = Math.min(ViewFrustum.MAX_DISTANCE * 4, Math.max(lastSelectionDistance, Math.sqrt(applyExtentSq))
                 + Math.sqrt(RESELECT_DISTANCE_SQ));
         geometryExtent = applyExtentSq == 0 ? 0
                 : Math.min(drawnExtent, Math.sqrt(applyExtentSq) + Math.sqrt(RESELECT_DISTANCE_SQ));
@@ -2181,9 +2176,9 @@ public final class LodRenderer {
         int renderDistance = Minecraft.getInstance().options.getEffectiveRenderDistance();
         for (int i = 0, n = wanted.size(); i < n; i++) {
             long key = wanted.getLong(i);
-            boolean visible = inView(key, cam);
+            boolean visible = view.inView(key, cam);
             inView += visible ? 1 : 0;
-            double score = WantOrder.score(nearestDistance(key, cam), visible ? 1 : -1);
+            double score = WantOrder.score(ViewFrustum.nearestDistance(key, cam), visible ? 1 : -1);
             wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
         }
         long orderNow = System.nanoTime();
@@ -2212,12 +2207,12 @@ public final class LodRenderer {
                     continue;
                 }
                 boolean shown = drawn.contains(key);
-                double distance = nearestDistance(key, cam);
+                double distance = ViewFrustum.nearestDistance(key, cam);
                 if (!shown) {
                     distance = Math.max(distance, showDistance * (LodSection.SIZE << drawLevel(key)));
                 }
                 double ratio = shown && (!preview || partial(key)) ? 1 : refineRatio;
-                double score = WantOrder.score(distance, inView(key, cam) ? 1 : -1, ratio);
+                double score = WantOrder.score(distance, view.inView(key, cam) ? 1 : -1, ratio);
                 wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
             }
         }
@@ -2258,6 +2253,8 @@ public final class LodRenderer {
         lastSelectNanos = applyNanos;
     }
 
+    private final ViewFrustum view = new ViewFrustum();
+
     /** This frame's end of a selection's apply, and its ordering and hand-off parts (worst-frame line). */
     private long finishNanos;
     private long finishOrderNanos;
@@ -2288,7 +2285,7 @@ public final class LodRenderer {
             long key = it.nextLong();
             int level = LodKey.level(key);
             if (PreviewLayer.isPreview(key) || level > HAND_OFF_HOLE_LEVEL || !drawn.contains(key)
-                    || nearestDistance(key, cam) >= nearest || !inView(key, cam)) {
+                    || ViewFrustum.nearestDistance(key, cam) >= nearest || !view.inView(key, cam)) {
                 continue;
             }
             Resident r = resident.get(key);
@@ -2386,7 +2383,7 @@ public final class LodRenderer {
         boolean preview = selectedPreview;
         StreamClient streamAt = stream;
         LodWorld worldAt = world;
-        FrustumIntersection view = new FrustumIntersection(new Matrix4f(cullMatrix));
+        FrustumIntersection viewThen = new FrustumIntersection(new Matrix4f(view.cullMatrix));
         double cx = cam.x;
         double cy = cam.y;
         double cz = cam.z;
@@ -2405,7 +2402,7 @@ public final class LodRenderer {
             float x = (float) (LodKey.x(key) * (double) size - cx);
             float y = (float) (LodKey.y(key) * (double) size - cy);
             float z = (float) (LodKey.z(key) * (double) size - cz);
-            return inFrustum(view, x, y, z, size);
+            return ViewFrustum.inFrustum(viewThen, x, y, z, size);
         };
         selector.setOutsideView(viewed, outsideDetail);
         previewLayer.setDetail(selector.detail());
@@ -2587,7 +2584,7 @@ public final class LodRenderer {
             return;
         }
         for (int p = 0; p < 6; p++) {
-            cullMatrix.frustumPlane(p, plane);
+            view.cullMatrix.frustumPlane(p, plane);
             if (p == Matrix4f.PLANE_NZ) {
                 plane.set(0, 0, 0, 1); // no near plane: see inFrustum
             }
@@ -4547,75 +4544,6 @@ public final class LodRenderer {
     }
 
     /**
-     * The culling frustum's planes but its near one, which lies at
-     * far / 4e6 to keep the far plane's row in float: 33.5 blocks at the
-     * largest distance, so a section wholly nearer than that along the view
-     * was culled, at the screen's corners first. With a small game view the
-     * game's terrain does not cover such sections. The four side planes
-     * alone leave out what lies behind the camera.
-     */
-    private static final int NO_NEAR_PLANE = 0x3F & ~FrustumIntersection.PLANE_MASK_NZ;
-
-    private static boolean inFrustum(FrustumIntersection f, float x, float y, float z, float size) {
-        int r = f.intersectAab(x, y, z, x + size, y + size, z + size, NO_NEAR_PLANE);
-        return r == FrustumIntersection.INSIDE || r == FrustumIntersection.INTERSECT;
-    }
-
-    private void updateFrustum(Matrix4f viewRotation, Matrix4f projection) {
-        float m11 = Math.abs(projection.m11());
-        float m00 = Math.abs(projection.m00());
-        float fovY = (float) (2 * Math.atan(1 / m11)) * 1.1f;
-        // Far plane past the farthest selected section; near plane no closer than far / 4e6, or the
-        // far plane's row is lost in float (at the border's 67 M blocks every section was culled, E.3d).
-        float far = (float) Math.min(MAX_DISTANCE * 4, Math.max(Math.max(1024, selectionDistance() * 2 + (32 << 15) * 2.0),
-                drawnExtent * 1.25)); // the ground seen from far above too (ADR-141)
-        cullMatrix.setPerspective(fovY, m11 / m00, Math.max(1f, far / 4_000_000f), far).mul(viewRotation);
-        frustum.set(cullMatrix);
-    }
-
-    /** Squared distance from the camera to a section's center, in blocks. */
-    private float centerDistanceSq(long key, Vec3 cam) {
-        int size = LodSection.SIZE << drawLevel(key);
-        float x = (float) (LodKey.x(key) * (double) size + size * 0.5 - cam.x);
-        float y = (float) (LodKey.y(key) * (double) size + size * 0.5 - cam.y);
-        float z = (float) (LodKey.z(key) * (double) size + size * 0.5 - cam.z);
-        return x * x + y * y + z * z;
-    }
-
-    /** Distance from the camera to the nearest point of a section, in blocks. */
-    private static double nearestDistance(long key, Vec3 cam) {
-        int size = LodSection.SIZE << drawLevel(key);
-        double x = LodKey.x(key) * (double) size;
-        double y = LodKey.y(key) * (double) size;
-        double z = LodKey.z(key) * (double) size;
-        double dx = Math.max(0, Math.max(x - cam.x, cam.x - (x + size)));
-        double dy = Math.max(0, Math.max(y - cam.y, cam.y - (y + size)));
-        double dz = Math.max(0, Math.max(z - cam.z, cam.z - (z + size)));
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
-    }
-
-    /** Whether a section overlaps the frustum of the last frame. */
-    private boolean inView(long key, Vec3 cam) {
-        int size = LodSection.SIZE << drawLevel(key);
-        float x = (float) (LodKey.x(key) * (double) size - cam.x);
-        float y = (float) (LodKey.y(key) * (double) size - cam.y);
-        float z = (float) (LodKey.z(key) * (double) size - cam.z);
-        return inFrustum(frustum, x, y, z, size);
-    }
-
-    /** The face directions of a section that can face the camera ({@link FaceDirections}), 0 outside the frustum. */
-    private int visibleFaces(long key, Vec3 cam) {
-        int size = LodSection.SIZE << drawLevel(key);
-        float x = (float) (LodKey.x(key) * (double) size - cam.x);
-        float y = (float) (LodKey.y(key) * (double) size - cam.y);
-        float z = (float) (LodKey.z(key) * (double) size - cam.z);
-        if (!inFrustum(frustum, x, y, z, size)) {
-            return 0;
-        }
-        return FaceDirections.front(x, y, z, size);
-    }
-
-    /**
      * Whether a section overlaps the grid of sections the game may draw: only
      * there can its fragments give way to the game's terrain (lod.frag).
      */
@@ -4799,12 +4727,6 @@ public final class LodRenderer {
         if (runStart >= 0) {
             addCommand(TRANSLUCENT, runStart, runEnd, r.slot);
         }
-    }
-
-    /** Whether the camera is below the middle of a section's height. */
-    private static boolean cameraBelowMiddle(long key, Vec3 cam) {
-        double size = LodSection.SIZE << drawLevel(key);
-        return cam.y < (LodKey.y(key) + 0.5) * size;
     }
 
     private void addCommand(int list, int start, int end, int slot) {
