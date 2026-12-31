@@ -295,7 +295,7 @@ final class PreviewDimension {
                                 || state.is(Blocks.POWDER_SNOW));
                     });
                     PreviewProfiles made = new PreviewProfiles(snow,
-                            w.blockStates().id(BlockKeys.key(Blocks.SNOW_BLOCK.defaultBlockState())), NoisePreview.CLIFF_RISE);
+                            w.blockStates().id(BlockKeys.key(Blocks.SNOW_BLOCK.defaultBlockState())), TileCells.CLIFF_RISE);
                     int read = made.load(profilesFile(), profilesStamp());
                     Farfield.LOG.info("Noise preview of {}: {}", key.location(), read > 0
                             ? read + " biome profiles read from " + PROFILES_FILE

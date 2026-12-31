@@ -162,7 +162,7 @@ final class SurfaceSpike {
                         int bz = (chunkZ << 4) + gz * PreviewTile.GRID + PreviewTile.GRID / 2;
                         Holder<Biome> biome = Mc.noiseBiome(biomes, QuartPos.fromBlock(bx), QuartPos.fromBlock(high),
                                 QuartPos.fromBlock(bz), sampler);
-                        BlockState guess = NoisePreview.guess(biome, bx, high, bz, high - low >= NoisePreview.cliffRise(),
+                        BlockState guess = TileCells.guess(biome, bx, high, bz, high - low >= TileCells.cliffRise(),
                                 seaLevel, sea, false, settings.defaultBlock())[0];
                         for (int z = gz * PreviewTile.GRID; z < (gz + 1) * PreviewTile.GRID; z++) {
                             for (int x = gx * PreviewTile.GRID; x < (gx + 1) * PreviewTile.GRID; x++) {
