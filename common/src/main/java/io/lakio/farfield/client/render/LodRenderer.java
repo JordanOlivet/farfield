@@ -130,6 +130,7 @@ public final class LodRenderer {
     private final BiomeBlends blends = new BiomeBlends(resident, tints);
     /** The sections the last selection draws. */
     private final DrawnSections drawn = new DrawnSections(resident, colors);
+    private final PreviewHandOver handOver = new PreviewHandOver(drawn);
     private final TintBuffers tintBuffers = new TintBuffers();
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
     private final SectionSource source = new SectionSource();
@@ -243,8 +244,6 @@ public final class LodRenderer {
     private int translucentCount;
     private GlBuffer colorBuffer;
     private final LongArrayList evicted = new LongArrayList();
-    /** Chunk columns whose preview fragments are discarded ({@link #handOver}), around the camera. */
-    private GlBuffer previewHidden;
     private GlBuffer indirect;
     /**
      * GPU culling of the far sections (ADR-146): a compute pass does the
@@ -326,6 +325,8 @@ public final class LodRenderer {
     private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
     private final LongOpenHashSet requested = new LongOpenHashSet();
     private final LongOpenHashSet stale = new LongOpenHashSet();
+    /** Whether a section waits for a new mesh, or has one being built. */
+    private final LongPredicate awaitsMesh = key -> stale.contains(key) || requested.contains(key);
     /** Sections written while their first mesh was being built: meshed again once it lands. */
     private final LongOpenHashSet rewrittenWhileMeshing = new LongOpenHashSet();
     /** Wanted sections skipped while the mirror stores their data; selected again once it is stored. */
@@ -951,7 +952,7 @@ public final class LodRenderer {
         tintBuffers.create();
         occlusion.create(slots);
         blends.create(slots);
-        previewHidden = new GlBuffer((long) HIDDEN_SIDE * HIDDEN_SIDE / 8);
+        handOver.create();
         indirect = new GlBuffer(1024L * COMMAND_BYTES);
         // Not cleared: the culling pass reads its candidates below its count, uploaded first, and the draws
         // read the commands it wrote below its counts. A cleared growth took 5.3 ms in one frame.
@@ -1122,7 +1123,7 @@ public final class LodRenderer {
             nextHoleScan = frameStart + HOLE_SCAN_NANOS;
             scanHoles(frameStart, mc.options.getEffectiveRenderDistance());
         }
-        updateHandOver(cam, frameStart);
+        handOver.update(cam, frameStart);
         watchColumns(mc.options.getEffectiveRenderDistance());
         logFill(frameStart, false);
         phase[6] = System.nanoTime();
@@ -1158,7 +1159,7 @@ public final class LodRenderer {
             }
             count++;
             quadsInView += r.quadCount;
-            boolean discards = r.cutout || compiled.nearGame(key) || previewOverHandOver(key);
+            boolean discards = r.cutout || compiled.nearGame(key) || handOver.hides(key);
             discardSections += discards ? 1 : 0;
             addCommands(r, discards ? DISCARD : SOLID, faces);
             // Plants' diagonals face every way and always cut their holes: their own pass,
@@ -2095,119 +2096,6 @@ public final class LodRenderer {
     }
 
     /**
-     * Chunk columns a real mesh just began to draw while the preview showed
-     * them, with the time it came: until the preview's own meshes leave them,
-     * both drew there, and two sea tops blended into a lighter band for the
-     * frame or two the preview took to be meshed again (ADR-100).
-     */
-    private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap handOver =
-            new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
-    /** Of those, the ones the real terrain drew once: hidden from the preview until it leaves them. */
-    private final LongOpenHashSet hidingPreview = new LongOpenHashSet();
-    /** The columns hidden from the preview this frame. */
-    private final LongOpenHashSet hiddenColumns = new LongOpenHashSet();
-    /** Preview sections (level, x, 0, z) over a hidden column: drawn with the discarding shader. */
-    private final LongOpenHashSet previewOverHidden = new LongOpenHashSet();
-    /** The grid of hidden columns the shader reads: this many chunks a side, centered on the camera. */
-    private static final int HIDDEN_SIDE = 256;
-    /** A column is handed over for this long at most: the preview's new meshes come well before. */
-    private static final long HAND_OVER_NANOS = 5_000_000_000L;
-    private final int[] hiddenBits = new int[HIDDEN_SIDE * HIDDEN_SIDE / 32];
-    private int hiddenMinX;
-    private int hiddenMinZ;
-    private boolean hiddenUploaded;
-    /** Columns handed over since the last report, and those still under the preview at the time limit. */
-    private long handedOver;
-    private long handOverExpired;
-
-    /** Notes the chunk columns a real section's new mesh draws that its old one did not. */
-    private void noteHandOver(long key, long[] before, long[] after) {
-        if (after == null) {
-            return;
-        }
-        int side = 2 << LodKey.level(key);
-        int baseX = LodKey.x(key) * side;
-        int baseZ = LodKey.z(key) * side;
-        long now = System.nanoTime();
-        for (int i = 0; i < after.length; i++) {
-            long added = before == null || i >= before.length ? after[i] : after[i] & ~before[i];
-            while (added != 0) {
-                int bit = i * 64 + Long.numberOfTrailingZeros(added);
-                added &= added - 1;
-                int chunkX = baseX + bit % side;
-                int chunkZ = baseZ + bit / side;
-                handOver.putIfAbsent((long) chunkX << 32 | (chunkZ & 0xFFFFFFFFL), now);
-            }
-        }
-    }
-
-    /**
-     * After the selection: a handed-over column is hidden from the preview
-     * in this frame's shader once a drawn real section with quads there
-     * spans the height of the preview's top there (its sea, its ground), and
-     * stays hidden until the preview's meshes no longer draw there (shown
-     * again for a frame, the preview flickered over the real sea). Not
-     * {@link #realReady}: it waits for every section over the column, and the
-     * overlap lasted as long; nor any real quads there: a section under the
-     * sea left holes where the preview's sea was hidden. Render thread.
-     */
-    private void updateHandOver(Vec3 cam, long now) {
-        hiddenColumns.clear();
-        previewOverHidden.clear();
-        var it = handOver.long2LongEntrySet().iterator();
-        while (it.hasNext()) {
-            var e = it.next();
-            long c = e.getLongKey();
-            int chunkX = (int) (c >> 32);
-            int chunkZ = (int) c;
-            long top = drawn.previewTop(chunkX, chunkZ);
-            if (top == Long.MIN_VALUE) {
-                it.remove(); // the preview's new meshes left it, or it never drew there
-                hidingPreview.remove(c);
-                continue;
-            }
-            if (now - e.getLongValue() > HAND_OVER_NANOS) {
-                handOverExpired++;
-                it.remove();
-                hidingPreview.remove(c);
-                continue;
-            }
-            if (hidingPreview.contains(c) || drawn.realCovers(chunkX, chunkZ, (int) (top >> 32), (int) top)) {
-                hidingPreview.add(c);
-                hiddenColumns.add(c);
-                for (int level = 0; level < LodWorld.LEVELS; level++) {
-                    previewOverHidden.add(LodKey.pack(level, chunkX >> (level + 1), 0, chunkZ >> (level + 1)));
-                }
-            }
-        }
-        handedOver += hiddenColumns.size();
-        if (hiddenColumns.isEmpty() && !hiddenUploaded) {
-            return;
-        }
-        hiddenMinX = ((int) Math.floor(cam.x) >> 4) - HIDDEN_SIDE / 2;
-        hiddenMinZ = ((int) Math.floor(cam.z) >> 4) - HIDDEN_SIDE / 2;
-        java.util.Arrays.fill(hiddenBits, 0);
-        LongIterator columns = hiddenColumns.iterator();
-        while (columns.hasNext()) {
-            long c = columns.nextLong();
-            int gx = (int) (c >> 32) - hiddenMinX;
-            int gz = (int) c - hiddenMinZ;
-            if (gx >= 0 && gz >= 0 && gx < HIDDEN_SIDE && gz < HIDDEN_SIDE) {
-                int bit = gz * HIDDEN_SIDE + gx;
-                hiddenBits[bit >> 5] |= 1 << (bit & 31);
-            }
-        }
-        previewHidden.upload(0, hiddenBits);
-        hiddenUploaded = !hiddenColumns.isEmpty();
-    }
-
-    /** A preview section over a hidden column: its fragments there are discarded. */
-    private boolean previewOverHandOver(long key) {
-        return !previewOverHidden.isEmpty() && PreviewLayer.isPreview(key)
-                && previewOverHidden.contains(LodKey.pack(drawLevel(key), LodKey.x(key), 0, LodKey.z(key)));
-    }
-
-    /**
      * With the frame probe on (ADR-099): what draws each chunk column the hole
      * detector watches, this frame, for its flicker watch.
      */
@@ -2263,6 +2151,7 @@ public final class LodRenderer {
             }
         }
         long[] ringCounts = quads.takeRingCounts();
+        long[] handOvers = handOver.takeCounts();
         if (RenderSettings.performanceLogs()) {
             Farfield.LOG.info("LOD renderer: {} sections drawn, {} resident, {} MB of {} MB quads used, {} meshing,"
                             + " {} meshes uploaded and {} freed, {} selections since last line; per frame {} us on the"
@@ -2298,14 +2187,12 @@ public final class LodRenderer {
                     holeMaxNanos / 1_000_000, holeSince.size(), previewLayer.heldReport()
                             + "; " + swapsDone + " preview swaps put in whole, " + swapsTimedOut + " at the "
                             + SWAP_TIMEOUT_NANOS / 1_000_000 + " ms limit, " + swapMaxNanos / 1_000_000 + " ms at most"
-                            + "; preview hidden over " + handedOver + " handed-over column frames, "
-                            + handOverExpired + " columns still under it after " + HAND_OVER_NANOS / 1_000_000_000L + " s");
+                            + "; preview hidden over " + handOvers[0] + " handed-over column frames, "
+                            + handOvers[1] + " columns still under it after " + PreviewHandOver.HAND_OVER_NANOS / 1_000_000_000L + " s");
         } else {
             previewLayer.heldReport();
         }
         maxHoles = 0;
-        handedOver = 0;
-        handOverExpired = 0;
         swapsDone = 0;
         swapsTimedOut = 0;
         swapMaxNanos = 0;
@@ -2802,8 +2689,7 @@ public final class LodRenderer {
                 }
             }
         }
-        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, k -> stale.contains(k) || requested.contains(k)),
-                System.nanoTime());
+        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, awaitsMesh), System.nanoTime());
         if (previewLayer.drainChanges(changedTiles)) {
             selectionDirty = true;
         }
@@ -3045,7 +2931,7 @@ public final class LodRenderer {
             resident.realOctants().put(m.key(), m.octants());
         }
         if (!PreviewLayer.isPreview(m.key())) {
-            noteHandOver(m.key(), r.columns, m.columns());
+            handOver.note(m.key(), r.columns, m.columns());
         }
         r.columns = m.columns();
         long[] oldBorders = r.borders;
@@ -3423,7 +3309,7 @@ public final class LodRenderer {
         glUniform2f(s.depthRange, depthNear, depthFar);
         glUniform1i(s.renderDistance, mc.options.getEffectiveRenderDistance());
         compiled.use(s, selector.forcedLevel() >= 0);
-        glUniform2i(s.hiddenMin, hiddenMinX, hiddenMinZ);
+        handOver.use(s);
         glUniform1i(s.lightmap, LodShader.LIGHTMAP_UNIT);
         glUniform4f(s.fogColor, fogColor[0], fogColor[1], fogColor[2], 1f);
         if (pushedFog || followVanillaFog) {
@@ -3509,7 +3395,7 @@ public final class LodRenderer {
         occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
         blends.bind();
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
+        handOver.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
         GlStateManager._enableDepthTest();
@@ -3596,7 +3482,7 @@ public final class LodRenderer {
         occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
         blends.bind();
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
+        handOver.bind();
         if (packed || dh) {
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         }
