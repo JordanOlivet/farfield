@@ -129,6 +129,7 @@ public final class LodRenderer {
     /** The sections the last selection draws. */
     private final DrawnSections drawn = new DrawnSections(resident, colors);
     private final PreviewHandOver handOver = new PreviewHandOver(drawn);
+    private final StaleSections stale = new StaleSections();
     private final SelectionTrigger reselect = new SelectionTrigger();
     private final TintBuffers tintBuffers = new TintBuffers();
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
@@ -249,15 +250,12 @@ public final class LodRenderer {
     private final AtomicInteger generation = new AtomicInteger();
     private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
     private final LongOpenHashSet requested = new LongOpenHashSet();
-    private final LongOpenHashSet stale = new LongOpenHashSet();
     /** Whether a section waits for a new mesh, or has one being built. */
     private final LongPredicate awaitsMesh = key -> stale.contains(key) || requested.contains(key);
     /** Sections written while their first mesh was being built: meshed again once it lands. */
     private final LongOpenHashSet rewrittenWhileMeshing = new LongOpenHashSet();
     /** Wanted sections skipped while the mirror stores their data; selected again once it is stored. */
     private final LongOpenHashSet waitingStore = new LongOpenHashSet();
-    /** Sections meshed before the looks of their materials were built: meshed again once they are. */
-    private final LongOpenHashSet provisional = new LongOpenHashSet();
     private final ConcurrentLinkedQueue<MeshResult> done = new ConcurrentLinkedQueue<>();
     /** Time the mesher threads spent per job, and in it reading sections, since the last stat line. */
     private final java.util.concurrent.atomic.AtomicLong meshNanos = new java.util.concurrent.atomic.AtomicLong();
@@ -350,36 +348,9 @@ public final class LodRenderer {
      */
     private final double refineRatio = Double.parseDouble(
             System.getProperty("farfield.refineRatio", Double.toString(WantOrder.REFINE_RATIO)));
-    /** Why each section of {@link #stale} waits for a new mesh ({@link MeshJobs}), for the performance logs. */
-    private final it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap staleCauses =
-            new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
-
-    {
-        staleCauses.defaultReturnValue((byte) MeshJobs.OTHER); // marked without a cause (a resource reload)
-    }
-    /**
-     * A real section written again is meshed again once its writes rest this long (ADR-156): a server
-     * generating terrain writes a section once per chunk, and each write meshed it again, 4.2 meshes a
-     * section at a new world's spawn. At most {@link #REAL_REST_MAX_NANOS} after the first write: the
-     * preview holds a chunk 2 s for the real terrain (ADR-154).
-     */
-    private static final long REAL_REST_NANOS = 250_000_000L;
-    private static final long REAL_REST_MAX_NANOS = 1_000_000_000L;
-    /** Per real section resting: its first and its last write since its mesh was last asked. */
-    private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap restFirst =
-            new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
-    private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap restLast =
-            new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
-    /** When the next resting section may be asked: the selection orders the meshes again then; 0 for none. */
-    private long nextRest;
     /** The mesh jobs asked since the last stat line, and since the fill started ({@link #startFill}). */
     private final MeshJobs windowJobs = new MeshJobs();
     private final MeshJobs fillJobs = new MeshJobs();
-    /**
-     * The preview sections whose last build missed a tile ({@link PreviewLayer#builtPartial}): their next mesh
-     * brings coverage. Written by the mesher threads, read by the render thread, under its own lock.
-     */
-    private final LongOpenHashSet previewPartial = new LongOpenHashSet();
     private boolean applying;
     private int applyCursor;
     private long applyTime;
@@ -938,8 +909,7 @@ public final class LodRenderer {
         lastCamZ = cam.z;
         org.joml.Vector3f look = frameLook.set(camera.getLookVector());
         updateDetail(mc, projection);
-        if (nextRest != 0 && System.nanoTime() >= nextRest) {
-            nextRest = 0;
+        if (stale.restOver()) {
             reselect.ask(); // a resting real section may be asked now (ADR-156)
         }
         double distance = source.reach(selectionDistance());
@@ -960,7 +930,7 @@ public final class LodRenderer {
             int n = 0;
             for (long key : resident.keySet()) {
                 if (PreviewLayer.isPreview(key)) {
-                    markStale(key, MeshJobs.OTHER);
+                    stale.mark(key, MeshJobs.OTHER);
                     n++;
                 }
             }
@@ -1206,7 +1176,7 @@ public final class LodRenderer {
             // after the whole background queue; the preview already hides itself for the newer data,
             // so the old copy can leave a hole where the new chunks are (ADR-074).
             if (stream != null && !PreviewLayer.isPreview(key) && stream.needsFetch(source.fold(key))) {
-                markStale(key, MeshJobs.SERVER_NEWER);
+                stale.mark(key, MeshJobs.SERVER_NEWER);
                 applyOutdated++;
             }
             if ((i & 255) == 0 && System.nanoTime() > deadline) {
@@ -1266,14 +1236,14 @@ public final class LodRenderer {
             wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
         }
         long orderNow = System.nanoTime();
-        nextRest = 0;
+        stale.beginRest();
         double showDistance = selector.detail(); // a section shows from this many times its size away
         LongIterator it = stale.iterator();
         while (it.hasNext()) {
             long key = it.nextLong();
             if (!resident.containsKey(key)) {
                 it.remove();
-                staleCauses.remove(key);
+                stale.dropCause(key);
             } else {
                 // One order (ADR-155): a preview section drawn whole and meshed again for finer tiles is a
                 // refinement, counted refineRatio times farther than coverage, so the finer detail follows
@@ -1287,7 +1257,7 @@ public final class LodRenderer {
                 // sections around the player lie at no distance, and their new meshes, one per finer tile
                 // built under them, came before everything: half of a join's first 10 s.
                 boolean preview = PreviewLayer.isPreview(key);
-                if (!preview && resting(key, orderNow)) {
+                if (!preview && stale.resting(key, orderNow)) {
                     continue;
                 }
                 boolean shown = drawn.contains(key);
@@ -1295,7 +1265,7 @@ public final class LodRenderer {
                 if (!shown) {
                     distance = Math.max(distance, showDistance * (LodSection.SIZE << drawLevel(key)));
                 }
-                double ratio = shown && (!preview || partial(key)) ? 1 : refineRatio;
+                double ratio = shown && (!preview || stale.partial(key)) ? 1 : refineRatio;
                 double score = WantOrder.score(distance, view.inView(key, cam) ? 1 : -1, ratio);
                 wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
             }
@@ -1895,14 +1865,6 @@ public final class LodRenderer {
         swaps.clear();
         swapOf.clear();
         stale.clear();
-        staleCauses.clear();
-        restFirst.clear();
-        restLast.clear();
-        nextRest = 0;
-        synchronized (previewPartial) {
-            previewPartial.clear();
-        }
-        provisional.clear();
         source.attach(next == null ? null : Minecraft.getInstance().level);
         drawList.clear();
         wanted.clear();
@@ -1933,53 +1895,15 @@ public final class LodRenderer {
         }
     }
 
-    /** Marks a resident section for a new mesh, with what asked for it ({@link MeshJobs}); the first cause is kept. */
-    private void markStale(long key, int cause) {
-        stale.add(key);
-        staleCauses.putIfAbsent(key, (byte) cause);
-    }
-
-    /** Notes a write of a resident real section: its new mesh waits for its writes to rest (ADR-156). */
-    private void rest(long key, long now) {
-        restFirst.putIfAbsent(key, now);
-        restLast.put(key, now);
-    }
-
-    /**
-     * Whether a real section's writes have not rested yet; then {@link #nextRest}
-     * holds the earliest time one of them will have.
-     */
-    private boolean resting(long key, long now) {
-        long last = restLast.get(key);
-        if (last == 0) {
-            return false;
-        }
-        long until = Math.min(last + REAL_REST_NANOS, restFirst.get(key) + REAL_REST_MAX_NANOS);
-        if (until <= now) {
-            return false;
-        }
-        nextRest = nextRest == 0 ? until : Math.min(nextRest, until);
-        return true;
-    }
-
-    /** Whether a preview section's last build missed a tile: its new mesh brings coverage (ADR-155). */
-    private boolean partial(long key) {
-        synchronized (previewPartial) {
-            return previewPartial.contains(key);
-        }
-    }
-
     private void request(long key) {
         if (requested.size() >= MAX_IN_FLIGHT || !requested.add(key)) {
             return;
         }
         boolean previewKey = PreviewLayer.isPreview(key);
-        restFirst.remove(key);
-        restLast.remove(key);
-        int cause = staleCauses.remove(key);
+        int cause = stale.takeCause(key);
         if (!resident.containsKey(key)) {
             cause = MeshJobs.FIRST;
-        } else if (cause == MeshJobs.TILE_REFINED && partial(key)) {
+        } else if (cause == MeshJobs.TILE_REFINED && stale.partial(key)) {
             cause = MeshJobs.TILE_COVERAGE;
         }
         windowJobs.asked(cause, previewKey, drawLevel(key));
@@ -1996,13 +1920,7 @@ public final class LodRenderer {
                 LodSection section = previewKey ? previewLayer.build(w, key) : readSection(w, key);
                 if (previewKey) {
                     boolean missed = previewLayer.builtPartial(); // before the mesh reads its neighbors' layers
-                    synchronized (previewPartial) {
-                        if (missed) {
-                            previewPartial.add(key);
-                        } else {
-                            previewPartial.remove(key);
-                        }
-                    }
+                    stale.builtPartial(key, missed);
                 }
                 result = section == null ? MeshResult.empty(gen, key) : mesh(w, gen, key, section);
             } catch (IOException | RuntimeException e) {
@@ -2259,7 +2177,7 @@ public final class LodRenderer {
             Resident r = resident.get(neighbor);
             // The neighbor sees this section in the opposite direction.
             if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
-                markStale(neighbor, MeshJobs.BORDER_CHANGED);
+                stale.mark(neighbor, MeshJobs.BORDER_CHANGED);
                 reselect.ask();
             }
         }
@@ -2297,8 +2215,8 @@ public final class LodRenderer {
         while ((key = source.pollWritten(cam.x, cam.z)) != null) {
             reselect.ask();
             if (resident.containsKey(key.longValue())) {
-                markStale(key.longValue(), MeshJobs.REAL_WRITTEN);
-                rest(key.longValue(), restNow);
+                stale.mark(key.longValue(), MeshJobs.REAL_WRITTEN);
+                stale.rest(key.longValue(), restNow);
                 previewLayer.realWritten(key);
                 // Its neighbors are meshed again once its own new mesh shows its borders changed
                 // (restaleNeighbors): most rewrites at the generation front leave them as they were.
@@ -2325,7 +2243,7 @@ public final class LodRenderer {
                 Resident r = resident.get(neighbor);
                 // The neighbor sees this section in the opposite direction.
                 if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
-                    markStale(neighbor, MeshJobs.WRITE_NEIGHBOR);
+                    stale.mark(neighbor, MeshJobs.WRITE_NEIGHBOR);
                 }
             }
         }
@@ -2342,7 +2260,7 @@ public final class LodRenderer {
             while (keys.hasNext()) {
                 long k = keys.nextLong();
                 if (previewLayer.touched(k, changedTiles)) {
-                    markStale(k, MeshJobs.TILE_REFINED);
+                    stale.mark(k, MeshJobs.TILE_REFINED);
                     if (drawn.contains(k)) {
                         joinSwap(swap, k, now); // their new meshes go in together (ADR-092)
                     }
@@ -2536,7 +2454,7 @@ public final class LodRenderer {
             start = allocateQuads(m.quads().length);
             if (start < 0) {
                 if (resident.containsKey(m.key())) {
-                    markStale(m.key(), MeshJobs.OTHER); // keeps its old mesh, meshed again later
+                    stale.mark(m.key(), MeshJobs.OTHER); // keeps its old mesh, meshed again later
                 }
                 return 0;
             }
@@ -2547,7 +2465,7 @@ public final class LodRenderer {
             FrameProbe.note(DrawnSections.probeName(m.key()) + (fresh ? "new" : "") + (drawn.contains(m.key()) ? "d" : "") + "q" + m.quads().length);
         }
         if (rewrittenMeanwhile) {
-            markStale(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
+            stale.mark(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
             reselect.ask();
         }
         if (r == null) {
@@ -2584,11 +2502,7 @@ public final class LodRenderer {
         r.maxMaterial = m.maxMaterial();
         r.materials = m.materials();
         r.looksVersion = -1;
-        if (m.provisional()) {
-            provisional.add(m.key());
-        } else {
-            provisional.remove(m.key());
-        }
+        stale.meshed(m.key(), m.provisional());
         occlusion.upload(r, m.occupancy());
         if (m.biomeColumns() != null) {
             blends.upload(r, m.biomeColumns());
@@ -2648,14 +2562,7 @@ public final class LodRenderer {
             return;
         }
         evicted.add(key);
-        staleCauses.remove(key);
-        restFirst.remove(key);
-        restLast.remove(key);
-        if (PreviewLayer.isPreview(key)) {
-            synchronized (previewPartial) {
-                previewPartial.remove(key);
-            }
-        }
+        stale.evicted(key);
         if (r.quadCount > 0) {
             quads.release(r.start, r.quadCount);
         }
@@ -2764,20 +2671,8 @@ public final class LodRenderer {
             lastLooksAppend = now;
             appendLooks(colors.cache());
         }
-        if (first >= 0 && !provisional.isEmpty()) {
-            // Meshed with guessed flags for materials without their look: meshed again once they have one.
-            LongIterator it = provisional.iterator();
-            while (it.hasNext()) {
-                long k = it.nextLong();
-                Resident r = resident.get(k);
-                if (r == null || r.looksReady(colors)) {
-                    if (r != null) {
-                        markStale(k, MeshJobs.LOOKS);
-                    }
-                    it.remove();
-                    reselect.ask();
-                }
-            }
+        if (first >= 0 && stale.looksBuilt(resident, colors)) {
+            reselect.ask();
         }
         if (first >= 0) {
             int stride = MaterialColors.STRIDE;
