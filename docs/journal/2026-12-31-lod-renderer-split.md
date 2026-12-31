@@ -58,9 +58,19 @@ The captures (pixels that differ by more than 16 of 255): in the still view 1.49
 
 One error line, in the first game after the split, as the world closed: `LOD maintenance of minecraft:overworld failed`, a `RejectedExecutionException` from `LodWorld.buildAll`, whose executor was already shutting down. This branch changes nothing in `core` nor in the server's code, and the line did not come back in the second game. Not looked into further.
 
+## Dimensions and a shader pack
+
+Fabric 1.21.1, the test world, 854x480, `abcd1a5b`; no error line from Farfield in either game.
+
+- Overworld, Nether, End, back to the same spot of the overworld: 611 sections drawn and 1,925 resident before and after, no hole left, the two captures 0.22 % apart. The Nether and the End log open holes, as games before the split did (at most 2,920 columns).
+- Complementary Reimagined 5.9.3 with Iris 1.8.8 and Sodium 0.6.13, on, off, on again, off again: the programs are built both times, the framebuffers complete, the two captures with the pack 0.08 % apart, the two without 0.00 %.
+- The same scene on the code before the split: 611 sections drawn against 612, captures 1.20 to 1.65 % apart. The difference is in the ground the game generated: at its largest spot, old code and new code agree in one game (0.00 %) where two games of the new code differ (14 %).
+
+Seen on the way, in the old code as in the new one: with Sodium and no pack, the game's frozen sea is darker than the LODs' and draws a stepped edge where they meet. Not looked into here.
+
 ## Not verified
 
-- A switch to another world or dimension, and leaving to the title then joining again: read by the reviews, not run.
-- A shader pack, whose draws take another path (`PackPrograms`, the late translucent pass).
+- Leaving to the title and joining again: read by the reviews, not run (the test harness cannot leave a world).
 - The other loaders and Minecraft versions in a game: compiled only.
 - A client on a server.
+- A pack through the Distant Horizons contract, and the other packs.
