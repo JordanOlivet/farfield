@@ -210,9 +210,6 @@ public final class LodRenderer {
      */
     private static final long LOOKS_BACKLOG_BUDGET_NANOS = 6_000_000L;
     private static final long LOOKS_FRAME_NANOS = 1_000_000_000L / 60;
-    private static final int TIMER_SLOTS = 4;
-    /** GPU timestamps per frame: start, then after the pre-pass, opaque, plant and translucent passes. */
-    private static final int TIMESTAMPS = 5;
     private static final int[][] STEP = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
     /** An indexed indirect command: count, instances, first index, base vertex, base instance (the slot). */
     private static final int COMMAND_INTS = 5;
@@ -428,18 +425,6 @@ public final class LodRenderer {
     /** The LODs' depth range of this frame, set at {@link #beginLevel} (ADR-140). */
     private float depthNear = 8f;
     private float depthFar = 2f * RenderConfig.DEFAULT_DRAW_DISTANCE;
-    /** Per slot: before the passes, after the depth pre-pass, after the opaque pass, at the end. */
-    private final int[] timerQueries = new int[TIMER_SLOTS * TIMESTAMPS];
-    private final boolean[] timerPending = new boolean[TIMER_SLOTS];
-    private int timerSlot;
-    /**
-     * Per slot: before and after the translucent LODs under a shader pack,
-     * drawn later in the frame (Iris's translucent stage), so outside the
-     * span of {@link #timerQueries}; added to the translucent pass's time.
-     */
-    private final int[] packTranslucentQueries = new int[TIMER_SLOTS * 2];
-    private final boolean[] packTranslucentPending = new boolean[TIMER_SLOTS];
-    private int packTranslucentSlot;
 
     private LodWorld world;
     /** On a server with Farfield, the streaming that fills {@link #world} (ADR-068); else null. */
@@ -793,9 +778,6 @@ public final class LodRenderer {
     /** The steps of the longest LOD frame since the last stat line. */
     private String worstFrame = "";
     private long timedFrames;
-    /** GPU time of the depth pre-pass, the opaque pass and the translucent pass. */
-    private final long[] gpuPassNanos = new long[TIMESTAMPS - 1];
-    private long gpuFrames;
     private int selections;
     private int meshesUploaded;
     private int meshesEvicted;
@@ -1099,8 +1081,7 @@ public final class LodRenderer {
             pendingPackReload = false;
             Minecraft.getInstance().execute(packLink::reloadPack);
         }
-        glGenQueries(timerQueries);
-        glGenQueries(packTranslucentQueries);
+        timers.create();
         startQuads = rememberedQuads();
         startedNanos = System.nanoTime();
         quads = new GlBuffer(startQuads * 8, false);
@@ -1372,7 +1353,7 @@ public final class LodRenderer {
         long frameStart = System.nanoTime();
         RenderSettings.resize(meshers, RenderSettings.effectiveThreads(RenderSettings.meshThreads()), "LOD mesher");
         frame++;
-        readGpuTimers();
+        timers.read();
         int uploadedBefore = meshesUploaded;
         long growBefore = GlBuffer.growNanos;
         uploadQuadsNanos = 0;
@@ -1919,6 +1900,7 @@ public final class LodRenderer {
     }
 
     private final ViewFrustum view = new ViewFrustum();
+    private final GpuTimers timers = new GpuTimers();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
 
     /** This frame's end of a selection's apply, and its ordering and hand-off parts (worst-frame line). */
@@ -2784,11 +2766,11 @@ public final class LodRenderer {
                     count, resident.size(),
                     arena.used() * 8 >> 20, arena.capacity() * 8 >> 20, requested.size(), meshesUploaded, meshesEvicted,
                     selections, frameNanos / 1000 / Math.max(1, timedFrames),
-                    (gpuPassNanos[0] + gpuPassNanos[1] + gpuPassNanos[2] + gpuPassNanos[3]) / 1000 / Math.max(1, gpuFrames),
-                    RenderSettings.depthPrepass() ? gpuPassNanos[0] / 1000 / Math.max(1, gpuFrames) + " us" : "off",
-                    gpuPassNanos[1] / 1000 / Math.max(1, gpuFrames),
-                    RenderSettings.drawPlants() ? gpuPassNanos[2] / 1000 / Math.max(1, gpuFrames) : "off",
-                    gpuPassNanos[3] / 1000 / Math.max(1, gpuFrames),
+                    timers.totalMicros(),
+                    RenderSettings.depthPrepass() ? timers.passMicros(0) + " us" : "off",
+                    timers.passMicros(1),
+                    RenderSettings.drawPlants() ? timers.passMicros(2) : "off",
+                    timers.passMicros(3),
                     quadsSubmitted / Math.max(1, timedFrames), quadsInView / Math.max(1, timedFrames),
                     plantQuadsSubmitted / Math.max(1, timedFrames),
                     discardSections / Math.max(1, timedFrames), leftToGame / Math.max(1, timedFrames), timedFrames,
@@ -2842,8 +2824,7 @@ public final class LodRenderer {
         maxFrameGapNanos = 0;
         longFrames = 0;
         timedFrames = 0;
-        java.util.Arrays.fill(gpuPassNanos, 0);
-        gpuFrames = 0;
+        timers.reset();
         selections = 0;
         meshesUploaded = 0;
         meshesEvicted = 0;
@@ -4304,34 +4285,6 @@ public final class LodRenderer {
         return GlCompat.lightmapTexture(mc);
     }
 
-    /** Reads the GPU timestamps of earlier frames that are ready, without waiting. */
-    private void readGpuTimers() {
-        for (int slot = 0; slot < TIMER_SLOTS; slot++) {
-            int base = slot * TIMESTAMPS;
-            if (!timerPending[slot]
-                    || glGetQueryObjecti(timerQueries[base + TIMESTAMPS - 1], GL_QUERY_RESULT_AVAILABLE) == GL_FALSE) {
-                continue;
-            }
-            long previous = glGetQueryObjectui64(timerQueries[base], GL_QUERY_RESULT);
-            for (int i = 1; i < TIMESTAMPS; i++) {
-                long t = glGetQueryObjectui64(timerQueries[base + i], GL_QUERY_RESULT);
-                gpuPassNanos[i - 1] += t - previous;
-                previous = t;
-            }
-            gpuFrames++;
-            timerPending[slot] = false;
-        }
-        for (int slot = 0; slot < TIMER_SLOTS; slot++) {
-            if (!packTranslucentPending[slot]
-                    || glGetQueryObjecti(packTranslucentQueries[slot * 2 + 1], GL_QUERY_RESULT_AVAILABLE) == GL_FALSE) {
-                continue;
-            }
-            gpuPassNanos[3] += glGetQueryObjectui64(packTranslucentQueries[slot * 2 + 1], GL_QUERY_RESULT)
-                    - glGetQueryObjectui64(packTranslucentQueries[slot * 2], GL_QUERY_RESULT);
-            packTranslucentPending[slot] = false;
-        }
-    }
-
     /** Binds a program variant and sets its uniforms for this frame ({@link #viewProj} set). */
     /** The ambient occlusion state last logged: -1 none yet, 0 off, 1 on. */
     private int loggedOcclusion = -1;
@@ -4501,21 +4454,13 @@ public final class LodRenderer {
             GlStateManager._enableCull();
         }
         GlStateManager._colorMask(true, true, true, true);
-        int slot = packTranslucentSlot;
-        boolean timed = RenderSettings.performanceLogs() && !packTranslucentPending[slot];
-        if (timed) {
-            glQueryCounter(packTranslucentQueries[slot * 2], GL_TIMESTAMP);
-        }
+        boolean timed = timers.beginPackTranslucent();
         use(translucentShader, translucentCam, mc, true);
         glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, translucentOffset, translucentCount, 0);
         if (dh) {
             GlStateManager._enableCull();
         }
-        if (timed) {
-            glQueryCounter(packTranslucentQueries[slot * 2 + 1], GL_TIMESTAMP);
-            packTranslucentPending[slot] = true;
-            packTranslucentSlot = (slot + 1) % TIMER_SLOTS;
-        }
+        timers.endPackTranslucent(timed);
 
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
         GlStateManager._glBindVertexArray(0);
@@ -4566,13 +4511,7 @@ public final class LodRenderer {
             updatePackIds();
         }
 
-        // Timestamps rather than a time-elapsed query: the game may have one open.
-        int slot = timerSlot;
-        // Only for the stat line: no queries with the performance logs off.
-        boolean timed = RenderSettings.performanceLogs() && !timerPending[slot];
-        if (timed) {
-            glQueryCounter(timerQueries[slot * TIMESTAMPS], GL_TIMESTAMP);
-        }
+        boolean timed = timers.begin();
 
         int previousUnit = GlCompat.activeTexture();
         GlStateManager._activeTexture(GL_TEXTURE0 + ATLAS_UNIT);
@@ -4636,9 +4575,7 @@ public final class LodRenderer {
             }
             GlStateManager._colorMask(true, true, true, true);
         }
-        if (timed) {
-            glQueryCounter(timerQueries[slot * TIMESTAMPS + 1], GL_TIMESTAMP);
-        }
+        timers.stamp(timed, 1);
         if (opaqueDraws > 0 || culled) {
             use(shaded, cam, mc, false);
             if (prepass) {
@@ -4653,9 +4590,7 @@ public final class LodRenderer {
             GlStateManager._depthFunc(GL_LEQUAL);
             GlStateManager._depthMask(true);
         }
-        if (timed) {
-            glQueryCounter(timerQueries[slot * TIMESTAMPS + 2], GL_TIMESTAMP);
-        }
+        timers.stamp(timed, 2);
         // Under DH's contract plants are left out: without their texture to cut, each would be a solid rectangle.
         if ((plantDraws > 0 || culled && RenderSettings.drawPlants()) && !dh) {
             // Plants: once, depth-tested against the opaque faces and writing their own,
@@ -4666,9 +4601,7 @@ public final class LodRenderer {
             }
             drawCulled(2);
         }
-        if (timed) {
-            glQueryCounter(timerQueries[slot * TIMESTAMPS + 3], GL_TIMESTAMP);
-        }
+        timers.stamp(timed, 3);
         // Under a shader pack, translucent LODs wait for voxy_translucent (C.1b).
         if (translucentDraws > 0 && RenderSettings.drawTranslucent() && !packed && !dh) {
             use(shaded, cam, mc, true);
@@ -4681,11 +4614,7 @@ public final class LodRenderer {
             GlStateManager._disableBlend();
         }
 
-        if (timed) {
-            glQueryCounter(timerQueries[slot * TIMESTAMPS + 4], GL_TIMESTAMP);
-            timerPending[slot] = true;
-            timerSlot = (slot + 1) % TIMER_SLOTS;
-        }
+        timers.end(timed);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
         GlStateManager._glBindVertexArray(0);
         GlCompat.endLodDepth();
