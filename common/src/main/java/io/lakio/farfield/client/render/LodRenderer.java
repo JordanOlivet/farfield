@@ -134,15 +134,9 @@ public final class LodRenderer {
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
     /** The mapped ring the quads go through (ADR-149): a frame's uploads, three frames in flight, and room. */
     private static final long UPLOAD_RING_BYTES = 64L << 20;
-    private static final long INITIAL_QUADS = 8L << 20;
-    /** The quad buffer's size reached in the last session, its start in this one (ADR-144). */
-    private static final String QUADS_FILE = "farfield-quad-buffer.txt";
     /** The quad buffer's start, and its floor when compacted for the first minute (the first view loading). */
-    private long startQuads = INITIAL_QUADS;
+    private long startQuads = RememberedSizes.INITIAL_QUADS;
     private long startedNanos;
-    /** Section slots the last session reached, a power of two (ADR-144); kept as this one passes them. */
-    private static int rememberedSlots;
-    private static final long MAX_QUADS = 128L << 20;
     /** The quad buffer is compacted down after staying at most a quarter used this long (a spyglass zoom grows it). */
     private static final long SHRINK_AFTER_NANOS = 10_000_000_000L;
     private static final int SECTION_BYTES = 32;
@@ -1032,7 +1026,8 @@ public final class LodRenderer {
         compiled.create();
         pack.create();
         timers.create();
-        startQuads = rememberedQuads();
+        remembered.read();
+        startQuads = remembered.quads();
         startedNanos = System.nanoTime();
         quads = new GlBuffer(startQuads * 8, false);
         if (!Boolean.getBoolean("farfield.directUploads")) {
@@ -1046,7 +1041,7 @@ public final class LodRenderer {
         }
         arena = new RangeAllocator(startQuads);
         // The per-slot buffers at the slots the last session used (ADR-144): each doubling is a copy.
-        long slots = Math.max(1024, rememberedSlots);
+        long slots = remembered.slots();
         sectionInfo = new GlBuffer(Math.max(4096, slots) * SECTION_BYTES);
         colorBuffer = new GlBuffer(4096L * MaterialColors.STRIDE * 4);
         tintBuffers.create();
@@ -1681,6 +1676,7 @@ public final class LodRenderer {
     }
 
     private final ViewFrustum view = new ViewFrustum();
+    private final RememberedSizes remembered = new RememberedSizes();
     private final PackPrograms pack = new PackPrograms();
     private final GpuTimers timers = new GpuTimers();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
@@ -3453,7 +3449,7 @@ public final class LodRenderer {
     private boolean growArena(long needed) {
         long capacity = arena.capacity();
         long target = Math.max(capacity * 2, capacity + needed);
-        if (target > MAX_QUADS) {
+        if (target > RememberedSizes.MAX_QUADS) {
             return false;
         }
         long start = System.nanoTime();
@@ -3461,42 +3457,8 @@ public final class LodRenderer {
         arena.grow(target);
         Farfield.LOG.info("LOD quad buffer grown to {} MB in {} ms", target * 8 >> 20,
                 (System.nanoTime() - start) / 1_000_000);
-        rememberQuads(target);
+        remembered.quads(target);
         return true;
-    }
-
-    /**
-     * The quad buffer's start: the size the last session grew it to (ADR-144),
-     * so a view that needs 256 MB does not stall on two growths, each a copy of
-     * the whole buffer (89 and 178 ms frames while the first view loaded).
-     */
-    private static long rememberedQuads() {
-        try {
-            java.nio.file.Path file = Services.PLATFORM.getConfigDir().resolve(QUADS_FILE);
-            if (java.nio.file.Files.exists(file)) {
-                String[] parts = java.nio.file.Files.readString(file).trim().split("\\s+");
-                long mb = Long.parseLong(parts[0]);
-                if (parts.length > 1) {
-                    rememberedSlots = Math.max(0, Math.min(1 << 20, Integer.parseInt(parts[1])));
-                }
-                long quads = Math.max(INITIAL_QUADS, Math.min(MAX_QUADS, (mb << 20) / 8));
-                Farfield.LOG.info("LOD quad buffer starts at {} MB and {} section slots, what the last session needed",
-                        quads * 8 >> 20, Math.max(1024, rememberedSlots));
-                return quads;
-            }
-        } catch (java.io.IOException | RuntimeException e) {
-            // A missing or unreadable file starts small, as before.
-        }
-        return INITIAL_QUADS;
-    }
-
-    private static void rememberQuads(long quads) {
-        try {
-            java.nio.file.Files.writeString(Services.PLATFORM.getConfigDir().resolve(QUADS_FILE),
-                    (quads * 8 >> 20) + " " + rememberedSlots);
-        } catch (java.io.IOException | RuntimeException e) {
-            // The next session grows again.
-        }
     }
 
     /**
@@ -3512,7 +3474,7 @@ public final class LodRenderer {
         long used = arena.used();
         // The remembered start holds while the first view loads (still mostly empty), then the buffer may go
         // down to fit a smaller view, and that size is remembered instead.
-        long floor = now - startedNanos < 60_000_000_000L ? startQuads : INITIAL_QUADS;
+        long floor = now - startedNanos < 60_000_000_000L ? startQuads : RememberedSizes.INITIAL_QUADS;
         long target = RangeAllocator.shrunkCapacity(capacity, used, floor);
         if (target < 0) {
             arenaLowSince = -1;
@@ -3548,7 +3510,7 @@ public final class LodRenderer {
         arena = packed;
         Farfield.LOG.info("LOD quad buffer shrunk from {} to {} MB ({} MB used, {} sections moved)",
                 capacity * 8 >> 20, target * 8 >> 20, used * 8 >> 20, moved);
-        rememberQuads(arena.capacity());
+        remembered.quads(arena.capacity());
     }
 
     private int allocateSlot() {
@@ -3560,11 +3522,7 @@ public final class LodRenderer {
             slotKeys = java.util.Arrays.copyOf(slotKeys, slotKeys.length * 2);
             slotLastUsed = java.util.Arrays.copyOf(slotLastUsed, slotLastUsed.length * 2);
         }
-        if (slotCount > rememberedSlots) {
-            // The per-slot buffers double past a power of two: the next session starts at the one reached.
-            rememberedSlots = Integer.highestOneBit(slotCount - 1) << 1;
-            rememberQuads(arena.capacity());
-        }
+        remembered.slotsUsed(slotCount);
         long needed = (long) slotCount * SECTION_BYTES;
         if (needed > sectionInfo.size()) {
             sectionInfo.grow(sectionInfo.size() * 2, sectionInfo.size());
