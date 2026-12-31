@@ -198,7 +198,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [185](185-the-common-process-rules.md) | The common process rules: one file per decision, a journal, a status file | 2026-12-02 | active, amended by 187 |
 | [186](186-the-check.md) | The check: the engine's tests, a file size ratchet, the ADR numbers | 2026-12-02 | active, amended by 187, 188 |
 | [187](187-no-layout-formatter.md) | No layout formatter: a white space hygiene check | 2026-12-03 | active |
-| [188](188-static-analysis.md) | Static analysis: Error Prone and ruff, a short list of rules | 2026-12-03 | active |
+| [188](188-static-analysis.md) | Static analysis: Error Prone and ruff, a short list of rules | 2026-12-03 | active, amended by 203 |
 | [189](189-sodiums-section-grow-read-from-its-bytecode.md) | Sodium's section grow read from its bytecode | 2026-12-06 | active |
 | [190](190-the-server-dictates-dimensions-left-alone.md) | The server dictates the dimensions left alone: a refusal that names the dimension | 2026-12-06 | active |
 | [191](191-a-world-that-wraps-around-two-frames.md) | A world that wraps around: the game's frame and the world's | 2026-12-08 | active |
@@ -213,3 +213,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [200](200-a-generators-own-surface-step-lays-the-previews-ground.md) | A generator's own surface step lays the preview's ground | 2026-12-27 | active |
 | [201](201-the-sea-of-a-generator-read-from-its-water.md) | The sea of a generator read from its water | 2026-12-27 | active |
 | [202](202-the-far-tiles-ask-copies-of-a-mods-generator.md) | The far tiles ask copies of a mod's generator | 2026-12-28 | active |
+| [203](203-dead-code-fails-the-check.md) | Dead code fails the check | 2026-12-31 | active |

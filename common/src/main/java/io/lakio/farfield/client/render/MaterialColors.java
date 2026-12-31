@@ -668,7 +668,7 @@ final class MaterialColors {
 
     /** {@code fluid}: the block has no model of its own, a fluid's tint comes first (26.1 on). */
     private void probeTint(BlockColors blockColors, BlockState state, int tintIndex, BiomeTints tints,
-                           Biome probeBiome, boolean fluid) {
+                           Biome probeBiome, @SuppressWarnings("UnusedVariable") boolean fluid) { // read from 26.1 on
         tintKind = -1;
         int color;
         try {
