@@ -1,7 +1,7 @@
 # Files over 600 lines, with their size. A listed file never grows and this
 # list only shrinks: `ratchet sizes --update` lowers and removes entries, nothing raises one.
-1879 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
 1779 core/src/test/java/io/lakio/farfield/core/preview/PreviewTest.java
+1775 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
 1690 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
 1656 core/src/main/java/io/lakio/farfield/core/preview/PreviewVoxels.java
 1533 common/src/main/java/io/lakio/farfield/client/render/PreviewLayer.java

@@ -28,7 +28,6 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
-import java.util.Map;
 import java.util.function.LongConsumer;
 import java.util.function.LongPredicate;
 
@@ -120,6 +119,8 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final MeshSwaps swaps = new MeshSwaps(quads, stale, requests);
     private final MeshUploads uploads = new MeshUploads(quads, resident, occlusion, blends, drawn, handOver, stale, reselect,
             fill, requests, swaps);
+    private final SectionRewrites rewrites = new SectionRewrites(source, previewLayer, resident, drawn, stale, reselect,
+            requests, swaps);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -190,8 +191,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private StreamClient stream;
     private int streamGeneration;
     private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
-    /** Wanted sections skipped while the mirror stores their data; selected again once it is stored. */
-    private final LongOpenHashSet waitingStore = new LongOpenHashSet();
 
     // Cached selection and per-frame scratch, reused to keep steady frames allocation-free.
     private final LongArrayList drawList = new LongArrayList();
@@ -205,12 +204,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private int wantCursor;
     /** The noise preview setting the last selection ran with. */
     private boolean selectedPreview;
-    /** The preview light setting the resident preview meshes were built with (ADR-117). */
-    private boolean meshedPreviewLight = RenderSettings.previewLight();
-    /** The kinds of features the resident preview meshes were built with (plan item D.3). */
-    private int meshedPreviewFeatures = RenderSettings.previewFeatures();
-    /** Preview tiles changed since the last frame, with the chunks whose sections must be meshed again. */
-    private final Map<Long, int[]> changedTiles = new java.util.HashMap<>();
     /** Most sections a selection drew coarser than wanted since the last stat line. */
     private int maxFallbacks;
     /** Sections a selection split at most since the last report although too coarse to stand in (ADR-150). */
@@ -713,7 +706,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         finishHandOffNanos = 0;
         blends.update();
         phase[0] = System.nanoTime();
-        applyRewrites(camera.getPosition());
+        rewrites.apply(camera.getPosition(), stream);
         phase[1] = System.nanoTime();
         uploads.uploadMeshes();
         quads.endFrame();
@@ -738,29 +731,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (source.previewShown() != selectedPreview) {
             reselect.ask();
         }
-        if (RenderSettings.previewLight() != meshedPreviewLight
-                || RenderSettings.previewFeatures() != meshedPreviewFeatures) {
-            // The preview's light and features are in its sections: mesh them again, the old meshes
-            // drawn meanwhile.
-            boolean light = RenderSettings.previewLight() != meshedPreviewLight;
-            meshedPreviewLight = RenderSettings.previewLight();
-            meshedPreviewFeatures = RenderSettings.previewFeatures();
-            int n = 0;
-            for (long key : resident.keySet()) {
-                if (PreviewLayer.isPreview(key)) {
-                    stale.mark(key, MeshJobs.OTHER);
-                    n++;
-                }
-            }
-            reselect.ask();
-            if (light) {
-                Farfield.LOG.info("LOD preview light switched {}: {} preview sections meshed again",
-                        meshedPreviewLight ? "on" : "off", n);
-            } else {
-                Farfield.LOG.info("LOD preview features now {}: {} preview sections meshed again",
-                        PreviewLayer.featuresText(meshedPreviewFeatures), n);
-            }
-        }
+        rewrites.followPreviewSettings();
         view.update(viewRotation, projection, fog.selectionDistance(), drawnExtent);
         if (stream != null) {
             stream.askRegions(); // the regions the selection's thread wanted an index of (ADR-147)
@@ -1253,7 +1224,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             if (stream != null && stream.storing(source.fold(key))) {
                 // Its version is held, its data not stored yet: a mesh now reads the old data, then
                 // waits stale for a second one, the preview held over it (ADR-086). Asked once stored.
-                waitingStore.add(key);
+                rewrites.waitForStore(key);
                 continue;
             }
             if (stale.remove(key) || !resident.containsKey(key)) {
@@ -1478,7 +1449,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         resident.clear();
         blends.clear();
-        waitingStore.clear();
+        rewrites.clear();
         swaps.clear();
         stale.clear();
         source.attach(next == null ? null : Minecraft.getInstance().level);
@@ -1506,81 +1477,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 Farfield.LOG.info("LOD refinement ratio: {} (farfield.refineRatio)", refineRatio);
             }
             fill.start(System.nanoTime(), "joining");
-        }
-    }
-
-    /**
-     * Sections the store wrote: they exist now (the selection must run again,
-     * it may descend further), and resident ones are meshed again; the old
-     * mesh is drawn until the new one arrives. A section whose mesh is being
-     * built waits for that job, which may have read the old data.
-     */
-    private void applyRewrites(Vec3 cam) {
-        int staleBefore = stale.size();
-        if (!waitingStore.isEmpty()) {
-            // Polled, not taken from the write's notice: that comes before the writer counts it done.
-            LongIterator waiting = waitingStore.iterator();
-            while (waiting.hasNext()) {
-                if (stream == null || !stream.storing(source.fold(waiting.nextLong()))) {
-                    waiting.remove();
-                    reselect.ask();
-                }
-            }
-        }
-        Long key;
-        long restNow = System.nanoTime();
-        while ((key = source.pollWritten(cam.x, cam.z)) != null) {
-            reselect.ask();
-            if (resident.containsKey(key.longValue())) {
-                stale.mark(key.longValue(), MeshJobs.REAL_WRITTEN);
-                stale.rest(key.longValue(), restNow);
-                previewLayer.realWritten(key);
-                // Its neighbors are meshed again once its own new mesh shows its borders changed
-                // (restaleNeighbors): most rewrites at the generation front leave them as they were.
-                continue;
-            }
-            requests.written(key.longValue());
-            previewLayer.realWritten(key);
-            // Translucent faces of the neighbors were culled against the old data, and faces on
-            // the shared border took their light from it, or full light while it was missing
-            // (white sea floors along section borders until the neighbor itself changed).
-            long k = key;
-            for (int d = 0; d < 6; d++) {
-                int y = LodKey.y(k) + SectionMesher.STEP[d][1];
-                if (y < LodKey.Y_MIN || y > LodKey.Y_MAX) {
-                    continue;
-                }
-                long neighbor = LodKey.pack(LodKey.level(k), LodKey.x(k) + SectionMesher.STEP[d][0], y, LodKey.z(k) + SectionMesher.STEP[d][2]);
-                Resident r = resident.get(neighbor);
-                // The neighbor sees this section in the opposite direction.
-                if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
-                    stale.mark(neighbor, MeshJobs.WRITE_NEIGHBOR);
-                }
-            }
-        }
-        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, requests.awaitsMesh), System.nanoTime());
-        if (previewLayer.drainChanges(changedTiles)) {
-            reselect.ask();
-        }
-        if (!changedTiles.isEmpty() || previewLayer.coarseChanged()) {
-            long swap = swaps.begin();
-            long now = System.nanoTime();
-            previewLayer.prepareTouched(changedTiles);
-            // The preview's residents only: the real ones were walked too, then left by the test.
-            LongIterator keys = resident.previewKeys().iterator();
-            while (keys.hasNext()) {
-                long k = keys.nextLong();
-                if (previewLayer.touched(k, changedTiles)) {
-                    stale.mark(k, MeshJobs.TILE_REFINED);
-                    if (drawn.contains(k)) {
-                        swaps.join(swap, k, now); // their new meshes go in together (ADR-092)
-                    }
-                }
-            }
-            changedTiles.clear();
-        }
-        if (stale.size() != staleBefore) {
-            reselect.ask(); // the selection orders stale sections with the wanted ones
         }
     }
 
