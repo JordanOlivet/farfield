@@ -1342,9 +1342,9 @@ class PreviewTest {
         assertEquals(AIR, noOthers.material(30, 6, 20), "the boulder's snow goes with it");
         // A light source goes with the run holding it; one in no run stays.
         PreviewVoxels.Shown noTreesShown = new PreviewVoxels.Shown(false, true, true, tree, cover);
-        assertFalse(PreviewVoxels.lightShown(t, 0, 0, 10, 77, 20, noTreesShown), "in the leaves");
-        assertTrue(PreviewVoxels.lightShown(t, 0, 0, 30, 67, 20, noTreesShown), "in the boulder");
-        assertTrue(PreviewVoxels.lightShown(t, 0, 0, 100, 60, 100, noTreesShown), "in no run");
+        assertFalse(PreviewLight.lightShown(t, 0, 0, 10, 77, 20, noTreesShown), "in the leaves");
+        assertTrue(PreviewLight.lightShown(t, 0, 0, 30, 67, 20, noTreesShown), "in the boulder");
+        assertTrue(PreviewLight.lightShown(t, 0, 0, 100, 60, 100, noTreesShown), "in no run");
     }
 
     @Test
