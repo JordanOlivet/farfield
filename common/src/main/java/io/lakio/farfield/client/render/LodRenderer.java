@@ -165,14 +165,6 @@ public final class LodRenderer {
      * 4 million blocks.
      */
     private static final float DEPTH_RATIO = 1 << 20;
-    /**
-     * The LOD distance under a shader pack (ADR-141): Photon rebuilds a
-     * combined depth from the game's near plane (0.05) to the LODs' extent;
-     * in float it reaches 1 past about 800,000 blocks, and its frames came
-     * out black from 1,048,576 blocks (fine at 262,144, Fabric pack, 4K).
-     */
-    private static final int PACK_MAX_DISTANCE = 1 << 18;
-    private boolean packCapLogged;
     /** ...or after this long anyway... */
     private static final long RESELECT_NANOS = 1_000_000_000L;
     /** ...but never sooner than this after the last one (ADR-140)... */
@@ -249,36 +241,6 @@ public final class LodRenderer {
      * (in theirs it cost the opaque pass 126 us).
      */
     private LodShader plants;
-    /**
-     * The LOD passes under a shader pack (ADR-113), null without Iris; the
-     * shaded and plant variants linked with the pack's code, for
-     * {@link #packGeneration}.
-     */
-    private ShaderPackLink packLink;
-    private int packGeneration = -1;
-    private LodShader packShaded;
-    private LodShader packPlain;
-    private LodShader packPlants;
-    private LodShader packTranslucent;
-    /** The pre-pass under a pack with a TAA jitter: its depth must match the jittered shaded pass. */
-    private LodShader packDepthSolid;
-    private LodShader packDepthOnly;
-    /** The pack generation whose TAA jitter did not build: its programs go without it. */
-    private int packNoTaa = -1;
-    /**
-     * Under a pack's DH contract (ADR-119): its dh_terrain and dh_water linked
-     * with the bridge (dh_bridge.vert, dh_bridge.frag), for {@link #dhGeneration}.
-     */
-    private LodShader dhOpaque;
-    /** A contract was forced before the pack link existed: load the pack again once it does. */
-    private boolean pendingPackReload;
-    private LodShader dhTranslucent;
-    private int dhGeneration = -1;
-    /** Per material, the shader pack's block id (Voxy's customId), for the pack's snippets. */
-    private GlBuffer packIds;
-    private int packIdsCount = -1;
-    private int packIdsGeneration = -1;
-    private int[] packIdsScratch = new int[0];
     /** The translucent LODs of this frame wait for the game's translucent stage (under a pack). */
     private boolean translucentPending;
     /** Their program, and whether they wait for the pack's deferred passes to have run (DH's water). */
@@ -385,12 +347,6 @@ public final class LodRenderer {
     private GlBuffer quadIndices;
     private int vao;
     private RangeAllocator arena;
-    /** Texture unit of the face atlas; the game tracks units 0 to 11 and uses the low ones. */
-    private static final int ATLAS_UNIT = 10;
-    /** Texture unit of vanilla's lightmap for the LOD shader. */
-    private static final int LIGHTMAP_UNIT = 11;
-    /** Texture unit of the game's depth under a shader pack, outside the game's tracked units. */
-    private static final int GAME_DEPTH_UNIT = 12;
 
     private final FaceTextures faceTextures = new FaceTextures();
     private final MaterialLooks colors = new MaterialLooks(faceTextures);
@@ -902,17 +858,7 @@ public final class LodRenderer {
         if (distance == RenderConfig.FOG_VANILLA) {
             return 0; // the game's thick fog is opaque within its render distance
         }
-        if (packLink != null && (packLink.mode() == ShaderPackLink.VOXY || packLink.mode() == ShaderPackLink.DH)
-                && distance > PACK_MAX_DISTANCE) {
-            if (!packCapLogged) {
-                packCapLogged = true;
-                Farfield.LOG.info("Shader pack LODs: drawn to {} blocks, not {}: past about 800,000 blocks a pack's"
-                        + " combined depth (Photon's, near plane 0.05) holds nothing and draws black (ADR-141)",
-                        PACK_MAX_DISTANCE, distance);
-            }
-            return PACK_MAX_DISTANCE;
-        }
-        return Math.min(ViewFrustum.MAX_DISTANCE, distance);
+        return Math.min(ViewFrustum.MAX_DISTANCE, pack.capped(distance));
     }
 
     /**
@@ -964,14 +910,14 @@ public final class LodRenderer {
         // left the preview's surfaces fighting over a few thousand blocks of depth (a grey cast over it).
         r.depthNear = (float) Math.max(Math.max(8, r.drawnNearest * 0.5),
                 Math.min(r.depthFar / DEPTH_RATIO, coveredDepth(projection)));
-        if (r.packLink != null && !r.disabled) {
+        if (r.pack.link() != null && !r.disabled) {
             try {
                 // The farthest LOD geometry, not the selection's radius: square sections cross it, and
                 // packs put their LOD far plane there (Photon's combined_far = 16 * vxRenderDistance), so
                 // geometry past it came out as fog.
-                r.packLink.frame(projection, viewRotation, r.depthNear, r.depthFar, (int) Math.ceil(r.drawnExtent));
+                r.pack.link().frame(projection, viewRotation, r.depthNear, r.depthFar, (int) Math.ceil(r.drawnExtent));
             } catch (RuntimeException e) {
-                r.packFailed(e);
+                r.pack.failed(e);
             }
         }
     }
@@ -1008,7 +954,7 @@ public final class LodRenderer {
      * with a pack's DH contract (ADR-119).
      */
     private boolean neverGivesWay() {
-        return selector.forcedLevel() >= 0 || packLink != null && packLink.mode() == ShaderPackLink.DH;
+        return selector.forcedLevel() >= 0 || pack.followsDh();
     }
 
     /** From {@code RenderSectionMixin}: a Sodium section of this chunk column may have changed its built state. */
@@ -1019,6 +965,15 @@ public final class LodRenderer {
     /** Called when the game's terrain renderer reloads ({@code allChanged}) or changes level. */
     public static void terrainReloaded() {
         CompiledSections.terrainReloaded();
+    }
+
+    /**
+     * Forces a shader pack's LOD contract ({@link PackPrograms#force}).
+     *
+     * @return the reply line
+     */
+    public static String forcePackContract(int contract) {
+        return INSTANCE.pack.force(contract);
     }
 
     private boolean init() {
@@ -1075,12 +1030,7 @@ public final class LodRenderer {
             return false;
         }
         compiled.create();
-        packLink = createPackLink();
-        if (packLink != null && pendingPackReload) {
-            // A contract forced before the renderer started: the pack loads again with it.
-            pendingPackReload = false;
-            Minecraft.getInstance().execute(packLink::reloadPack);
-        }
+        pack.create();
         timers.create();
         startQuads = rememberedQuads();
         startedNanos = System.nanoTime();
@@ -1157,175 +1107,6 @@ public final class LodRenderer {
         Farfield.LOG.info("LOD renderer ready on {}, OpenGL {} ({} MB of quads to start, {} meshes in flight at most)",
                 glGetString(GL_RENDERER), glGetString(GL_VERSION), startQuads * 8 >> 20, MAX_IN_FLIGHT);
         return true;
-    }
-
-    /** The shader pack path over Iris (ADR-113), or null without Iris or with Voxy itself. */
-    /** Iris, or Oculus, its Forge port for Minecraft 1.20.1: the same classes under another mod id. */
-    private static boolean irisLoaded() {
-        return Services.PLATFORM.isModLoaded("iris") || Services.PLATFORM.isModLoaded("oculus");
-    }
-
-    private static ShaderPackLink createPackLink() {
-        if (!irisLoaded() || Services.PLATFORM.isModLoaded("voxy")) {
-            return null;
-        }
-        try {
-            ShaderPackLink link = (ShaderPackLink) Class.forName("io.lakio.farfield.client.render.iris.IrisLink")
-                    .getConstructor(int[].class).newInstance((Object) new int[]{ATLAS_UNIT, LIGHTMAP_UNIT, GAME_DEPTH_UNIT});
-            Farfield.LOG.info("Shader pack LODs: Iris found, the packs' Voxy or Distant Horizons contract is read");
-            return link;
-        } catch (ReflectiveOperationException | LinkageError e) {
-            Farfield.LOG.warn("Shader pack LODs off: this Iris does not fit ({})", e.toString());
-            return null;
-        }
-    }
-
-    /** The variants linked with the pack's code, built again when the pack's sources change. */
-    private boolean packShaders() {
-        if (packGeneration == packLink.generation() && packShaded != null) {
-            return true;
-        }
-        closePackShaders();
-        packGeneration = packLink.generation();
-        String parameters = GlProgram.resource("voxy_parameters.glsl");
-        String unit = packLink.opaqueUnit(parameters);
-        if (unit == null) {
-            return false;
-        }
-        String opaqueName = "the shader pack's voxy_opaque";
-        String vertex = packNoTaa == packGeneration ? null : packLink.vertexUnit();
-        String taa = vertex != null ? "#define VOXY_TAA\n" : "";
-        try {
-            packShaded = new LodShader("#define EARLY_Z\n#define VOXY\n" + taa, vertex, unit, opaqueName);
-            packPlain = new LodShader("#define VOXY\n" + taa, vertex, unit, opaqueName);
-            packPlants = new LodShader("#define PLANTS\n#define VOXY\n" + taa, vertex, unit, opaqueName);
-            if (vertex != null) {
-                packDepthSolid = new LodShader("#define DEPTH_ONLY\n#define SOLID\n" + taa, vertex, null, "the shader pack's taaOffset");
-                packDepthOnly = new LodShader("#define DEPTH_ONLY\n" + taa, vertex, null, "the shader pack's taaOffset");
-            }
-            for (LodShader s : new LodShader[]{packShaded, packPlain, packPlants, packDepthSolid, packDepthOnly}) {
-                if (s != null) {
-                    packLink.attach(s.program.id(), "farfield_lod", false);
-                }
-            }
-        } catch (RuntimeException e) {
-            if (vertex != null) {
-                // The jitter is the least of it: the LODs without it rather than none.
-                Farfield.LOG.warn("Shader pack LODs: built again without the pack's taaOffset ({})",
-                        e.getMessage().lines().findFirst().orElse(""));
-                closePackShaders();
-                packNoTaa = packGeneration;
-                return packShaders();
-            }
-            Farfield.LOG.error("Shader pack LODs: the pack's voxy_opaque does not build with the LOD shader", e);
-            closePackShaders();
-            packLink.fail("its voxy_opaque does not build with the LOD shader (" + e.getMessage().lines().findFirst().orElse("") + ")");
-            return false;
-        }
-        // Without a translucent snippet that builds, the translucent LODs stay off; the opaque ones draw.
-        String translucentUnit = packLink.translucentUnit(parameters);
-        if (translucentUnit != null) {
-            try {
-                packTranslucent = new LodShader("#define VOXY\n#define VOXY_TRANSLUCENT\n" + taa, vertex, translucentUnit,
-                        "the shader pack's voxy_translucent");
-                packLink.attach(packTranslucent.program.id(), "farfield_lod_translucent", true);
-            } catch (RuntimeException e) {
-                Farfield.LOG.error("Shader pack LODs: the pack's voxy_translucent does not build with the LOD shader,"
-                        + " translucent LODs off under it", e);
-                packTranslucent = null;
-            }
-        }
-        Farfield.LOG.info("Shader pack LODs: programs built, translucent LODs {}, TAA jitter {}",
-                packTranslucent != null ? "on" : "off", vertex != null ? "on" : "off");
-        return true;
-    }
-
-    /**
-     * Forces a shader pack's LOD contract (/farfield debug shaderpack, not
-     * saved) and loads the pack again so it takes effect: a pack shipping
-     * both is then tested through its DH contract (ADR-119).
-     *
-     * @return the reply line
-     */
-    public static String forcePackContract(int contract) {
-        LodRenderer r = INSTANCE;
-        if (!irisLoaded() || io.lakio.farfield.compat.RivalLodMods.any()) {
-            return "No shader pack path here (Iris missing, or another LOD mod installed).";
-        }
-        io.lakio.farfield.client.render.iris.PackContract.force(contract);
-        if (r.packLink == null) {
-            r.pendingPackReload = true;
-            Farfield.LOG.info("Shader pack LODs: contract forced to {} by command, applied when the LOD renderer starts",
-                    io.lakio.farfield.client.render.iris.PackContract.name(contract));
-            return "Shader pack LOD contract forced: " + io.lakio.farfield.client.render.iris.PackContract.name(contract)
-                    + " (not saved), applied when the LOD renderer starts.";
-        }
-        Farfield.LOG.info("Shader pack LODs: contract forced to {} by command, the pack loads again",
-                io.lakio.farfield.client.render.iris.PackContract.name(contract));
-        // Iris loads packs on the render thread; /farfield runs on the server thread in single player.
-        ShaderPackLink link = r.packLink;
-        Minecraft.getInstance().execute(link::reloadPack);
-        return "Shader pack LOD contract forced: " + io.lakio.farfield.client.render.iris.PackContract.name(contract)
-                + " (not saved). The pack loads again; the log names the contract followed.";
-    }
-
-    /** The pack's DH programs linked with the bridge, built again when the pack's sources change. */
-    private boolean dhShaders() {
-        if (dhGeneration == packLink.generation() && dhOpaque != null) {
-            return true;
-        }
-        closeDhShaders();
-        dhGeneration = packLink.generation();
-        String[] opaque = packLink.dhSources(false);
-        if (opaque == null) {
-            return false;
-        }
-        String bridgeVertex = GlProgram.resource("dh_bridge.vert");
-        String bridgeFragment = GlProgram.resource("dh_bridge.frag");
-        try {
-            dhOpaque = new LodShader(new GlProgram("the shader pack's " + opaque[2] + " with the LOD bridge",
-                    new String[]{opaque[0], bridgeVertex}, new String[]{opaque[1], bridgeFragment}), true);
-            packLink.attach(dhOpaque.program.id(), "farfield_" + opaque[2], false);
-        } catch (RuntimeException e) {
-            Farfield.LOG.error("Shader pack LODs: the pack's {} does not build with the LOD bridge", opaque[2], e);
-            closeDhShaders();
-            packLink.fail("its " + opaque[2] + " does not build with the LOD bridge ("
-                    + e.getMessage().lines().findFirst().orElse("") + ")");
-            return false;
-        }
-        String[] water = packLink.dhSources(true);
-        try {
-            dhTranslucent = new LodShader(new GlProgram("the shader pack's " + water[2] + " with the LOD bridge",
-                    new String[]{water[0], bridgeVertex}, new String[]{water[1], bridgeFragment}), true);
-            packLink.attach(dhTranslucent.program.id(), "farfield_" + water[2] + "_translucent", true);
-        } catch (RuntimeException e) {
-            Farfield.LOG.error("Shader pack LODs: the pack's {} does not build with the LOD bridge,"
-                    + " translucent LODs off under it", water[2], e);
-            dhTranslucent = null;
-        }
-        Farfield.LOG.info("Shader pack LODs: DH programs built with the LOD bridge ({} and {}), translucent LODs {}",
-                opaque[2], water[2], dhTranslucent != null ? "on" : "off");
-        return true;
-    }
-
-    private void closeDhShaders() {
-        for (LodShader s : new LodShader[]{dhOpaque, dhTranslucent}) {
-            if (s != null) {
-                packLink.detach(s.program.id());
-                s.program.close();
-            }
-        }
-        dhOpaque = dhTranslucent = null;
-    }
-
-    private void closePackShaders() {
-        for (LodShader s : new LodShader[]{packShaded, packPlain, packPlants, packTranslucent, packDepthSolid, packDepthOnly}) {
-            if (s != null) {
-                packLink.detach(s.program.id());
-                s.program.close();
-            }
-        }
-        packShaded = packPlain = packPlants = packTranslucent = packDepthSolid = packDepthOnly = null;
     }
 
     private void renderFrame(Camera camera, Matrix4f viewRotation, Matrix4f projection) {
@@ -1900,6 +1681,7 @@ public final class LodRenderer {
     }
 
     private final ViewFrustum view = new ViewFrustum();
+    private final PackPrograms pack = new PackPrograms();
     private final GpuTimers timers = new GpuTimers();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
 
@@ -4296,7 +4078,7 @@ public final class LodRenderer {
         float[] fogColor = GameFog.color();
         GlStateManager._glUseProgram(s.program.id());
         if (s.pack) {
-            packLink.bind(s.program.id());
+            pack.link().bind(s.program.id());
         }
         glUniformMatrix4fv(s.viewProj, false, viewProj.get(matrix));
         glUniform3i(s.cameraBlock, blockX, blockY, blockZ);
@@ -4305,7 +4087,7 @@ public final class LodRenderer {
         glUniform1i(s.renderDistance, mc.options.getEffectiveRenderDistance());
         compiled.use(s, selector.forcedLevel() >= 0);
         glUniform2i(s.hiddenMin, hiddenMinX, hiddenMinZ);
-        glUniform1i(s.lightmap, LIGHTMAP_UNIT);
+        glUniform1i(s.lightmap, LodShader.LIGHTMAP_UNIT);
         glUniform4f(s.fogColor, fogColor[0], fogColor[1], fogColor[2], 1f);
         if (pushedFog || followVanillaFog) {
             // The game's terrain fog, set up just before the LODs draw (moved out by
@@ -4334,61 +4116,12 @@ public final class LodRenderer {
         }
         glUniform1i(s.ambientOcclusion, occlusion);
         tintBuffers.use(s.program);
-        glUniform1i(s.atlas, ATLAS_UNIT);
-        glUniform1i(s.gameDepth, GAME_DEPTH_UNIT);
+        glUniform1i(s.atlas, LodShader.ATLAS_UNIT);
+        glUniform1i(s.gameDepth, LodShader.GAME_DEPTH_UNIT);
         glUniform2f(s.atlasSize, faceTextures.width(), Math.max(1, faceTextures.height()));
         int textureDistance = RenderSettings.textureDistance();
         glUniform1f(s.textureEnd, atlas == 0 ? 0
                 : textureDistance == RenderSettings.ALL_DISTANCES ? Float.MAX_VALUE : textureDistance);
-    }
-
-    /**
-     * The shader pack path failed on something of the pack's or Iris's:
-     * LODs off under this pack with the reason, never a crash of the game.
-     */
-    private void packFailed(RuntimeException e) {
-        Farfield.LOG.error("Shader pack LODs: failed under this pack", e);
-        try {
-            packLink.fail(e.toString());
-        } catch (RuntimeException ignored) {
-            // the reason is logged above
-        }
-    }
-
-    /**
-     * The pack's block id of every material, again when materials were added
-     * or the pack changed: a few thousand map lookups, rarely.
-     */
-    private void updatePackIds() {
-        int count = world == null ? 0 : world.blockStates().size();
-        if (packIds != null && count == packIdsCount && packLink.idsGeneration() == packIdsGeneration) {
-            return;
-        }
-        if (packIdsScratch.length < Math.max(1, count)) {
-            packIdsScratch = new int[Math.max(1024, Integer.highestOneBit(Math.max(1, count)) << 1)];
-        }
-        java.util.Arrays.fill(packIdsScratch, 0);
-        int named = 0;
-        for (int id = 0; id < count; id++) {
-            String key = world.blockStates().key(id);
-            int custom = key == null ? 0 : packLink.customId(io.lakio.farfield.lod.BlockKeys.state(key));
-            packIdsScratch[id] = custom;
-            if (custom != 0) {
-                named++;
-            }
-        }
-        long bytes = (long) packIdsScratch.length * 4;
-        if (packIds == null) {
-            packIds = new GlBuffer(bytes);
-        } else if (packIds.size() < bytes) {
-            packIds.grow(bytes, 0);
-        }
-        packIds.upload(0, packIdsScratch);
-        if (packIdsGeneration != packLink.idsGeneration()) {
-            Farfield.LOG.info("Shader pack LODs: {} of {} materials have a block id of the pack", named, count);
-        }
-        packIdsCount = count;
-        packIdsGeneration = packLink.idsGeneration();
     }
 
     /**
@@ -4410,7 +4143,7 @@ public final class LodRenderer {
             try {
                 r.drawPackTranslucent(Minecraft.getInstance());
             } catch (RuntimeException e) {
-                r.packFailed(e);
+                r.pack.failed(e);
             }
         }
     }
@@ -4419,17 +4152,17 @@ public final class LodRenderer {
     private int translucentStage;
 
     private void drawPackTranslucent(Minecraft mc) {
-        if (!packLink.beginTranslucent()) {
+        if (!pack.link().beginTranslucent()) {
             return;
         }
         int previousUnit = GlCompat.activeTexture();
-        GlStateManager._activeTexture(GL_TEXTURE0 + ATLAS_UNIT);
+        GlStateManager._activeTexture(GL_TEXTURE0 + LodShader.ATLAS_UNIT);
         GlStateManager._bindTexture(atlas);
-        GlStateManager._activeTexture(GL_TEXTURE0 + LIGHTMAP_UNIT);
+        GlStateManager._activeTexture(GL_TEXTURE0 + LodShader.LIGHTMAP_UNIT);
         GlStateManager._bindTexture(lightmap(mc));
         GlStateManager._activeTexture(previousUnit);
-        org.lwjgl.opengl.GL45C.glBindTextureUnit(GAME_DEPTH_UNIT, packLink.gameDepthTexture());
-        boolean dh = translucentShader == dhTranslucent;
+        org.lwjgl.opengl.GL45C.glBindTextureUnit(LodShader.GAME_DEPTH_UNIT, pack.link().gameDepthTexture());
+        boolean dh = translucentShader == pack.dhTranslucent;
 
         GlStateManager._glBindVertexArray(vao);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, quads.id());
@@ -4442,7 +4175,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, biomeColumns.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 10, blendedTints.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, packIds.id());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
         GlStateManager._enableDepthTest();
         GlStateManager._depthFunc(GL_LEQUAL);
@@ -4466,8 +4199,8 @@ public final class LodRenderer {
         GlStateManager._glBindVertexArray(0);
         GlCompat.endRawDraw();
         GlStateManager._glUseProgram(0);
-        org.lwjgl.opengl.GL45C.glBindTextureUnit(GAME_DEPTH_UNIT, 0);
-        packLink.endTranslucent();
+        org.lwjgl.opengl.GL45C.glBindTextureUnit(LodShader.GAME_DEPTH_UNIT, 0);
+        pack.link().endTranslucent();
     }
 
     private void draw(Vec3 cam, Matrix4f viewRotation, Matrix4f projection, Minecraft mc) {
@@ -4493,9 +4226,9 @@ public final class LodRenderer {
         // Under a shader pack, its own target and program code, or nothing (ADR-113).
         int packMode;
         try {
-            packMode = packLink == null ? ShaderPackLink.VANILLA : packLink.begin();
+            packMode = pack.link() == null ? ShaderPackLink.VANILLA : pack.link().begin();
         } catch (RuntimeException e) {
-            packFailed(e);
+            pack.failed(e);
             return;
         }
         if (packMode == ShaderPackLink.NONE) {
@@ -4503,20 +4236,20 @@ public final class LodRenderer {
         }
         boolean packed = packMode == ShaderPackLink.VOXY;
         boolean dh = packMode == ShaderPackLink.DH;
-        if (packed && !packShaders() || dh && !dhShaders()) {
-            packLink.end();
+        if (packed && !pack.packShaders() || dh && !pack.dhShaders()) {
+            pack.link().end();
             return;
         }
         if (packed || dh) {
-            updatePackIds();
+            pack.updateIds(world);
         }
 
         boolean timed = timers.begin();
 
         int previousUnit = GlCompat.activeTexture();
-        GlStateManager._activeTexture(GL_TEXTURE0 + ATLAS_UNIT);
+        GlStateManager._activeTexture(GL_TEXTURE0 + LodShader.ATLAS_UNIT);
         GlStateManager._bindTexture(atlas);
-        GlStateManager._activeTexture(GL_TEXTURE0 + LIGHTMAP_UNIT);
+        GlStateManager._activeTexture(GL_TEXTURE0 + LodShader.LIGHTMAP_UNIT);
         GlStateManager._bindTexture(lightmap(mc));
         GlStateManager._activeTexture(previousUnit);
 
@@ -4532,7 +4265,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 10, blendedTints.id());
         if (packed || dh) {
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, packIds.id());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 9, pack.idsBufferId());
         }
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, indirect.id());
         // The LODs' own depth convention, whatever the game's (26.2 reverses it, ADR-171); a pack
@@ -4553,20 +4286,20 @@ public final class LodRenderer {
         // Under DH's contract the pack's own vertex shader places the faces: a
         // pre-pass of ours would not match its depth to the bit (GL_EQUAL).
         boolean prepass = RenderSettings.depthPrepass() && !dh;
-        LodShader shaded = dh ? dhOpaque : packed ? (prepass ? packShaded : packPlain) : (prepass ? earlyZ : plain);
+        LodShader shaded = dh ? pack.dhOpaque : packed ? (prepass ? pack.shaded : pack.plain) : (prepass ? earlyZ : plain);
         int opaqueDraws = solidDraws + discardDraws;
         boolean culled = gpuCandidates > 0 && cullProgram != null;
         if (prepass && (opaqueDraws > 0 || culled)) {
             GlStateManager._colorMask(false, false, false, false);
             if (solidDraws > 0 || culled) {
-                use(packed && packDepthSolid != null ? packDepthSolid : depthSolid, cam, mc, false);
+                use(packed && pack.depthSolid != null ? pack.depthSolid : depthSolid, cam, mc, false);
                 if (solidDraws > 0) {
                     glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, 0, solidDraws, 0);
                 }
                 drawCulled(0);
             }
             if (discardDraws > 0 || culled) {
-                use(packed && packDepthOnly != null ? packDepthOnly : depthOnly, cam, mc, false);
+                use(packed && pack.depthOnly != null ? pack.depthOnly : depthOnly, cam, mc, false);
                 if (discardDraws > 0) {
                     glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (long) solidDraws * COMMAND_BYTES,
                             discardDraws, 0);
@@ -4595,7 +4328,7 @@ public final class LodRenderer {
         if ((plantDraws > 0 || culled && RenderSettings.drawPlants()) && !dh) {
             // Plants: once, depth-tested against the opaque faces and writing their own,
             // holes cut out; the pre-pass would draw their thin quads twice.
-            use(packed ? packPlants : plants, cam, mc, false);
+            use(packed ? pack.plants : plants, cam, mc, false);
             if (plantDraws > 0) {
                 glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, plantOffset, plantDraws, 0);
             }
@@ -4622,9 +4355,9 @@ public final class LodRenderer {
         GlStateManager._glUseProgram(0);
         if (packed || dh) {
             // The LODs drew into their own depth texture: the game's depth is untouched.
-            packLink.end();
+            pack.link().end();
             // Translucent LODs at the game's translucent stage: Voxy's before the pack's deferred passes, DH's after.
-            translucentShader = dh ? dhTranslucent : packTranslucent;
+            translucentShader = dh ? pack.dhTranslucent : pack.translucent;
             translucentAfterDeferred = dh;
             translucentPending = translucentDraws > 0 && RenderSettings.drawTranslucent() && translucentShader != null;
             translucentCam = cam;
