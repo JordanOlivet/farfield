@@ -42,13 +42,13 @@ class PreviewSeaTest {
         // partly, and the view went through that gap to the unlit sea floor (black strips).
         PreviewTile tile = shore(50);
         PreviewVoxels.Tiles tiles = (x, z) -> x == 0 && z == 0 ? tile : null;
-        PreviewVoxels.TileCache cache = new PreviewVoxels.TileCache(tiles);
+        PreviewColumns.TileCache cache = new PreviewColumns.TileCache(tiles);
         int s = 1 << level;
         LodSection section = PreviewVoxels.build(level, 0, 0, 0, tiles, null, AIR, -64, -1, -1, -1, 0);
         int[] cell = new int[3];
         int wet = 0;
         for (int x = 0; x < LodSection.SIZE && x * s < PreviewTile.BLOCKS; x++) {
-            int height = PreviewVoxels.columnHeight(cache, x * s, 0, s, cell);
+            int height = PreviewColumns.columnHeight(cache, x * s, 0, s, cell);
             int vy = (SEA - 1) / s;
             if (height >= SEA || vy >= LodSection.SIZE) {
                 continue;
