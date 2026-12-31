@@ -11,7 +11,6 @@ import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
 import io.lakio.farfield.core.mesh.FaceDirections;
-import io.lakio.farfield.core.mesh.Quad;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.select.MeshJobs;
 import io.lakio.farfield.core.select.WantOrder;
@@ -119,30 +118,19 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final MeshRequests requests = new MeshRequests(sectionMesher, resident, stale, fill, meshers);
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final MeshSwaps swaps = new MeshSwaps(quads, stale, requests);
-    private final java.util.function.ObjLongConsumer<MeshResult> putIn = this::upload;
+    private final MeshUploads uploads = new MeshUploads(quads, resident, occlusion, blends, drawn, handOver, stale, reselect,
+            fill, requests, swaps);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
     private final LodFog fog = new LodFog(source, pack);
     private final GpuTimers timers = new GpuTimers();
-
-    private static final long UPLOAD_BUDGET_QUADS = 1 << 20;
-    /**
-     * Time a frame may spend uploading meshes, the first always going in
-     * (ADR-144): with only the quad budget, 64 to 112 meshes of the first
-     * view went in one frame, 41 to 116 ms.
-     */
-    private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
-    /** A resident mesh the selection has not used for this long is freed. */
-    private static final long EVICT_AFTER_NANOS = 10_000_000_000L;
     /**
      * The largest far / near ratio of the LODs' depth range (ADR-140): the
      * near plane moves out past 8 blocks only for draw distances past about
      * 4 million blocks.
      */
     private static final float DEPTH_RATIO = 1 << 20;
-    /** Sections freed by one eviction call; the rest go on the next frames (ADR-143). */
-    private static final int EVICT_PER_FRAME = 512;
     private boolean evictBacklog;
     /** Time between two stat lines. */
     private static final long STATS_INTERVAL_NANOS = 10_000_000_000L;
@@ -171,7 +159,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private Vec3 translucentCam;
     private long translucentOffset;
     private int translucentCount;
-    private final LongArrayList evicted = new LongArrayList();
     /** The shared index buffer of {@link DrawCommands#INDEXED_QUADS} quads. */
     private GlBuffer quadIndices;
     private int vao;
@@ -281,8 +268,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private long applyNanos;
     private int applyMinY;
     private int applyMaxY;
-    /** The time of the last selection applied whole: what it drew has a later last use. */
-    private long appliedSelectionTime;
     private double loggedDetail = 1e-9;
     /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
     private double outsideDetail = Double.MAX_VALUE;
@@ -395,13 +380,10 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final long[] phase = new long[TIMED_PHASES];
     /** Each step's time summed over the frames since the last stat line, for its mean (ADR-146). */
     private final long[] stepNanos = new long[TIMED_PHASES + 1];
-    private long uploadBlendNanos;
     /** The steps of the longest LOD frame since the last stat line. */
     private String worstFrame = "";
     private long timedFrames;
     private int selections;
-    private int meshesUploaded;
-    private int meshesEvicted;
     private long nextStats;
 
     private LodRenderer() {
@@ -720,10 +702,10 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         RenderSettings.resize(meshers, RenderSettings.effectiveThreads(RenderSettings.meshThreads()), "LOD mesher");
         frame++;
         timers.read();
-        int uploadedBefore = meshesUploaded;
+        int uploadedBefore = uploads.meshesUploaded;
         long growBefore = GlBuffer.growNanos;
         quads.takeSendNanos();
-        uploadBlendNanos = 0;
+        uploads.beginFrame();
         finishNanos = 0;
         finishOrderNanos = 0;
         takeNanos = 0;
@@ -733,7 +715,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         phase[0] = System.nanoTime();
         applyRewrites(camera.getPosition());
         phase[1] = System.nanoTime();
-        uploadMeshes();
+        uploads.uploadMeshes();
         quads.endFrame();
         phase[2] = System.nanoTime();
         looks.update(mc, level, world, frameStart);
@@ -811,7 +793,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         int count = commands.build(cam, mc.options.getEffectiveRenderDistance());
         phase[7] = System.nanoTime();
         if (frame % 60 == 0 || evictBacklog) {
-            evictBacklog = evictUnused(frameStart);
+            evictBacklog = uploads.evictUnused(frameStart);
             if (frame % 60 == 0) {
                 quads.shrink(frameStart, resident, swaps::hasStagedQuads);
             }
@@ -840,9 +822,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 steps.append(i == 0 ? "" : ", ").append(PHASES[i]).append(' ').append((end - before) / 1000);
                 before = end;
             }
-            worstFrame = steps.append(" us; ").append(meshesUploaded - uploadedBefore).append(" meshes uploaded")
+            worstFrame = steps.append(" us; ").append(uploads.meshesUploaded - uploadedBefore).append(" meshes uploaded")
                     .append(", buffers grown ").append((GlBuffer.growNanos - growBefore) / 1000).append(" us, quads sent ")
-                    .append(quads.takeSendNanos() / 1000).append(" us, blends ").append(uploadBlendNanos / 1000).append(" us")
+                    .append(quads.takeSendNanos() / 1000).append(" us, blends ").append(uploads.uploadBlendNanos / 1000).append(" us")
                     .append(", preview selection taken ").append(takeNanos / 1000).append(" us, selected ")
                     .append(selectNanos / 1000).append(" us")
                     .append(", selection applied ").append(finishNanos / 1000).append(" us (ordered ")
@@ -1107,7 +1089,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         wantCursor = 0;
         fill.selected(now, inView, requests.size() == 0);
-        appliedSelectionTime = applyTime;
+        uploads.selectionApplied(applyTime);
         long handOffStart = System.nanoTime();
         finishHandOffNanos = 0;
         disc.findHandOffHole(cam);
@@ -1428,7 +1410,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                             + " its tests; {} orders put a section the game draws last; {} MB of quads through the upload ring,"
                             + " {} meshes sent directly",
                     count, resident.size(),
-                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requests.size(), meshesUploaded, meshesEvicted,
+                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requests.size(), uploads.meshesUploaded, uploads.meshesEvicted,
                     selections, frameNanos / 1000 / Math.max(1, timedFrames),
                     timers.totalMicros(),
                     RenderSettings.depthPrepass() ? timers.passMicros(0) + " us" : "off",
@@ -1480,8 +1462,8 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         timedFrames = 0;
         timers.reset();
         selections = 0;
-        meshesUploaded = 0;
-        meshesEvicted = 0;
+        uploads.meshesUploaded = 0;
+        uploads.meshesEvicted = 0;
     }
 
     private void switchWorld(LodWorld next) {
@@ -1510,7 +1492,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         culling.clear();
         drawn.clear();
         applying = false;
-        appliedSelectionTime = 0;
+        uploads.selectionApplied(0);
         reselect.ask();
         world = next;
         previewGeneration++;
@@ -1524,29 +1506,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 Farfield.LOG.info("LOD refinement ratio: {} (farfield.refineRatio)", refineRatio);
             }
             fill.start(System.nanoTime(), "joining");
-        }
-    }
-
-    /**
-     * Marks the resident neighbors whose view of {@code key} changed between
-     * two meshes of it; {@code before} null when the earlier mesh had no data.
-     */
-    private void restaleNeighbors(long key, long[] before, long[] after) {
-        for (int d = 0; d < 6; d++) {
-            if (before != null && before[d] == after[d]) {
-                continue;
-            }
-            int y = LodKey.y(key) + SectionMesher.STEP[d][1];
-            if (y < LodKey.Y_MIN || y > LodKey.Y_MAX) {
-                continue;
-            }
-            long neighbor = LodKey.pack(LodKey.level(key), LodKey.x(key) + SectionMesher.STEP[d][0], y, LodKey.z(key) + SectionMesher.STEP[d][2]);
-            Resident r = resident.get(neighbor);
-            // The neighbor sees this section in the opposite direction.
-            if (r != null && (r.groups[Resident.PLANT_GROUP] > r.opaqueCount || (r.borderFaces >> (d ^ 1) & 1) != 0)) {
-                stale.mark(neighbor, MeshJobs.BORDER_CHANGED);
-                reselect.ask();
-            }
         }
     }
 
@@ -1623,192 +1582,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (stale.size() != staleBefore) {
             reselect.ask(); // the selection orders stale sections with the wanted ones
         }
-    }
-
-    private void uploadMeshes() {
-        long budget = UPLOAD_BUDGET_QUADS;
-        long deadline = System.nanoTime() + UPLOAD_BUDGET_NANOS;
-        MeshResult m;
-        while (budget > 0 && (m = requests.poll()) != null) {
-            if (swaps.defer(m)) {
-                if (System.nanoTime() > deadline) {
-                    break; // a swap's quads count in the frame's time too
-                }
-                continue;
-            }
-            budget -= upload(m, -1);
-            if (System.nanoTime() > deadline) {
-                break; // the rest on the next frames
-            }
-        }
-        swaps.flush(System.nanoTime(), putIn);
-    }
-
-    /**
-     * Uploads one mesh; returns the quads it uploaded. {@code staged} is
-     * where its quads already are (a swap's, ADR-148), -1 when not sent yet.
-     * Render thread.
-     */
-    private long upload(MeshResult m, long staged) {
-        // Written while its first mesh was being built: that mesh may hold the old data.
-        boolean rewrittenMeanwhile = requests.takeRewritten(m.key());
-        if (!requests.current(m)) {
-            if (staged >= 0) {
-                quads.release(staged, m.quads().length);
-            }
-            return 0;
-        }
-        if (stale.contains(m.key())) {
-            reselect.ask(); // changed while in flight: ordered again with the others
-            requests.outdatedOnArrival();
-        }
-        fill.meshArrived();
-        // Room for the quads first: a section kept empty for want of room was taken
-        // as ready and never meshed again (holes for minutes after a spyglass).
-        long start = staged;
-        if (m.quads().length > 0 && staged < 0) {
-            start = allocateQuads(m.quads().length);
-            if (start < 0) {
-                if (resident.containsKey(m.key())) {
-                    stale.mark(m.key(), MeshJobs.OTHER); // keeps its old mesh, meshed again later
-                }
-                return 0;
-            }
-        }
-        Resident r = resident.get(m.key());
-        boolean fresh = r == null;
-        if (FrameProbe.enabled()) {
-            FrameProbe.note(DrawnSections.probeName(m.key()) + (fresh ? "new" : "") + (drawn.contains(m.key()) ? "d" : "") + "q" + m.quads().length);
-        }
-        if (rewrittenMeanwhile) {
-            stale.mark(m.key(), MeshJobs.WRITTEN_WHILE_MESHING);
-            reselect.ask();
-        }
-        if (r == null) {
-            r = resident.add(m.key());
-            reselect.ask(); // a parent may now descend
-        } else if (r.quadCount > 0) {
-            quads.release(r.start, r.quadCount);
-        }
-        if (!fresh && !r.drawnOnce) {
-            requests.replacedUndrawn();
-        }
-        r.drawnOnce = false;
-        r.quadCount = m.quads().length;
-        r.opaqueCount = m.groups()[Quad.DIRECTIONS];
-        r.groups = m.groups();
-        r.cutout = m.cutout();
-        r.borderFaces = m.borderFaces();
-        r.octants = m.octants();
-        if (!PreviewLayer.isPreview(m.key())) {
-            resident.realOctants().put(m.key(), m.octants());
-        }
-        if (!PreviewLayer.isPreview(m.key())) {
-            handOver.note(m.key(), r.columns, m.columns());
-        }
-        r.columns = m.columns();
-        long[] oldBorders = r.borders;
-        r.borders = m.borders();
-        if (!fresh && m.borders() != null) {
-            // Its new data changed what a neighbor reads there (or it had none before): that
-            // neighbor is meshed again.
-            restaleNeighbors(m.key(), oldBorders, m.borders());
-        }
-        r.maxMaterial = m.maxMaterial();
-        r.materials = m.materials();
-        r.looksVersion = -1;
-        stale.meshed(m.key(), m.provisional());
-        occlusion.upload(r, m.occupancy());
-        if (m.biomeColumns() != null) {
-            blends.upload(r, m.biomeColumns());
-        }
-        meshesUploaded++;
-        if (r.quadCount > 0) {
-            r.start = start;
-            if (staged < 0) {
-                quads.send(start, m.quads());
-            }
-        }
-        resident.write(m.key(), r);
-        occlusion.linkNeighbors(m.key(), r);
-        long blend = System.nanoTime();
-        blends.meshed(m.key(), r, fresh);
-        uploadBlendNanos += System.nanoTime() - blend;
-        return r.quadCount;
-    }
-
-    /**
-     * Room for {@code count} quads: the arena, grown up to {@link RememberedSizes#MAX_QUADS},
-     * then freed of the sections the last selection did not use; -1 when even
-     * that is not enough (the result waits and is meshed again later).
-     */
-    private long allocateQuads(int count) {
-        long start = quads.allocate(count);
-        if (start < 0 && quads.grow(count)) {
-            start = quads.allocate(count);
-        }
-        if (start < 0) {
-            evictNotSelected();
-            start = quads.allocate(count);
-        }
-        return start;
-    }
-
-    /** Frees every resident section the last selection did not use. */
-    private void evictNotSelected() {
-        evicted.clear();
-        for (int slot = 0; slot < resident.slotCount(); slot++) {
-            if (resident.lastUsed(slot) < appliedSelectionTime && !resident.relied(resident.keyAt(slot))) {
-                evict(resident.keyAt(slot));
-            }
-        }
-        for (int i = 0, n = evicted.size(); i < n; i++) {
-            occlusion.unlinkNeighbors(evicted.getLong(i));
-        }
-        if (!evicted.isEmpty()) {
-            reselect.ask();
-        }
-    }
-
-    /** Frees a resident section, its key added to {@link #evicted} (the neighbors unlinked after). */
-    private void evict(long key) {
-        Resident r = resident.remove(key);
-        if (r == null) {
-            return;
-        }
-        evicted.add(key);
-        stale.evicted(key);
-        if (r.quadCount > 0) {
-            quads.release(r.start, r.quadCount);
-        }
-        meshesEvicted++;
-    }
-
-    /**
-     * Frees resident sections unused for {@link #EVICT_AFTER_NANOS}, at most
-     * {@link #EVICT_PER_FRAME} a call (ADR-143): after a teleport tens of
-     * thousands went at once, each freed in the quad buffer and unlinked from
-     * its neighbors, a frame of 25 to 50 ms. Returns whether some were left.
-     */
-    private boolean evictUnused(long now) {
-        evicted.clear();
-        boolean more = false;
-        for (int slot = 0; slot < resident.slotCount(); slot++) {
-            // A free slot's MAX_VALUE gives a negative difference.
-            if (now - resident.lastUsed(slot) <= EVICT_AFTER_NANOS || resident.relied(resident.keyAt(slot))) {
-                continue;
-            }
-            if (evicted.size() >= EVICT_PER_FRAME) {
-                more = true;
-                break;
-            }
-            evict(resident.keyAt(slot));
-            reselect.ask();
-        }
-        for (int i = 0, n = evicted.size(); i < n; i++) {
-            occlusion.unlinkNeighbors(evicted.getLong(i));
-        }
-        return more;
     }
 
     /**
