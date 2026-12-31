@@ -424,7 +424,7 @@ public final class LodServer {
     /**
      * Spike for ADR-079: builds one preview tile of {@code level} now, on the
      * calling thread, as the preview builds it for a player; the stage times
-     * in nanoseconds ({@link NoisePreview#buildNow}), or null without a
+     * in nanoseconds ({@link PreviewSpikes#buildNow}), or null without a
      * preview or a store there.
      */
     static long[] buildPreviewTileNow(ServerLevel level, int tileX, int tileZ) {
@@ -433,20 +433,20 @@ public final class LodServer {
         if (s == null || s.preview == null || lod == null) {
             return null;
         }
-        return s.preview.buildNow(level, lod.world(), tileX, tileZ);
+        return s.preview.spikes().buildNow(level, lod.world(), tileX, tileZ);
     }
 
     /**
-     * Spike for the coarse-to-fine study: {@link NoisePreview#heightsSpike} on
+     * Spike for the coarse-to-fine study: {@link PreviewSpikes#heightsSpike} on
      * the calling thread; false without a preview there.
      */
     static boolean previewHeightsSpike(ServerLevel level, int x, int z, java.util.function.Consumer<String> report) {
         LodServer s = instance;
-        return s != null && s.preview != null && s.preview.heightsSpike(level, x, z, report);
+        return s != null && s.preview != null && s.preview.spikes().heightsSpike(level, x, z, report);
     }
 
     /**
-     * Spike for E.3a: {@link NoisePreview#coarseSpike} on the calling thread;
+     * Spike for E.3a: {@link PreviewSpikes#coarseSpike} on the calling thread;
      * false without a preview or a store there.
      */
     static boolean previewCoarseSpike(ServerLevel level, int tileLevel, int x, int z,
@@ -454,13 +454,13 @@ public final class LodServer {
         LodServer s = instance;
         LodLevel lod = s == null ? null : s.pipeline.level(level);
         return s != null && s.preview != null && lod != null
-                && s.preview.coarseSpike(level, lod.world(), tileLevel, x, z, report);
+                && s.preview.spikes().coarseSpike(level, lod.world(), tileLevel, x, z, report);
     }
 
     /** Where the last tile {@link #buildPreviewTileNow} built spent its feature time. */
     static String lastPreviewTiming() {
         LodServer s = instance;
-        return s == null || s.preview == null ? "" : s.preview.lastTiming;
+        return s == null || s.preview == null ? "" : s.preview.spikes().lastTiming;
     }
 
     /**

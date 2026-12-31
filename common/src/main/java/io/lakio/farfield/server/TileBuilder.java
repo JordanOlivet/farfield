@@ -50,7 +50,7 @@ final class TileBuilder {
         this.stopped = stopped;
     }
 
-    /** The names of the stages {@link NoisePreview#buildNow} times. */
+    /** The names of the stages {@link PreviewSpikes#buildNow} times. */
     static String[] stages() {
         return STAGES.clone();
     }
