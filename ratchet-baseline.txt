@@ -2,7 +2,7 @@
 # list only shrinks: `ratchet sizes --update` lowers and removes entries, nothing raises one.
 1778 core/src/test/java/io/lakio/farfield/core/preview/PreviewTest.java
 1533 common/src/main/java/io/lakio/farfield/client/render/PreviewLayer.java
-1261 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
+1115 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
 1084 core/src/main/java/io/lakio/farfield/core/mesh/BinaryGreedyMesher.java
 1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
 1039 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
