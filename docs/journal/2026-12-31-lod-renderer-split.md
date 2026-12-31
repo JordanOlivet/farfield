@@ -18,7 +18,7 @@
 | Meshes | `StaleSections`, `WantedMeshes`, `MeshRequests`, `MeshResult`, `SectionMesher`, `MeshSwaps`, `MeshUploads`, `SectionRewrites` |
 | Logs | `FrameStats`, `GpuTimers`, `HoleDetector`, `ViewFill` |
 
-- The biggest is `CompiledSections` (519 lines); `LodRenderer` is at 491 and off the ratchet's list, which goes from 18 files to 17.
+- The biggest is `CompiledSections` (519 lines); `LodRenderer` is at 495 and off the ratchet's list, which goes from 18 files to 17.
 - Taken out with the move: two sinks nothing read (`drawSink`, `wantSink`), and comments left above the wrong member.
 - The constructors are long, up to 14 collaborators for `LodPasses` and `FrameStats`: they draw or report what all the others hold. Handing them `LodRenderer` itself would have hidden that and made its fields open.
 - The skills, the shaders' comments and the mixins' comments name the new classes.
@@ -39,3 +39,28 @@ Two agents without this session's context compared the old class with the new on
 - Each commit: `projectCheck` and the `common` sources of the six Minecraft versions compile (the first two commits were compiled on the six versions afterwards).
 - `projectCheck build` on the last extraction: every loader and version, the unit tests, 12 jars.
 - Every code line of the old class was looked for in the new ones by a script: what differs is a rename or a call to a collaborator.
+
+## The frame, before and after
+
+Fabric 1.21.1 dev client, `62e4fd05` against `7ea8157f`, four games in turn (before, after, before, after), no other game on the PC. The worst case, read back in the log: window height 2019 (3840x2019), draw distance 33,554,432, render distance 32, fov 0.0, no frame cap. Each game makes the same new world, fills its view for 45 s, holds a still view, then replays the `east` flight. Means weighted by the frames of each `LOD renderer:` line, over the six lines from 40 s after the first:
+
+| | Before | After |
+|---|---|---|
+| Render thread | 2.01 and 1.90 ms | 1.90 and 1.68 ms |
+| GPU | 3.20 and 3.25 ms | 3.21 and 3.25 ms |
+| Frames in 60 s | 9,660 and 9,969 | 9,915 and 10,637 |
+| Frames over 50 ms | 12 and 9 | 10 and 8 |
+| Longest LOD frame | 62 and 62 ms | 58 and 51 ms |
+
+No cost shows. The render thread's lower figures after are not claimed as a gain: the two games of one side differ as much. The first 40 s, while the view fills, are too uneven from one game to the next to compare.
+
+The captures (pixels that differ by more than 16 of 255): in the still view 1.49 and 0.99 % between before and after, 2.45 and 2.01 % between two games of the same code; after the flight 0.15 and 0.04 %, against 0.18 and 0.12 %.
+
+One error line, in the first game after the split, as the world closed: `LOD maintenance of minecraft:overworld failed`, a `RejectedExecutionException` from `LodWorld.buildAll`, whose executor was already shutting down. This branch changes nothing in `core` nor in the server's code, and the line did not come back in the second game. Not looked into further.
+
+## Not verified
+
+- A switch to another world or dimension, and leaving to the title then joining again: read by the reviews, not run.
+- A shader pack, whose draws take another path (`PackPrograms`, the late translucent pass).
+- The other loaders and Minecraft versions in a game: compiled only.
+- A client on a server.
