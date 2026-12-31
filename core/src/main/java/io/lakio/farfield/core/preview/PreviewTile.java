@@ -60,7 +60,7 @@ public final class PreviewTile {
     /** Most tree kinds a tile holds (the kind rides in 8 bits of a tree). */
     public static final int MAX_KINDS = 255;
 
-    final short[] heights = new short[SAMPLES * SAMPLES];
+    private final short[] heights = new short[SAMPLES * SAMPLES];
     /**
      * Per sample, the lowest solid block under its surface where the ground
      * floats (ADR-159: the End's islands), {@link Short#MIN_VALUE} where it

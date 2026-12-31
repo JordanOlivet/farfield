@@ -1,7 +1,7 @@
 package io.lakio.farfield.server;
 
 import io.lakio.farfield.Farfield;
-import io.lakio.farfield.compat.Mc;
+import io.lakio.farfield.compat.Mc; // for 26.3: stonecutter.gradle writes getNoiseBiome through it
 import io.lakio.farfield.core.preview.PreviewPyramid;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
@@ -368,7 +368,7 @@ final class TileBuilder {
     }
 
     /** Whether a hash of a cell's place, its level and the world's seed falls under {@code share} (0 to 1). */
-    static boolean chance(long seed, int cellX, int cellZ, int level, double share) {
+    private static boolean chance(long seed, int cellX, int cellZ, int level, double share) {
         long h = seed ^ cellX * 0x9E3779B97F4A7C15L ^ cellZ * 0xC2B2AE3D27D4EB4FL ^ (long) level << 56;
         h = (h ^ (h >>> 30)) * 0xBF58476D1CE4E5B9L;
         h = (h ^ (h >>> 27)) * 0x94D049BB133111EBL;

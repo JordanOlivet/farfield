@@ -1,7 +1,7 @@
 package io.lakio.farfield.server;
 
 import io.lakio.farfield.Farfield;
-import io.lakio.farfield.compat.Mc;
+import io.lakio.farfield.compat.Mc; // for 26.3: stonecutter.gradle writes getNoiseBiome through it
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.world.LodWorld;

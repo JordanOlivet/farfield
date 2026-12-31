@@ -12,8 +12,8 @@ final class PreviewLight {
     }
 
     /** Lights the section's voxels from the light sources of the tiles around (see {@link PreviewVoxels}). */
-    static void blockLight(LodSection section, int level, int ox, int oy, int oz, PreviewColumns.TileCache cache, PreviewVoxels.Mask mask,
-                                   int layerAxis, int layerIndex, PreviewVoxels.Shown shown) {
+    static void blockLight(LodSection section, int level, int ox, int oy, int oz, PreviewColumns.TileCache cache,
+                           PreviewVoxels.Mask mask, int layerAxis, int layerIndex, PreviewVoxels.Shown shown) {
         int s = 1 << level;
         int size = S * s;
         // A source of 15 lights blocks up to 14 away; its tile holds it up to its margin out.
@@ -66,7 +66,7 @@ final class PreviewLight {
     }
 
     /** Raises the voxels within reach of a source at block (x, y, z) to its light there. */
-    static void light(NibbleBricks light, int level, int ox, int oy, int oz, int x, int y, int z, int emission,
+    private static void light(NibbleBricks light, int level, int ox, int oy, int oz, int x, int y, int z, int emission,
                       int layerAxis, int layerIndex) {
         int s = 1 << level;
         int r = emission - 1;

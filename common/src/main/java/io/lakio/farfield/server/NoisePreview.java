@@ -52,6 +52,11 @@ import java.util.concurrent.TimeUnit;
  * first), no features. A level-0 tile, within the features' distance, is
  * written twice: its terrain with the surface rules' ground and a canopy,
  * then with the world's own features.
+ *
+ * <p>This class says which quarter is built, when and on which thread;
+ * {@link TileBuilder} builds it, {@link TileCells} lays its blocks, {@link
+ * PreviewFill} times the fill of a view and {@link PreviewSpikes} holds the
+ * operator's measures.
  */
 final class NoisePreview {
 
