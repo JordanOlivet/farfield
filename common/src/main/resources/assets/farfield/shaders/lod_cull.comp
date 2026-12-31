@@ -1,6 +1,6 @@
 #version 460
 // GPU culling of the far LOD sections (ADR-146): one invocation per candidate
-// section (a slot), as LodRenderer's command loop did on the CPU: the frustum
+// section (a slot), as DrawCommands' loop does on the CPU: the frustum
 // test, the face directions that can face the camera (FaceDirections), then
 // one draw command per run of adjacent visible direction groups, appended to
 // the solid or the cutout list, and the plants' command. The draws read the
@@ -13,7 +13,7 @@ struct Section {
     uvec4 info;
 };
 
-// Per slot (LodRenderer.CULL_INTS ints): the quad group bounds, opaque by
+// Per slot (ResidentSections.CULL_INTS ints): the quad group bounds, opaque by
 // direction [0..6], translucent [6..12], plants [12..13]; [14] flags (bit 0: cutout).
 layout(std430, binding = 0) readonly buffer Groups {
     int groups[];

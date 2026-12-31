@@ -67,6 +67,12 @@ final class MeshUploads {
         uploadBlendNanos = 0;
     }
 
+    /** After a stat line. */
+    void resetCounts() {
+        meshesUploaded = 0;
+        meshesEvicted = 0;
+    }
+
     /** A selection was applied whole, begun at {@code time}: what it drew has a later last use. */
     void selectionApplied(long time) {
         appliedSelectionTime = time;
@@ -148,9 +154,7 @@ final class MeshUploads {
         r.borderFaces = m.borderFaces();
         r.octants = m.octants();
         if (!PreviewLayer.isPreview(m.key())) {
-            resident.realOctants().put(m.key(), m.octants());
-        }
-        if (!PreviewLayer.isPreview(m.key())) {
+            resident.setOctants(m.key(), m.octants());
             handOver.note(m.key(), r.columns, m.columns());
         }
         r.columns = m.columns();

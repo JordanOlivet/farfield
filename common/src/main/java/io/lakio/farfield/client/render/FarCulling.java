@@ -25,13 +25,7 @@ final class FarCulling {
     private final ResidentSections resident;
     private final MaterialLooks colors;
     private final ViewFrustum view;
-    /**
-     * GPU culling of the far sections (ADR-146): a compute pass does the
-     * command loop's frustum and face tests and writes their draw commands.
-     * Per slot, its groups and flags ({@link ResidentSections}, written with
-     * the mesh); per selection, the slots to cull; per frame, three command
-     * lists (solid, cutout, plants) and their counts.
-     */
+    /** The compute pass, null when it did not build or is switched off: the CPU culls every section. */
     private GlProgram cullProgram;
     private int cullCountU;
     private int cullMaxU;
@@ -229,7 +223,7 @@ final class FarCulling {
         for (int p = 0; p < 6; p++) {
             view.cullMatrix.frustumPlane(p, plane);
             if (p == Matrix4f.PLANE_NZ) {
-                plane.set(0, 0, 0, 1); // no near plane: see inFrustum
+                plane.set(0, 0, 0, 1); // no near plane: see ViewFrustum.NO_NEAR_PLANE
             }
             planes[p * 4] = plane.x;
             planes[p * 4 + 1] = plane.y;

@@ -14,7 +14,7 @@ layout(std430, binding = 5) readonly buffer DrawnSections {
     uint drawnSections[];
 };
 // Chunk columns the real terrain took over from the preview this frame, before
-// the preview's own meshes left them (LodRenderer.updateHandOver): bit
+// the preview's own meshes left them (PreviewHandOver.update): bit
 // (z * 256 + x) of a 256-chunk grid whose corner is u_hiddenMin.
 layout(std430, binding = 8) readonly buffer PreviewHidden {
     uint previewHidden[];

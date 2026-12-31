@@ -179,7 +179,6 @@ final class FrameStats {
         longFrames = 0;
         timedFrames = 0;
         timers.reset();
-        uploads.meshesUploaded = 0;
-        uploads.meshesEvicted = 0;
+        uploads.resetCounts();
     }
 }

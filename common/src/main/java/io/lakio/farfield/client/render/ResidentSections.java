@@ -149,6 +149,11 @@ final class ResidentSections {
         pendingFreeSlots.clear();
     }
 
+    /** The octants a real section's new mesh draws in. */
+    void setOctants(long key, int octants) {
+        realOctants.put(key, octants);
+    }
+
     /** The slots given out so far: below it, {@link #keyAt} and {@link #lastUsed} answer. */
     int slotCount() {
         return slotCount;
@@ -234,7 +239,6 @@ final class ResidentSections {
     }
 
     /** Writes a section's records: its place, its quads' range and its groups. */
-
     void write(long key, Resident r) {
         int level = PreviewLayer.drawLevel(key);
         int size = LodSection.SIZE << level;

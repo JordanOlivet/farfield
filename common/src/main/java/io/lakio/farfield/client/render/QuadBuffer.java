@@ -30,7 +30,6 @@ final class QuadBuffer {
     /** The quads' way to the GPU without waiting on the driver (ADR-149); null: sent directly. */
     private StagingRing uploadRing;
     /** Time spent sending quads since the last {@link #takeSendNanos} (ADR-144). */
-    /** Within this frame's uploads: the quads sent and the biome blends (ADR-144). */
     private long uploadQuadsNanos;
 
     QuadBuffer(RememberedSizes remembered) {
