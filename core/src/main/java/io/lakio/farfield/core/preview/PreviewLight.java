@@ -12,7 +12,7 @@ final class PreviewLight {
     }
 
     /** Lights the section's voxels from the light sources of the tiles around (see {@link PreviewVoxels}). */
-    static void blockLight(LodSection section, int level, int ox, int oy, int oz, PreviewVoxels.TileCache cache, PreviewVoxels.Mask mask,
+    static void blockLight(LodSection section, int level, int ox, int oy, int oz, PreviewColumns.TileCache cache, PreviewVoxels.Mask mask,
                                    int layerAxis, int layerIndex, PreviewVoxels.Shown shown) {
         int s = 1 << level;
         int size = S * s;

@@ -1564,11 +1564,11 @@ class PreviewTest {
         PreviewTile east = dugTile(-3, -3, 8, 8, 61, 64);
         PreviewVoxels.Tiles tiles = (tx, tz) -> tz != 0 ? null : tx == 0 ? own : tx == 1 ? east : null;
         int[] pit = new int[3];
-        assertTrue(PreviewVoxels.pitAt(tiles, 509, 8, pit));
+        assertTrue(PreviewColumns.pitAt(tiles, 509, 8, pit));
         assertEquals(61, pit[0]);
         assertEquals(64, pit[1]);
         assertEquals(LAVA, pit[2]);
-        assertTrue(!PreviewVoxels.pitAt(tiles, 508, 8, pit));
+        assertTrue(!PreviewColumns.pitAt(tiles, 508, 8, pit));
     }
 
     @Test
