@@ -1716,7 +1716,6 @@ class PreviewTest {
     @Test
     void islandsOfTwoLayersAreNotJoinedByAWall() {
         PreviewTile tile = stackedIslands();
-        PreviewVoxels.Tiles tiles = (x, z) -> x == 0 && z == 0 ? tile : null;
         // Between the two samples, a block belongs to the island of the sample nearer to it.
         assertTrue(tile.height(21, 20) <= 40 && tile.blockUnderside(21, 20) >= 30,
                 "block 21 is the low island's: " + tile.blockUnderside(21, 20) + " to " + tile.height(21, 20));

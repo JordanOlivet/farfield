@@ -226,8 +226,8 @@ public final class PreviewVoxels {
         // included, was a sixth of the client's garbage in flight.
         Scratch scratch = Scratch.take();
         try {
-            return build(level, sx, sy, sz, tiles, mask, air, minY, maskGround, maskFluid, layerAxis, layerIndex,
-                    covers, blockLight, shown, far, s, size, ox, oy, oz, cache, scratch);
+            return build(level, tiles, mask, air, minY, maskGround, maskFluid, layerAxis, layerIndex, covers,
+                    blockLight, shown, far, s, size, ox, oy, oz, cache, scratch);
         } finally {
             scratch.give();
         }
@@ -355,7 +355,7 @@ public final class PreviewVoxels {
         }
     }
 
-    private static LodSection build(int level, int sx, int sy, int sz, Tiles tiles, Mask mask, int air, int minY,
+    private static LodSection build(int level, Tiles tiles, Mask mask, int air, int minY,
                                     int maskGround, int maskFluid, int layerAxis, int layerIndex,
                                     MipBuilder.Shapes covers, boolean blockLight, Shown shown, boolean far, int s,
                                     int size, int ox, int oy, int oz, TileCache cache, Scratch scratch) {
@@ -857,13 +857,13 @@ public final class PreviewVoxels {
         int size = S * s;
         Stamp stamp = new Stamp(section, level, ox, oy, oz, size, mask, air, layerAxis, layerIndex);
         try {
-            return trees(stamp, level, ox, oy, oz, size, cache, mask, shown);
+            return trees(stamp, ox, oy, oz, size, cache, mask, shown);
         } finally {
             stamp.giveBack();
         }
     }
 
-    private static LodSection trees(Stamp stamp, int level, int ox, int oy, int oz, int size, TileCache cache, Mask mask,
+    private static LodSection trees(Stamp stamp, int ox, int oy, int oz, int size, TileCache cache, Mask mask,
                                     Shown shown) {
         // Crowns reach less than a chunk: the chunks around the footprint are enough.
         for (int chunkZ = (oz >> 4) - 1; chunkZ <= ((oz + size - 1) >> 4) + 1; chunkZ++) {
