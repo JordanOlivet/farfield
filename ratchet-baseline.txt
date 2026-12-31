@@ -17,4 +17,3 @@
 638 common/src/main/java/io/lakio/farfield/client/render/FrameProbe.java
 620 core/src/main/java/io/lakio/farfield/core/lod/LodSection.java
 616 core/src/main/java/io/lakio/farfield/core/lod/MipBuilder.java
-607 common/src/main/java/io/lakio/farfield/client/render/LodRenderer.java
