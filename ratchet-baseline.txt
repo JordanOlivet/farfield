@@ -11,7 +11,6 @@
 953 common/src/main/java/io/lakio/farfield/server/StreamServer.java
 872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
 869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
-768 common/src/main/java/io/lakio/farfield/server/NoisePreview.java
 758 common/src/main/java/io/lakio/farfield/server/PreviewFeatures.java
 751 common/src/main/java/io/lakio/farfield/client/render/MaterialColors.java
 637 common/src/main/java/io/lakio/farfield/client/render/FrameProbe.java
