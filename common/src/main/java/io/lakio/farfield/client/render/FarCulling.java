@@ -87,7 +87,7 @@ final class FarCulling {
         // Not cleared: the culling pass reads its candidates below its count, uploaded first, and the draws
         // read the commands it wrote below its counts. A cleared growth took 5.3 ms in one frame.
         cullCandidates = new GlBuffer(4096L * 4, false);
-        gpuCommands = new GlBuffer(3L * 4096 * LodRenderer.COMMAND_BYTES, false);
+        gpuCommands = new GlBuffer(3L * 4096 * DrawCommands.COMMAND_BYTES, false);
         gpuCounts = new GlBuffer(16);
         if (!Boolean.getBoolean("farfield.cpuCulling")) {
             try {
@@ -212,7 +212,7 @@ final class FarCulling {
         cullCandidates.upload(0, gpuSlots.toIntArray());
         // Seven commands at most per section and list: six runs of directions and the plants'.
         gpuMaxCommands = gpuCandidates * 8;
-        long commandBytes = 3L * gpuMaxCommands * LodRenderer.COMMAND_BYTES;
+        long commandBytes = 3L * gpuMaxCommands * DrawCommands.COMMAND_BYTES;
         if (commandBytes > gpuCommands.size()) {
             gpuCommands.grow(Math.max(commandBytes, gpuCommands.size() * 2), 0);
         }
@@ -265,7 +265,7 @@ final class FarCulling {
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, gpuCommands.id());
         glBindBuffer(GL_PARAMETER_BUFFER, gpuCounts.id());
         GlFeatures.multiDrawElementsIndirectCount(GL_TRIANGLES, GL_UNSIGNED_INT,
-                (long) list * gpuMaxCommands * LodRenderer.COMMAND_BYTES, (long) list * 4, gpuMaxCommands, 0);
+                (long) list * gpuMaxCommands * DrawCommands.COMMAND_BYTES, (long) list * 4, gpuMaxCommands, 0);
         glBindBuffer(GL_PARAMETER_BUFFER, 0);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commandsId);
     }
