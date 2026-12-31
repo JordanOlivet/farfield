@@ -29,11 +29,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
-import java.io.IOException;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongConsumer;
 import java.util.function.LongPredicate;
 
@@ -114,18 +110,20 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
     private final SectionSource source = new SectionSource();
     private final LookUploads looks = new LookUploads(resident, blends, stale, reselect, faceTextures, colors, tints);
+    private final java.util.concurrent.ThreadPoolExecutor meshers = MeshRequests.newPool();
+    final PreviewLayer previewLayer = new PreviewLayer(meshers);
+    private final SectionMesher sectionMesher = new SectionMesher(source, previewLayer, colors, stale);
     private final ViewFrustum view = new ViewFrustum();
-    final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final RevealDisc disc = new RevealDisc(resident, drawn, stale, view);
     private final ViewFill fill = new ViewFill(disc);
+    private final MeshRequests requests = new MeshRequests(sectionMesher, resident, stale, fill, meshers);
+    final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
     private final LodFog fog = new LodFog(source, pack);
     private final GpuTimers timers = new GpuTimers();
 
-    /** Mesh jobs in flight: 32 to 128 filled the view as fast (ADR-056). */
-    private static final int MAX_IN_FLIGHT = 64;
     private static final long UPLOAD_BUDGET_QUADS = 1 << 20;
     /**
      * Time a frame may spend uploading meshes, the first always going in
@@ -202,34 +200,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** On a server with Farfield, the streaming that fills {@link #world} (ADR-068); else null. */
     private StreamClient stream;
     private int streamGeneration;
-    private final AtomicInteger generation = new AtomicInteger();
     private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
-    private final LongOpenHashSet requested = new LongOpenHashSet();
-    /** Whether a section waits for a new mesh, or has one being built. */
-    private final LongPredicate awaitsMesh = key -> stale.contains(key) || requested.contains(key);
-    /** Sections written while their first mesh was being built: meshed again once it lands. */
-    private final LongOpenHashSet rewrittenWhileMeshing = new LongOpenHashSet();
     /** Wanted sections skipped while the mirror stores their data; selected again once it is stored. */
     private final LongOpenHashSet waitingStore = new LongOpenHashSet();
-    private final ConcurrentLinkedQueue<MeshResult> done = new ConcurrentLinkedQueue<>();
-    /** Time the mesher threads spent per job, and in it reading sections, since the last stat line. */
-    private final java.util.concurrent.atomic.AtomicLong meshNanos = new java.util.concurrent.atomic.AtomicLong();
-    private final java.util.concurrent.atomic.AtomicInteger meshJobs = new java.util.concurrent.atomic.AtomicInteger();
-    /**
-     * Mesh jobs' processor time and their wait between request and start:
-     * a job far longer than its processor time ran on a starved thread
-     * (ADR-078, seen at 23 ms a job while a pack joins its world).
-     */
-    private final java.util.concurrent.atomic.AtomicLong meshCpuNanos = new java.util.concurrent.atomic.AtomicLong();
-    private final java.util.concurrent.atomic.AtomicLong meshWaitNanos = new java.util.concurrent.atomic.AtomicLong();
-    private static final java.lang.management.ThreadMXBean THREADS = java.lang.management.ManagementFactory.getThreadMXBean();
-    private final java.util.concurrent.ThreadPoolExecutor meshers =
-            (java.util.concurrent.ThreadPoolExecutor) Executors.newFixedThreadPool(2, r -> {
-                Thread t = new Thread(r, "farfield-mesher");
-                t.setDaemon(true);
-                t.setPriority(Thread.MIN_PRIORITY);
-                return t;
-            });
 
     // Cached selection and per-frame scratch, reused to keep steady frames allocation-free.
     private final LongArrayList drawList = new LongArrayList();
@@ -247,8 +220,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private boolean meshedPreviewLight = RenderSettings.previewLight();
     /** The kinds of features the resident preview meshes were built with (plan item D.3). */
     private int meshedPreviewFeatures = RenderSettings.previewFeatures();
-    final PreviewLayer previewLayer = new PreviewLayer(meshers);
-    private final SectionMesher sectionMesher = new SectionMesher(source, previewLayer, colors, stale);
     /** Preview tiles changed since the last frame, with the chunks whose sections must be meshed again. */
     private final Map<Long, int[]> changedTiles = new java.util.HashMap<>();
     /** Most sections a selection drew coarser than wanted since the last stat line. */
@@ -296,8 +267,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
      */
     private final double refineRatio = Double.parseDouble(
             System.getProperty("farfield.refineRatio", Double.toString(WantOrder.REFINE_RATIO)));
-    /** The mesh jobs asked since the last stat line. */
-    private final MeshJobs windowJobs = new MeshJobs();
     private boolean applying;
     private int applyCursor;
     private long applyTime;
@@ -452,7 +421,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (drawList.contains(key)) {
             state += ", drawn";
         }
-        if (requested.contains(key)) {
+        if (requests.contains(key)) {
             state += ", meshing";
         }
         if (stale.contains(key)) {
@@ -480,7 +449,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     public static Snapshot snapshot() {
         LodRenderer r = INSTANCE;
         return new Snapshot(r.disabled, drawsBeyondVanilla(), r.lastDrawn, r.resident.size(), r.lastWantedInView,
-                r.requested.size(), r.holeSince.size());
+                r.requests.size(), r.holeSince.size());
     }
 
     /** Whether LODs are drawn beyond the vanilla terrain (a LOD world is attached and rendering is on). */
@@ -719,7 +688,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         quadIndices.upload(0, indices);
         glVertexArrayElementBuffer(vao, quadIndices.id());
         Farfield.LOG.info("LOD renderer ready on {}, OpenGL {} ({} MB of quads to start, {} meshes in flight at most)",
-                glGetString(GL_RENDERER), glGetString(GL_VERSION), quads.capacity() * 8 >> 20, MAX_IN_FLIGHT);
+                glGetString(GL_RENDERER), glGetString(GL_VERSION), quads.capacity() * 8 >> 20, MeshRequests.MAX_IN_FLIGHT);
         return true;
     }
 
@@ -1135,7 +1104,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             stream.setDetail(selector.detail()); // the server pushes each level where it is drawn
         }
         wantCursor = 0;
-        fill.selected(now, inView, requested.isEmpty());
+        fill.selected(now, inView, requests.size() == 0);
         appliedSelectionTime = applyTime;
         long handOffStart = System.nanoTime();
         finishHandOffNanos = 0;
@@ -1285,9 +1254,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
 
     /** Requests the meshes of {@link #wantOrder} in its order, while there is room in flight. */
     private void requestWanted() {
-        while (wantCursor < wantOrder.size() && requested.size() < MAX_IN_FLIGHT) {
+        while (wantCursor < wantOrder.size() && !requests.full()) {
             long key = wantOrder.key(wantCursor++);
-            if (requested.contains(key)) {
+            if (requests.contains(key)) {
                 continue; // a stale section in flight stays stale: its data changed after the job read it
             }
             if (stream != null && stream.needsFetch(source.fold(key))) {
@@ -1304,7 +1273,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 continue;
             }
             if (stale.remove(key) || !resident.containsKey(key)) {
-                request(key);
+                requests.request(key, world);
             }
         }
     }
@@ -1407,7 +1376,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             out.append(", ").append(r.quadCount).append(" quads")
                     .append(drawn.drawsColumn(r, level, chunkX, chunkZ) ? ", some here" : ", none here");
         }
-        out.append(stale.contains(key) ? ", stale" : "").append(requested.contains(key) ? ", meshing" : "");
+        out.append(stale.contains(key) ? ", stale" : "").append(requests.contains(key) ? ", meshing" : "");
     }
 
     /**
@@ -1440,25 +1409,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
 
     private void logStats(int count) {
         nextStats = System.nanoTime() + STATS_INTERVAL_NANOS;
-        int jobs = meshJobs.getAndSet(0);
-        long jobNanos = meshNanos.getAndSet(0);
-        long readNanos = sectionMesher.takeReadNanos();
-        long cpuNanos = meshCpuNanos.getAndSet(0);
-        long waitNanos = meshWaitNanos.getAndSet(0);
-        long[] cacheCounts = source.takeCounts();
-        if (windowJobs.total() > 0 && RenderSettings.performanceLogs()) {
-            Farfield.LOG.info("LOD mesh jobs: {}", windowJobs.text());
-        }
-        windowJobs.reset();
-        if (jobs > 0) {
-            if (RenderSettings.performanceLogs()) {
-                Farfield.LOG.info("LOD meshing: {} jobs on {} threads, {} us per job ({} us on the processor), {} us"
-                                + " of it reading sections, {} ms waiting to start on average, {} % of {} section"
-                                + " reads from the cache", jobs, meshers.getCorePoolSize(), jobNanos / 1000 / jobs,
-                        cpuNanos / 1000 / jobs, readNanos / 1000 / jobs, waitNanos / 1_000_000 / jobs,
-                        cacheCounts[1] == 0 ? 0 : cacheCounts[0] * 100 / cacheCounts[1], cacheCounts[1]);
-            }
-        }
+        requests.logStats(source.takeCounts());
         long[] ringCounts = quads.takeRingCounts();
         long[] handOvers = handOver.takeCounts();
         if (RenderSettings.performanceLogs()) {
@@ -1474,7 +1425,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                             + " its tests; {} orders put a section the game draws last; {} MB of quads through the upload ring,"
                             + " {} meshes sent directly",
                     count, resident.size(),
-                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requested.size(), meshesUploaded, meshesEvicted,
+                    quads.used() * 8 >> 20, quads.capacity() * 8 >> 20, requests.size(), meshesUploaded, meshesEvicted,
                     selections, frameNanos / 1000 / Math.max(1, timedFrames),
                     timers.totalMicros(),
                     RenderSettings.depthPrepass() ? timers.passMicros(0) + " us" : "off",
@@ -1537,7 +1488,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (world != null) {
             world.removeListener(source.listener);
         }
-        generation.incrementAndGet();
+        requests.clear();
         for (Resident r : resident.values()) {
             if (r.quadCount > 0) {
                 quads.release(r.start, r.quadCount);
@@ -1545,8 +1496,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         resident.clear();
         blends.clear();
-        requested.clear();
-        rewrittenWhileMeshing.clear();
         waitingStore.clear();
         for (Swap swap : swaps.values()) {
             for (Staged st : swap.ready) {
@@ -1562,7 +1511,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         wantOrder.clear();
         wantCursor = 0;
         fill.forgetCamera(); // the first frame of a world is a join, not a teleport
-        done.clear();
         occlusion.clear();
         looks.reset();
         culling.clear();
@@ -1583,45 +1531,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             }
             fill.start(System.nanoTime(), "joining");
         }
-    }
-
-    private void request(long key) {
-        if (requested.size() >= MAX_IN_FLIGHT || !requested.add(key)) {
-            return;
-        }
-        boolean previewKey = PreviewLayer.isPreview(key);
-        int cause = stale.takeCause(key);
-        if (!resident.containsKey(key)) {
-            cause = MeshJobs.FIRST;
-        } else if (cause == MeshJobs.TILE_REFINED && stale.partial(key)) {
-            cause = MeshJobs.TILE_COVERAGE;
-        }
-        windowJobs.asked(cause, previewKey, drawLevel(key));
-        fill.jobs.asked(cause, previewKey, drawLevel(key));
-        LodWorld w = world;
-        int gen = generation.get();
-        long queued = System.nanoTime();
-        meshers.execute(() -> {
-            MeshResult result;
-            long start = System.nanoTime();
-            meshWaitNanos.addAndGet(start - queued);
-            long cpuStart = cpuTime();
-            try {
-                result = sectionMesher.build(w, gen, key);
-            } catch (IOException | RuntimeException e) {
-                Farfield.LOG.debug("LOD mesh of {} failed", LodKey.toString(key), e);
-                result = MeshResult.empty(gen, key);
-            }
-            meshNanos.addAndGet(System.nanoTime() - start);
-            meshCpuNanos.addAndGet(cpuTime() - cpuStart);
-            meshJobs.incrementAndGet();
-            done.add(result);
-        });
-    }
-
-    /** The calling thread's processor time in nanoseconds, 0 when the JVM does not measure it. */
-    private static long cpuTime() {
-        return THREADS.isCurrentThreadCpuTimeSupported() ? THREADS.getCurrentThreadCpuTime() : 0;
     }
 
     /**
@@ -1677,13 +1586,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 // (restaleNeighbors): most rewrites at the generation front leave them as they were.
                 continue;
             }
-            if (requested.contains(key.longValue())) {
-                // Its first mesh is being built and may have read the mirror before this write: a
-                // pushed section's version is known before the mirror's writer stores it, so the
-                // renderer meshed it empty and kept that mesh as current (holes, treeless land in
-                // new terrain, ADR-085).
-                rewrittenWhileMeshing.add(key.longValue());
-            }
+            requests.written(key.longValue());
             previewLayer.realWritten(key);
             // Translucent faces of the neighbors were culled against the old data, and faces on
             // the shared border took their light from it, or full light while it was missing
@@ -1702,7 +1605,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                 }
             }
         }
-        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, awaitsMesh), System.nanoTime());
+        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, requests.awaitsMesh), System.nanoTime());
         if (previewLayer.drainChanges(changedTiles)) {
             reselect.ask();
         }
@@ -1799,7 +1702,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             return false;
         }
         swap.waiting.remove(m.key());
-        if (m.generation() == generation.get()) {
+        if (requests.current(m)) {
             long start = -1;
             if (m.quads().length > 0) {
                 start = quads.allocate(m.quads().length); // no growth nor eviction here: sent at the swap if full
@@ -1866,8 +1769,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         long budget = UPLOAD_BUDGET_QUADS;
         long deadline = System.nanoTime() + UPLOAD_BUDGET_NANOS;
         MeshResult m;
-        while (budget > 0 && (m = done.poll()) != null) {
-            requested.remove(m.key());
+        while (budget > 0 && (m = requests.poll()) != null) {
             if (deferSwap(m)) {
                 if (System.nanoTime() > deadline) {
                     break; // a swap's quads count in the frame's time too
@@ -1889,8 +1791,8 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
      */
     private long upload(MeshResult m, long staged) {
         // Written while its first mesh was being built: that mesh may hold the old data.
-        boolean rewrittenMeanwhile = rewrittenWhileMeshing.remove(m.key());
-        if (m.generation() != generation.get()) {
+        boolean rewrittenMeanwhile = requests.takeRewritten(m.key());
+        if (!requests.current(m)) {
             if (staged >= 0) {
                 quads.release(staged, m.quads().length);
             }
@@ -1898,8 +1800,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         if (stale.contains(m.key())) {
             reselect.ask(); // changed while in flight: ordered again with the others
-            windowJobs.outdatedOnArrival();
-            fill.jobs.outdatedOnArrival();
+            requests.outdatedOnArrival();
         }
         fill.meshArrived();
         // Room for the quads first: a section kept empty for want of room was taken
@@ -1930,8 +1831,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             quads.release(r.start, r.quadCount);
         }
         if (!fresh && !r.drawnOnce) {
-            windowJobs.replacedUndrawn();
-            fill.jobs.replacedUndrawn();
+            requests.replacedUndrawn();
         }
         r.drawnOnce = false;
         r.quadCount = m.quads().length;
