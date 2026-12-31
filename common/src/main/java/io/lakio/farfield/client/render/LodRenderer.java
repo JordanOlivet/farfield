@@ -128,6 +128,8 @@ public final class LodRenderer {
     private final MaterialLooks colors = new MaterialLooks(faceTextures);
     private final BiomeTints tints = new BiomeTints();
     private final BiomeBlends blends = new BiomeBlends(resident, tints);
+    /** The sections the last selection draws. */
+    private final DrawnSections drawn = new DrawnSections(resident, colors);
     private final TintBuffers tintBuffers = new TintBuffers();
     /** The store's sections, its writes and what it holds, as the renderer reads them. */
     private final SectionSource source = new SectionSource();
@@ -410,8 +412,6 @@ public final class LodRenderer {
     private long holeNanos;
     private long holeMaxNanos;
     private int holeExamples;
-    /** The sections the last selection draws, real and preview, and the build height it ran with. */
-    private LongOpenHashSet drawn = new LongOpenHashSet();
     /** The sections of the selection being applied (ADR-148), {@link #drawn} once it is whole. */
     private LongOpenHashSet nextDrawn = new LongOpenHashSet();
     /**
@@ -496,8 +496,6 @@ public final class LodRenderer {
     private double applyRadius = Double.POSITIVE_INFINITY;
     private double applyMaxDrawn;
     private int applyHidden;
-    private int selectedMinY;
-    private int selectedMaxY;
     private double loggedDetail = 1e-9;
     /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
     private double outsideDetail = Double.MAX_VALUE;
@@ -1431,11 +1429,8 @@ public final class LodRenderer {
         long start = System.nanoTime();
         applying = false;
         maxOutdatedDrawn = Math.max(maxOutdatedDrawn, applyOutdated);
-        LongOpenHashSet drawnBefore = drawn;
-        drawn = nextDrawn;
+        LongOpenHashSet drawnBefore = drawn.replace(nextDrawn, applyMinY, applyMaxY);
         nextDrawn = drawnBefore;
-        selectedMinY = applyMinY; // with drawn: the columns' tests walk the sections it holds
-        selectedMaxY = applyMaxY;
         LongArrayList cpu = cpuList;
         cpuList = nextCpuList;
         nextCpuList = cpu;
@@ -1601,13 +1596,13 @@ public final class LodRenderer {
                     int cx = baseX + dx;
                     int cz = baseZ + dz;
                     if (Math.max(Math.abs(cx - cx0), Math.abs(cz - cz0)) <= renderDistance
-                            || drawsColumn(r, level, cx, cz)) {
+                            || drawn.drawsColumn(r, level, cx, cz)) {
                         continue; // the game draws it, or the section's own mesh does
                     }
                     double ex = Math.max(0, Math.max(cx * 16.0 - cam.x, cam.x - (cx * 16.0 + 16)));
                     double ez = Math.max(0, Math.max(cz * 16.0 - cam.z, cam.z - (cz * 16.0 + 16)));
                     double d = Math.sqrt(ex * ex + ez * ez);
-                    if (d < nearest && !columnDrawn(cx, cz)) {
+                    if (d < nearest && !drawn.columnDrawn(cx, cz)) {
                         nearest = d;
                         handOffWhy = "real " + LodKey.toString(key) + " not meshed again at chunk " + cx + " " + cz;
                     }
@@ -1999,37 +1994,6 @@ public final class LodRenderer {
     }
 
     /**
-     * Whether the real terrain the last selection draws over a chunk column
-     * draws it: some drawn real section has quads in that column, and none
-     * covering it without quads there waits for a new mesh (it may be the
-     * one that gets this chunk's terrain). The preview hides itself over new real chunks only then
-     * (ADR-076, ADR-077).
-     */
-    private boolean realReady(int chunkX, int chunkZ) {
-        boolean covered = false;
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
-                long key = LodKey.pack(level, x, y, z);
-                if (drawn.contains(key)) {
-                    boolean draws = drawsColumn(resident.get(key), level, chunkX, chunkZ);
-                    // Waiting for a new mesh holds the preview only where the mesh drawn has nothing
-                    // in this column yet: at a generation front, sections already drawing it are meshed
-                    // again for each new chunk beside, and the preview stayed over drawn terrain
-                    // (ADR-087).
-                    if (!draws && (stale.contains(key) || requested.contains(key))) {
-                        return false;
-                    }
-                    covered |= draws;
-                }
-            }
-        }
-        return covered;
-    }
-
-    /**
      * Counts the holes around the last selection's camera, times how long
      * each lasted, and logs a few new ones with what every level knows there.
      */
@@ -2047,7 +2011,7 @@ public final class LodRenderer {
                 }
                 int cx = cx0 + dx;
                 int cz = cz0 + dz;
-                if (columnDrawn(cx, cz)) {
+                if (drawn.columnDrawn(cx, cz)) {
                     continue;
                 }
                 long chunk = (long) cx << 32 | (cz & 0xFFFFFFFFL);
@@ -2093,7 +2057,7 @@ public final class LodRenderer {
             int z = chunkZ >> (level + 1);
             out.append("  level ").append(level).append(':');
             boolean any = false;
-            for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
+            for (int y = Math.floorDiv(drawn.minY(), size); y <= Math.floorDiv(drawn.maxY() - 1, size); y++) {
                 long key = LodKey.pack(level, x, y, z);
                 long preview = PreviewLayer.toPreview(key);
                 boolean exists = stream != null ? stream.exists(source.fold(key)) : source.storeHas(world, key);
@@ -2125,43 +2089,9 @@ public final class LodRenderer {
             out.append(", not meshed");
         } else {
             out.append(", ").append(r.quadCount).append(" quads")
-                    .append(drawsColumn(r, level, chunkX, chunkZ) ? ", some here" : ", none here");
+                    .append(drawn.drawsColumn(r, level, chunkX, chunkZ) ? ", some here" : ", none here");
         }
         out.append(stale.contains(key) ? ", stale" : "").append(requested.contains(key) ? ", meshing" : "");
-    }
-
-    /** Whether a resident section of draw level {@code level} has quads in a chunk column it draws. */
-    private boolean drawsColumn(Resident r, int level, int chunkX, int chunkZ) {
-        if (level > Resident.MAX_COLUMNS_LEVEL || r == null || r.columns == null || !r.looksReady(colors)) {
-            return false;
-        }
-        int side = 2 << level;
-        int bit = (chunkZ & (side - 1)) * side + (chunkX & (side - 1));
-        return (r.columns[bit >> 6] >>> bit & 1) != 0;
-    }
-
-    /**
-     * Whether any section the last selection draws, real or preview, has
-     * quads in a chunk column: one without is a hole, the sky through the
-     * terrain.
-     */
-    private boolean columnDrawn(int chunkX, int chunkZ) {
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
-                long key = LodKey.pack(level, x, y, z);
-                if (drawn.contains(key) && drawsColumn(resident.get(key), level, chunkX, chunkZ)) {
-                    return true;
-                }
-                long preview = PreviewLayer.toPreview(key);
-                if (drawn.contains(preview) && drawsColumn(resident.get(preview), level, chunkX, chunkZ)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**
@@ -2230,7 +2160,7 @@ public final class LodRenderer {
             long c = e.getLongKey();
             int chunkX = (int) (c >> 32);
             int chunkZ = (int) c;
-            long top = previewTop(chunkX, chunkZ);
+            long top = drawn.previewTop(chunkX, chunkZ);
             if (top == Long.MIN_VALUE) {
                 it.remove(); // the preview's new meshes left it, or it never drew there
                 hidingPreview.remove(c);
@@ -2242,7 +2172,7 @@ public final class LodRenderer {
                 hidingPreview.remove(c);
                 continue;
             }
-            if (hidingPreview.contains(c) || realCovers(chunkX, chunkZ, (int) (top >> 32), (int) top)) {
+            if (hidingPreview.contains(c) || drawn.realCovers(chunkX, chunkZ, (int) (top >> 32), (int) top)) {
                 hidingPreview.add(c);
                 hiddenColumns.add(c);
                 for (int level = 0; level < LodWorld.LEVELS; level++) {
@@ -2271,47 +2201,6 @@ public final class LodRenderer {
         hiddenUploaded = !hiddenColumns.isEmpty();
     }
 
-    /** Whether a drawn real section with quads in a chunk column spans blocks [minY, maxY). */
-    private boolean realCovers(int chunkX, int chunkZ, int minY, int maxY) {
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            for (int y = Math.floorDiv(minY, size); y <= Math.floorDiv(maxY - 1, size); y++) {
-                long key = LodKey.pack(level, x, y, z);
-                if (drawn.contains(key) && drawsColumn(resident.get(key), level, chunkX, chunkZ)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The blocks [minY, maxY) of the highest drawn preview section with quads
-     * in a chunk column, packed {@code minY << 32 | maxY}; Long.MIN_VALUE for none.
-     */
-    private long previewTop(int chunkX, int chunkZ) {
-        int bestMin = Integer.MIN_VALUE;
-        int bestMax = Integer.MIN_VALUE;
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            for (int y = Math.floorDiv(selectedMaxY - 1, size); y >= Math.floorDiv(selectedMinY, size); y--) {
-                long p = PreviewLayer.toPreview(LodKey.pack(level, x, y, z));
-                if (drawn.contains(p) && drawsColumn(resident.get(p), level, chunkX, chunkZ)) {
-                    if ((y + 1) * size > bestMax) {
-                        bestMin = y * size;
-                        bestMax = (y + 1) * size;
-                    }
-                    break; // the highest at this level
-                }
-            }
-        }
-        return bestMax == Integer.MIN_VALUE ? Long.MIN_VALUE : (long) bestMin << 32 | (bestMax & 0xFFFFFFFFL);
-    }
-
     /** A preview section over a hidden column: its fragments there are discarded. */
     private boolean previewOverHandOver(long key) {
         return !previewOverHidden.isEmpty() && PreviewLayer.isPreview(key)
@@ -2335,43 +2224,10 @@ public final class LodRenderer {
                 if (dx * dx + dz * dz > r * r || Math.max(Math.abs(dx), Math.abs(dz)) <= renderDistance) {
                     continue; // the game's own chunks
                 }
-                watch.set(cx0 + dx, cz0 + dz, columnState(cx0 + dx, cz0 + dz));
+                watch.set(cx0 + dx, cz0 + dz, drawn.columnState(cx0 + dx, cz0 + dz));
             }
         }
         FrameProbe.endColumns();
-    }
-
-    /**
-     * The finest real level with quads in a chunk column, else the finest
-     * preview level, else nothing; a real level with preview quads in the
-     * same column is both drawn over each other.
-     */
-    private int columnState(int chunkX, int chunkZ) {
-        int none = io.lakio.farfield.core.debug.ColumnFlicker.NONE;
-        int real = none;
-        int preview = none;
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            for (int y = Math.floorDiv(selectedMinY, size); y <= Math.floorDiv(selectedMaxY - 1, size); y++) {
-                long key = LodKey.pack(level, x, y, z);
-                if (real == none && drawn.contains(key) && drawsColumn(resident.get(key), level, chunkX, chunkZ)) {
-                    real = level;
-                }
-                if (preview == none) {
-                    long p = PreviewLayer.toPreview(key);
-                    if (drawn.contains(p) && drawsColumn(resident.get(p), level, chunkX, chunkZ)) {
-                        preview = io.lakio.farfield.core.debug.ColumnFlicker.preview(level);
-                    }
-                }
-            }
-        }
-        if (real == none) {
-            return preview;
-        }
-        return preview == none ? io.lakio.farfield.core.debug.ColumnFlicker.real(real)
-                : io.lakio.farfield.core.debug.ColumnFlicker.both(real);
     }
 
     /** A section for the frame probe's notes: R (real) or P (preview), its level, [x,y,z]. */
@@ -2946,7 +2802,8 @@ public final class LodRenderer {
                 }
             }
         }
-        previewLayer.applyHeld(this::realReady, System.nanoTime());
+        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, k -> stale.contains(k) || requested.contains(k)),
+                System.nanoTime());
         if (previewLayer.drainChanges(changedTiles)) {
             selectionDirty = true;
         }
