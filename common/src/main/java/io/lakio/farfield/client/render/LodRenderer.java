@@ -23,13 +23,11 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.Vec3;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
 import java.util.function.LongConsumer;
-import java.util.function.LongPredicate;
 
 import static org.lwjgl.opengl.GL46C.*;
 
@@ -122,6 +120,8 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final SectionRewrites rewrites = new SectionRewrites(source, previewLayer, resident, drawn, stale, reselect,
             requests, swaps);
     private final HoleDetector holes = new HoleDetector(reselect, drawn, resident, stale, requests, source, previewLayer);
+    private final SelectionThread selectionThread = new SelectionThread(source, previewLayer, resident, view, compiled,
+            reselect, disc);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -191,7 +191,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** On a server with Farfield, the streaming that fills {@link #world} (ADR-068); else null. */
     private StreamClient stream;
     private int streamGeneration;
-    private final LodSelector selector = new LodSelector(LodWorld.LEVELS, 4.0);
 
     // Cached selection and per-frame scratch, reused to keep steady frames allocation-free.
     private final LongArrayList drawList = new LongArrayList();
@@ -246,84 +245,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private long applyNanos;
     private int applyMinY;
     private int applyMaxY;
-    private double loggedDetail = 1e-9;
-    /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
-    private double outsideDetail = Double.MAX_VALUE;
-    private double pendingDetail = 1e-9;
-    /**
-     * The preview's selection, on a thread of its own (ADR-143): at a large
-     * distance it walked tens of thousands of preview sections, 5 to 25 ms of
-     * the render thread at each selection. Its last result is drawn with each
-     * selection of the real sections; a new one starts with them.
-     */
-    private final java.util.concurrent.ExecutorService previewSelector =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "farfield-preview-selection");
-                t.setDaemon(true);
-                return t;
-            });
-    private java.util.concurrent.Future<PreviewSelection> previewJob;
-    /** Bumped when a running preview selection's result no longer applies (another world, the preview off). */
-    private int previewGeneration;
-    private PreviewSelection previewResult = new PreviewSelection(0);
-    /** The detail and level lock the next selection takes (set on its thread at its start, ADR-147). */
-    private double wantedDetail = Double.NaN;
-    private int wantedForcedLevel = -1;
-    private boolean previewFailureLogged;
-
-    /** A preview selection's result: preview keys to draw and to mesh, and those it relied on as ready. */
-    private static final class PreviewSelection {
-        final int generation;
-        final LongArrayList draw = new LongArrayList();
-        final LongArrayList want = new LongArrayList();
-        final LongOpenHashSet relied = new LongOpenHashSet();
-        /** The real sections' part (ADR-147): drawn, wanted, relied on, and the selector's fallbacks. */
-        final LongArrayList realDraw = new LongArrayList();
-        final LongArrayList realWant = new LongArrayList();
-        final LongOpenHashSet realRelied = new LongOpenHashSet();
-        int fallbacks;
-        int finerFallbacks;
-        int tooCoarse;
-        /** The nearest hole in view of the real and the preview selection (ADR-153); NaN before a selection ran. */
-        double realHole = Double.NaN;
-        double previewHole = Double.NaN;
-        String holeWhy = "";
-        final java.util.List<String> reasons = new java.util.ArrayList<>();
-        boolean preview;
-        long nanos;
-        /** When it was asked, with the camera then (nanoTime); 0 for none ran. */
-        long askedAt;
-
-        PreviewSelection(int generation) {
-            this.generation = generation;
-        }
-
-        private long fingerprint;
-        private boolean fingerprinted;
-
-        /** What tells two results apart: the keys drawn and wanted, in order; computed once. */
-        long fingerprint() {
-            if (fingerprinted) {
-                return fingerprint;
-            }
-            fingerprinted = true;
-            long h = draw.size() * 31L + want.size() + realDraw.size() * 961L + realWant.size() * 29791L;
-            for (int i = 0, n = realDraw.size(); i < n; i++) {
-                h = h * 0x9E3779B97F4A7C15L + realDraw.getLong(i);
-            }
-            for (int i = 0, n = realWant.size(); i < n; i++) {
-                h = h * 0x9E3779B97F4A7C15L + realWant.getLong(i);
-            }
-            for (int i = 0, n = draw.size(); i < n; i++) {
-                h = h * 0x9E3779B97F4A7C15L + draw.getLong(i);
-            }
-            for (int i = 0, n = want.size(); i < n; i++) {
-                h = h * 0x9E3779B97F4A7C15L + want.getLong(i);
-            }
-            fingerprint = h;
-            return h;
-        }
-    }
     private final Matrix4f viewProj = new Matrix4f();
     private final float[] matrix = new float[16];
     /** The LOD depth kept for other mods, once one asked (ADR-173). */
@@ -339,8 +260,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** Frames that came more than {@link #LONG_FRAME_NANOS} after the one before, since the last stat line. */
     private int longFrames;
     private static final long LONG_FRAME_NANOS = 50_000_000L;
-    /** The longest preview selection on its thread since the last stat line (ADR-143). */
-    private long previewSelectNanos;
     /** Each step's mean time a frame, in microseconds, since the last stat line (ADR-146). */
     private String stepMeans(long frames) {
         StringBuilder out = new StringBuilder("(");
@@ -544,7 +463,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
      * with a pack's DH contract (ADR-119).
      */
     private boolean neverGivesWay() {
-        return selector.forcedLevel() >= 0 || pack.followsDh();
+        return selectionThread.locked() || pack.followsDh();
     }
 
     /** From {@code RenderSectionMixin}: a Sodium section of this chunk column may have changed its built state. */
@@ -668,10 +587,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             return;
         }
         stream = io.lakio.farfield.client.StreamSessions.of(world);
-        if (RenderSettings.forcedLevel() != wantedForcedLevel) {
-            wantedForcedLevel = RenderSettings.forcedLevel(); // the level lock, a diagnostic: the next selection takes it
-            reselect.ask();
-        }
+        selectionThread.followLevelLock();
         if (stream != null && stream.generation() != streamGeneration) {
             streamGeneration = stream.generation(); // region indexes arrived: more sections exist
             reselect.ask();
@@ -704,7 +620,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         Vec3 cam = camera.getPosition();
         fill.camera(cam, frameStart);
         org.joml.Vector3f look = frameLook.set(camera.getLookVector());
-        updateDetail(mc, projection);
+        selectionThread.updateDetail(mc, projection);
         if (stale.restOver()) {
             reselect.ask(); // a resting real section may be asked now (ADR-156)
         }
@@ -722,7 +638,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             stream.askRegions(); // the regions the selection's thread wanted an index of (ADR-147)
         }
         long takeStart = System.nanoTime();
-        if (takePreviewSelection()) {
+        if (selectionThread.take()) {
             reselect.ask(); // a new selection result: drawn with the next selection
         }
         takeNanos = System.nanoTime() - takeStart;
@@ -796,48 +712,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
     }
 
-    /**
-     * Screen-space level of detail: a section of S blocks at distance D
-     * covers about {@code S * focal / D} pixels, so its 32 voxels stay under
-     * {@code voxelPixels} each while {@code D > S * focal / (32 * voxelPixels)}.
-     */
-    private void updateDetail(Minecraft mc, Matrix4f projection) {
-        // A spyglass narrows the projection, not the options' field of view: what lies
-        // outside the narrow view keeps the detail of the usual one (ADR-063).
-        double fov = Math.toRadians(Math.max(1, mc.options.fov().get()));
-        double usualFocal = mc.getWindow().getHeight() / 2.0 / Math.tan(fov / 2);
-        outsideDetail = Math.max(1, usualFocal / (LodSection.SIZE * RenderSettings.voxelPixels()));
-        float focal = mc.getWindow().getHeight() * Math.abs(projection.m11()) / 2;
-        if (!Float.isFinite(focal) || focal <= 0) {
-            return; // degenerate projection (seen on the first frame): keep the last detail
-        }
-        // Never coarser than the options' field of view (ADR-145): sprinting and flying widen the
-        // projection, and each start or stop of a sprint moved the detail by half (7.5 to 4.7 and back
-        // in the user's pack), every section's level with it: 15,000 meshes again each 10 s in flight.
-        // A spyglass, narrower, still raises it (ADR-063).
-        focal = (float) Math.max(focal, usualFocal);
-        double detail = Math.max(1, focal / (LodSection.SIZE * RenderSettings.voxelPixels()));
-        // A value must hold for two frames: the first frame's projection can be off
-        // (seen at 20 times the right detail), which would request level-0 meshes for nothing.
-        if (Math.abs(detail - pendingDetail) > pendingDetail * 0.02) {
-            pendingDetail = detail;
-            return;
-        }
-        double current = Double.isNaN(wantedDetail) ? selector.detail() : wantedDetail;
-        if (Math.abs(detail - current) > current * 0.02) {
-            wantedDetail = detail; // the next selection takes it (ADR-147)
-            reselect.ask();
-            if (Math.abs(detail - loggedDetail) > loggedDetail * 0.1) {
-                loggedDetail = detail;
-                if (RenderSettings.performanceLogs()) {
-                    Farfield.LOG.info("LOD detail: {} px per voxel, focal {} px (window height {}, projection m11 {}),"
-                                    + " sections split within {} section sizes", RenderSettings.voxelPixels(), focal,
-                            mc.getWindow().getHeight(), projection.m11(), String.format("%.1f", detail));
-                }
-            }
-        }
-    }
-
     private void select(ClientLevel level, Vec3 cam, org.joml.Vector3f look, long now) {
         long start = System.nanoTime();
         reselect.started(cam, look, now);
@@ -850,11 +724,11 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         // The selection runs on its own thread (ADR-143, ADR-147): its last result is drawn, and the next
         // one starts with what the render thread knows now.
         selectedPreview = source.previewShown();
-        takePreviewSelection();
-        if (previewJob == null) {
-            startPreviewSelection(level, cam);
+        selectionThread.take();
+        if (selectionThread.idle()) {
+            selectionThread.start(level, cam, world, stream, lastSelectionDistance, selectedPreview);
         }
-        PreviewSelection p = previewResult;
+        SelectionThread.Result p = selectionThread.result();
         disc.selected(p.askedAt, p.realHole, p.previewHole, p.holeWhy);
         drawList.addAll(p.realDraw);
         wanted.addAll(p.realWant);
@@ -883,7 +757,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     }
 
     private void beginApply(Vec3 cam, long now) {
-        culling.beginSplit(cam, selector.forcedLevel() >= 0);
+        culling.beginSplit(cam, selectionThread.locked());
         nextDrawn.clear();
         applying = true;
         applyCursor = 0;
@@ -997,7 +871,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         long orderNow = System.nanoTime();
         stale.beginRest();
-        double showDistance = selector.detail(); // a section shows from this many times its size away
+        double showDistance = selectionThread.detail(); // a section shows from this many times its size away
         LongIterator it = stale.iterator();
         while (it.hasNext()) {
             long key = it.nextLong();
@@ -1035,7 +909,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         lastWantedInView = inView;
         if (stream != null) {
             stream.newSelection();
-            stream.setDetail(selector.detail()); // the server pushes each level where it is drawn
+            stream.setDetail(selectionThread.detail()); // the server pushes each level where it is drawn
         }
         wantCursor = 0;
         fill.selected(now, inView, requests.size() == 0);
@@ -1057,134 +931,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private long takeNanos;
     private long selectNanos;
     private long finishHandOffNanos;
-
-    /**
-     * Starts a preview selection on its thread with what the render thread
-     * knows now: the preview sections resident, the frustum, the camera and
-     * the settings. Render thread, no preview selection running.
-     */
-    private void startPreviewSelection(ClientLevel level, Vec3 cam) {
-        LongOpenHashSet ready = resident.previewKeys().clone(); // an array copy: walking the residents cost a millisecond
-        LongOpenHashSet realReady = resident.realKeys().clone();
-        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap octants = resident.realOctants().clone();
-        boolean preview = selectedPreview;
-        StreamClient streamAt = stream;
-        LodWorld worldAt = world;
-        FrustumIntersection viewThen = new FrustumIntersection(new Matrix4f(view.cullMatrix));
-        double cx = cam.x;
-        double cy = cam.y;
-        double cz = cam.z;
-        int minY = level.getMinBuildHeight();
-        int maxY = level.getMaxBuildHeight();
-        double distance = lastSelectionDistance;
-        int generation = previewGeneration;
-        long askedAt = System.nanoTime();
-        // The selectors' settings, set here while no selection runs (ADR-147).
-        if (!Double.isNaN(wantedDetail)) {
-            selector.setDetail(wantedDetail);
-        }
-        selector.setForcedLevel(wantedForcedLevel);
-        LongPredicate viewed = key -> {
-            int size = LodSection.SIZE << drawLevel(key);
-            float x = (float) (LodKey.x(key) * (double) size - cx);
-            float y = (float) (LodKey.y(key) * (double) size - cy);
-            float z = (float) (LodKey.z(key) * (double) size - cz);
-            return ViewFrustum.inFrustum(viewThen, x, y, z, size);
-        };
-        selector.setOutsideView(viewed, outsideDetail);
-        previewLayer.setDetail(selector.detail());
-        RenderSettings.setSplitDetail(selector.detail()); // the integrated server's preview order (ADR-152)
-        previewLayer.setForcedLevel(wantedForcedLevel);
-        previewLayer.setOutsideView(viewed, outsideDetail);
-        int gameDistance = Minecraft.getInstance().options.getEffectiveRenderDistance();
-        double holeFloor = gameDistance * 16.0;
-        selector.setHoleFloor(holeFloor);
-        // Meshed last, as the game draws them (F6): the disc does not wait for them (ADR-164).
-        selector.setDrawnByGame(compiled.gameDrawsAllSnapshot(cam, gameDistance));
-        previewLayer.setHoleFloor(holeFloor);
-        selector.setPendingHoles(disc.revealing());
-        previewLayer.setPendingHoles(disc.revealing());
-        var border = level.getWorldBorder();
-        previewLayer.setBorder(border.getMinX(), border.getMaxX(), border.getMinZ(), border.getMaxZ());
-        previewJob = previewSelector.submit(() -> {
-            long start = System.nanoTime();
-            PreviewSelection p = new PreviewSelection(generation);
-            p.askedAt = askedAt;
-            p.preview = preview;
-            source.beginSelection();
-            selector.select(cx, cy, cz, minY, maxY, distance, source.new Selection(streamAt, worldAt) {
-                @Override
-                public boolean ready(long key) {
-                    // A section the selection relies on to descend stays resident even when only its
-                    // children are drawn: freed, its parent would fall back coarse until it is meshed again.
-                    if (realReady.contains(key)) {
-                        p.realRelied.add(key);
-                        return true;
-                    }
-                    return false;
-                }
-
-                @Override
-                public int octants(long key) {
-                    return octants.get(key);
-                }
-            }, p.realDraw::add, p.realWant::add);
-            p.fallbacks = selector.fallbacks();
-            p.finerFallbacks = selector.finerFallbacks();
-            p.tooCoarse = selector.tooCoarse();
-            p.reasons.addAll(selector.fallbackReasons());
-            p.realHole = selector.nearestHole();
-            p.holeWhy = "real " + selector.nearestHoleWhy();
-            if (!preview) {
-                p.previewHole = Double.POSITIVE_INFINITY;
-                p.nanos = System.nanoTime() - start;
-                return p;
-            }
-            previewLayer.select(cx, cy, cz, minY, maxY, distance, key -> {
-                if (ready.contains(key)) {
-                    p.relied.add(key);
-                    return true;
-                }
-                return false;
-            }, p.draw::add, p.want::add);
-            p.previewHole = previewLayer.nearestHole();
-            if (p.previewHole < p.realHole) {
-                p.holeWhy = "preview " + previewLayer.nearestHoleWhy();
-            }
-            p.nanos = System.nanoTime() - start;
-            return p;
-        });
-    }
-
-    /**
-     * Takes the preview selection that ended, if any: drawn from the next
-     * selection on. Whether its result differs from the last one. Render thread.
-     */
-    private boolean takePreviewSelection() {
-        if (previewJob == null || !previewJob.isDone()) {
-            return false;
-        }
-        PreviewSelection p;
-        try {
-            p = previewJob.get();
-        } catch (InterruptedException | java.util.concurrent.ExecutionException
-                 | java.util.concurrent.CancellationException e) {
-            previewJob = null;
-            if (!previewFailureLogged) {
-                previewFailureLogged = true;
-                Farfield.LOG.warn("LOD preview selection failed, tried again at the next selection", e);
-            }
-            return false;
-        }
-        previewJob = null;
-        if (p.generation != previewGeneration) {
-            return false;
-        }
-        previewSelectNanos = Math.max(previewSelectNanos, p.nanos);
-        boolean changed = p.fingerprint() != previewResult.fingerprint();
-        previewResult = p;
-        return changed;
-    }
 
     /** Requests the meshes of {@link #wantOrder} in its order, while there is room in flight. */
     private void requestWanted() {
@@ -1222,6 +968,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         requests.logStats(source.takeCounts());
         long[] ringCounts = quads.takeRingCounts();
         long[] handOvers = handOver.takeCounts();
+        long selectNanosMax = selectionThread.takeLongestNanos();
         long[] swapCounts = swaps.takeCounts();
         if (RenderSettings.performanceLogs()) {
             Farfield.LOG.info("LOD renderer: {} sections drawn, {} resident, {} MB of {} MB quads used, {} meshing,"
@@ -1246,9 +993,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                     commands.quadsSubmitted / Math.max(1, timedFrames), commands.quadsInView / Math.max(1, timedFrames),
                     commands.plantQuadsSubmitted / Math.max(1, timedFrames),
                     commands.discardSections / Math.max(1, timedFrames), commands.leftToGame / Math.max(1, timedFrames), timedFrames,
-                    String.format("%.1f", selector.detail()), maxFallbacks, maxFinerFallbacks, maxOutdatedDrawn,
+                    String.format("%.1f", selectionThread.detail()), maxFallbacks, maxFinerFallbacks, maxOutdatedDrawn,
                     maxFrameNanos / 1000, worstFrame, maxFrameGapNanos / 1_000_000, longFrames,
-                    previewSelectNanos / 1_000_000, stepMeans(timedFrames), culling.candidates(), culling.cpuList().size(), culling.cpuReasons(),
+                    selectNanosMax / 1_000_000, stepMeans(timedFrames), culling.candidates(), culling.cpuList().size(), culling.cpuReasons(),
                     commands.gpuQuadsCandidate / Math.max(1, timedFrames), orderedLater, ringCounts[0] >> 20, ringCounts[1]);
         }
         holes.logStats(swapCounts, handOvers);
@@ -1266,7 +1013,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         frameNanos = 0;
         maxFrameNanos = 0;
         java.util.Arrays.fill(stepNanos, 0);
-        previewSelectNanos = 0;
         maxFrameGapNanos = 0;
         longFrames = 0;
         timedFrames = 0;
@@ -1305,9 +1051,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         uploads.selectionApplied(0);
         reselect.ask();
         world = next;
-        previewGeneration++;
-        previewJob = null;
-        previewResult = new PreviewSelection(previewGeneration);
+        selectionThread.clear();
         previewLayer.attach(next);
         if (world != null) {
             world.addListener(source.listener);
@@ -1362,7 +1106,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         glUniform3f(s.cameraFrac, (float) (cam.x - blockX), (float) (cam.y - blockY), (float) (cam.z - blockZ));
         glUniform2f(s.depthRange, depthNear, depthFar);
         glUniform1i(s.renderDistance, mc.options.getEffectiveRenderDistance());
-        compiled.use(s, selector.forcedLevel() >= 0);
+        compiled.use(s, selectionThread.locked());
         handOver.use(s);
         glUniform1i(s.lightmap, LodShader.LIGHTMAP_UNIT);
         fog.use(s);
