@@ -96,15 +96,7 @@ import static org.lwjgl.opengl.GL46C.*;
  *       sky just before the LODs start.</li>
  * </ul>
  */
-public final class LodRenderer {
-
-    /**
-     * Seconds after a join or a teleport at which the fill line samples the
-     * sections missing in view. Before {@link #INSTANCE}: an instance field
-     * sizes its array from it.
-     */
-    private static final int[] FILL_CHECKS = {0, 1, 2, 5, 10, 20, 30, 45, 60};
-    private static final LodRenderer INSTANCE = new LodRenderer();
+public final class LodRenderer {    private static final LodRenderer INSTANCE = new LodRenderer();
 
     private final RememberedSizes remembered = new RememberedSizes();
     private final QuadBuffer quads = new QuadBuffer(remembered);
@@ -125,6 +117,7 @@ public final class LodRenderer {
     private final ViewFrustum view = new ViewFrustum();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final RevealDisc disc = new RevealDisc(resident, drawn, stale, view);
+    private final ViewFill fill = new ViewFill(disc);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -151,12 +144,6 @@ public final class LodRenderer {
     /** Sections freed by one eviction call; the rest go on the next frames (ADR-143). */
     private static final int EVICT_PER_FRAME = 512;
     private boolean evictBacklog;
-    /** A camera jump this far between two frames (squared blocks) counts as a teleport for the fill line. */
-    private static final double TELEPORT_DISTANCE_SQ = 256 * 256;
-    /** How long after a join or a teleport the fill line waits at most before it is logged... */
-    private static final long FILL_WINDOW_NANOS = 60_000_000_000L;
-    /** ...and how long nothing may be missing in view, with no mesh in flight, to log it sooner. */
-    private static final long FILL_SETTLED_NANOS = 5_000_000_000L;
     /** Time between two stat lines. */
     private static final long STATS_INTERVAL_NANOS = 10_000_000_000L;
 
@@ -309,9 +296,8 @@ public final class LodRenderer {
      */
     private final double refineRatio = Double.parseDouble(
             System.getProperty("farfield.refineRatio", Double.toString(WantOrder.REFINE_RATIO)));
-    /** The mesh jobs asked since the last stat line, and since the fill started ({@link #startFill}). */
+    /** The mesh jobs asked since the last stat line. */
     private final MeshJobs windowJobs = new MeshJobs();
-    private final MeshJobs fillJobs = new MeshJobs();
     private boolean applying;
     private int applyCursor;
     private long applyTime;
@@ -330,17 +316,6 @@ public final class LodRenderer {
     /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
     private double outsideDetail = Double.MAX_VALUE;
     private double pendingDetail = 1e-9;
-    private double lastCamX;
-    private double lastCamY;
-    private double lastCamZ;
-    /** Fill line: when the join or teleport happened (0: none being timed), and what it was. */
-    private long fillStart;
-    private String fillCause;
-    /** Wanted sections in view at the first selection past each of {@link #FILL_CHECKS}, -1 before it. */
-    private final int[] fillTimeline = new int[FILL_CHECKS.length];
-    private int fillMeshes;
-    /** Since when nothing is missing in view and no mesh is in flight (0: something is). */
-    private long fillSettledSince;
     /**
      * The preview's selection, on a thread of its own (ADR-143): at a large
      * distance it walked tens of thousands of preview sections, 5 to 25 ms of
@@ -796,15 +771,7 @@ public final class LodRenderer {
         phase[4] = System.nanoTime();
 
         Vec3 cam = camera.getPosition();
-        double jx = cam.x - lastCamX;
-        double jy = cam.y - lastCamY;
-        double jz = cam.z - lastCamZ;
-        if (jx * jx + jy * jy + jz * jz > TELEPORT_DISTANCE_SQ) {
-            startFill(frameStart, "a teleport");
-        }
-        lastCamX = cam.x;
-        lastCamY = cam.y;
-        lastCamZ = cam.z;
+        fill.camera(cam, frameStart);
         org.joml.Vector3f look = frameLook.set(camera.getLookVector());
         updateDetail(mc, projection);
         if (stale.restOver()) {
@@ -868,7 +835,7 @@ public final class LodRenderer {
         }
         handOver.update(cam, frameStart);
         watchColumns(mc.options.getEffectiveRenderDistance());
-        logFill(frameStart, false);
+        fill.log(frameStart, false);
         phase[6] = System.nanoTime();
         int count = commands.build(cam, mc.options.getEffectiveRenderDistance());
         phase[7] = System.nanoTime();
@@ -1168,18 +1135,7 @@ public final class LodRenderer {
             stream.setDetail(selector.detail()); // the server pushes each level where it is drawn
         }
         wantCursor = 0;
-        if (fillStart != 0) {
-            for (int i = 0; i < FILL_CHECKS.length; i++) {
-                if (fillTimeline[i] < 0 && now - fillStart >= FILL_CHECKS[i] * 1_000_000_000L) {
-                    fillTimeline[i] = inView;
-                }
-            }
-            if (inView > 0 || !requested.isEmpty()) {
-                fillSettledSince = 0;
-            } else if (fillSettledSince == 0) {
-                fillSettledSince = now;
-            }
-        }
+        fill.selected(now, inView, requested.isEmpty());
         appliedSelectionTime = applyTime;
         long handOffStart = System.nanoTime();
         finishHandOffNanos = 0;
@@ -1351,47 +1307,6 @@ public final class LodRenderer {
                 request(key);
             }
         }
-    }
-
-    /** Starts timing how long the view takes to fill in, for the fill line ({@link #logFill}). */
-    private void startFill(long now, String cause) {
-        if (fillStart != 0) {
-            logFill(now, true);
-        }
-        disc.start(now, cause);
-        fillStart = now;
-        fillCause = cause;
-        java.util.Arrays.fill(fillTimeline, -1);
-        fillMeshes = 0;
-        fillSettledSince = 0;
-        fillJobs.reset();
-    }
-
-    /**
-     * Logs the sections missing in view at each of {@link #FILL_CHECKS} since
-     * a join or a teleport, once the view stayed complete for
-     * {@link #FILL_SETTLED_NANOS}, else after {@link #FILL_WINDOW_NANOS} (or at
-     * the next join or teleport, {@code cut}). Preview tiles built later add
-     * sections, so the count can rise again; the noise preview logs its own fill.
-     */
-    private void logFill(long now, boolean cut) {
-        boolean settled = fillSettledSince != 0 && now - fillSettledSince >= FILL_SETTLED_NANOS;
-        if (fillStart == 0 || !cut && !settled && now - fillStart < FILL_WINDOW_NANOS) {
-            return;
-        }
-        StringBuilder timeline = new StringBuilder();
-        for (int i = 0; i < FILL_CHECKS.length && fillTimeline[i] >= 0; i++) {
-            timeline.append(i == 0 ? "" : ", ").append(FILL_CHECKS[i]).append(" s ").append(fillTimeline[i]);
-        }
-        // Settled: nothing missing in view and no mesh in flight, out of view included.
-        String settledAt = fillSettledSince == 0 ? "not settled"
-                : String.format(java.util.Locale.ROOT, "settled at %.1f s", (fillSettledSince - fillStart) / 1e9);
-        if (RenderSettings.performanceLogs()) {
-            Farfield.LOG.info("LOD view fill after {}: sections missing in view at {}; view {}; {} meshes uploaded in {} s;"
-                            + " mesh jobs: {}", fillCause, timeline, settledAt, fillMeshes,
-                    (Math.min(now, fillStart + FILL_WINDOW_NANOS) - fillStart) / 1_000_000_000L, fillJobs.text());
-        }
-        fillStart = 0;
     }
 
     /**
@@ -1646,7 +1561,7 @@ public final class LodRenderer {
         wanted.clear();
         wantOrder.clear();
         wantCursor = 0;
-        lastCamX = Double.NaN; // the first frame of a world is a join, not a teleport
+        fill.forgetCamera(); // the first frame of a world is a join, not a teleport
         done.clear();
         occlusion.clear();
         looks.reset();
@@ -1666,7 +1581,7 @@ public final class LodRenderer {
             if (refineRatio != WantOrder.REFINE_RATIO) {
                 Farfield.LOG.info("LOD refinement ratio: {} (farfield.refineRatio)", refineRatio);
             }
-            startFill(System.nanoTime(), "joining");
+            fill.start(System.nanoTime(), "joining");
         }
     }
 
@@ -1682,7 +1597,7 @@ public final class LodRenderer {
             cause = MeshJobs.TILE_COVERAGE;
         }
         windowJobs.asked(cause, previewKey, drawLevel(key));
-        fillJobs.asked(cause, previewKey, drawLevel(key));
+        fill.jobs.asked(cause, previewKey, drawLevel(key));
         LodWorld w = world;
         int gen = generation.get();
         long queued = System.nanoTime();
@@ -1984,9 +1899,9 @@ public final class LodRenderer {
         if (stale.contains(m.key())) {
             reselect.ask(); // changed while in flight: ordered again with the others
             windowJobs.outdatedOnArrival();
-            fillJobs.outdatedOnArrival();
+            fill.jobs.outdatedOnArrival();
         }
-        fillMeshes++;
+        fill.meshArrived();
         // Room for the quads first: a section kept empty for want of room was taken
         // as ready and never meshed again (holes for minutes after a spyglass).
         long start = staged;
@@ -2016,7 +1931,7 @@ public final class LodRenderer {
         }
         if (!fresh && !r.drawnOnce) {
             windowJobs.replacedUndrawn();
-            fillJobs.replacedUndrawn();
+            fill.jobs.replacedUndrawn();
         }
         r.drawnOnce = false;
         r.quadCount = m.quads().length;
