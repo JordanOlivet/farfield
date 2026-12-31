@@ -93,6 +93,7 @@ final class SeasonSnow {
         private KeyRegistry biomes;
         private Registry<Biome> registry;
         private Biome fallback;
+        @SuppressWarnings("UnusedVariable") // read from 1.21.2 on
         private int seaLevel;
 
         void begin(KeyRegistry biomes, Registry<Biome> registry, Biome fallback, ClientLevel level) {

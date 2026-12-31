@@ -126,6 +126,7 @@ class OwnMethodsTest {
         static void helper(int a, int b) {
         }
 
+        @SuppressWarnings("UnusedVariable") // its shape is what the test looks for
         private void own(int a, int b) {
         }
     }

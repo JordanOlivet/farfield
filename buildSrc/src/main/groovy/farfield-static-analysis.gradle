@@ -11,10 +11,23 @@ dependencies {
     errorprone 'com.google.errorprone:error_prone_core:2.53.0'
 }
 
+// Dead code (ADR-203), where the sources are read whole: api and core, and the nodes of 1.21.1,
+// the version they are written at. In another node, code that only some versions read looks dead.
+def findsDeadCode = project.name in ['api', 'core', '1.21.1']
+// A mixin's injected method repeats the parameters of the game's method, read or not.
+def injectors = ['org.spongepowered.asm.mixin.injection.Inject',
+                 'org.spongepowered.asm.mixin.injection.ModifyArg',
+                 'com.llamalad7.mixinextras.injector.ModifyReturnValue',
+                 'com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation']
+
 tasks.withType(JavaCompile).configureEach {
     options.errorprone {
         disableAllWarnings = true
         error('EmptyCatch', 'FutureReturnValueIgnored', 'IntLongMath', 'ListRemoveAmbiguous',
                 'MissingOverride', 'ModifyCollectionInEnhancedForLoop', 'NarrowCalculation')
+        if (findsDeadCode) {
+            error('UnusedVariable')
+            option('Unused:methodAnnotationsExemptingParameters', injectors.join(','))
+        }
     }
 }
