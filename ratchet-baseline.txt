@@ -4,7 +4,6 @@
 1690 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
 1656 core/src/main/java/io/lakio/farfield/core/preview/PreviewVoxels.java
 1533 common/src/main/java/io/lakio/farfield/client/render/PreviewLayer.java
-1148 common/src/main/java/io/lakio/farfield/server/NoisePreview.java
 1084 core/src/main/java/io/lakio/farfield/core/mesh/BinaryGreedyMesher.java
 1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
 1039 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
@@ -12,6 +11,7 @@
 953 common/src/main/java/io/lakio/farfield/server/StreamServer.java
 872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
 869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
+768 common/src/main/java/io/lakio/farfield/server/NoisePreview.java
 758 common/src/main/java/io/lakio/farfield/server/PreviewFeatures.java
 751 common/src/main/java/io/lakio/farfield/client/render/MaterialColors.java
 637 common/src/main/java/io/lakio/farfield/client/render/FrameProbe.java
