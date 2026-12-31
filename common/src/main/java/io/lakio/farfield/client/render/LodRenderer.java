@@ -121,6 +121,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             fill, requests, swaps);
     private final SectionRewrites rewrites = new SectionRewrites(source, previewLayer, resident, drawn, stale, reselect,
             requests, swaps);
+    private final HoleDetector holes = new HoleDetector(reselect, drawn, resident, stale, requests, source, previewLayer);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -215,25 +216,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private int maxOutdatedDrawn;
     /** Most sections a selection drew as their children, waiting for their own mesh. */
     private int maxFinerFallbacks;
-    /**
-     * The hole detector (ADR-077): chunk columns near the camera, beyond the
-     * game's own render distance, where no drawn section has a quad, and
-     * since when; scanned every {@link #HOLE_SCAN_NANOS}.
-     */
-    private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap holeSince =
-            new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
-    private static final long HOLE_SCAN_NANOS = 250_000_000L;
     /** For the agent inbox (ADR-095): sections the last frame drew, sections wanted in view by the last selection. */
     private int lastDrawn;
     private int lastWantedInView;
-    private static final int HOLE_RADIUS_CHUNKS = 32;
-    private static final int HOLE_EXAMPLES = 3;
-    private long nextHoleScan;
-    private int maxHoles;
-    private int holesClosed;
-    private long holeNanos;
-    private long holeMaxNanos;
-    private int holeExamples;
     /** The sections of the selection being applied (ADR-148), {@link #drawn} once it is whole. */
     private LongOpenHashSet nextDrawn = new LongOpenHashSet();
     /**
@@ -426,7 +411,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     public static Snapshot snapshot() {
         LodRenderer r = INSTANCE;
         return new Snapshot(r.disabled, drawsBeyondVanilla(), r.lastDrawn, r.resident.size(), r.lastWantedInView,
-                r.requests.size(), r.holeSince.size());
+                r.requests.size(), r.holes.open());
     }
 
     /** Whether LODs are drawn beyond the vanilla terrain (a LOD world is attached and rendering is on). */
@@ -750,15 +735,9 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
         phase[5] = System.nanoTime();
         requestWanted();
-        // The hole detector is a diagnostic: it runs only with the performance logs on.
-        if (!RenderSettings.performanceLogs()) {
-            holeSince.clear(); // turned on again later, old holes would be timed from back then
-        } else if (frameStart > nextHoleScan) {
-            nextHoleScan = frameStart + HOLE_SCAN_NANOS;
-            scanHoles(frameStart, mc.options.getEffectiveRenderDistance());
-        }
+        holes.update(frameStart, mc.options.getEffectiveRenderDistance(), world, stream);
         handOver.update(cam, frameStart);
-        watchColumns(mc.options.getEffectiveRenderDistance());
+        holes.watchColumns(mc.options.getEffectiveRenderDistance());
         fill.log(frameStart, false);
         phase[6] = System.nanoTime();
         int count = commands.build(cam, mc.options.getEffectiveRenderDistance());
@@ -1233,130 +1212,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         }
     }
 
-    /**
-     * Counts the holes around the last selection's camera, times how long
-     * each lasted, and logs a few new ones with what every level knows there.
-     */
-    private void scanHoles(long now, int renderDistance) {
-        int cx0 = reselect.chunkX();
-        int cz0 = reselect.chunkZ();
-        int r = HOLE_RADIUS_CHUNKS;
-        int count = 0;
-        it.unimi.dsi.fastutil.longs.LongOpenHashSet seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
-        for (int dz = -r; dz <= r; dz++) {
-            for (int dx = -r; dx <= r; dx++) {
-                int d2 = dx * dx + dz * dz;
-                if (d2 > r * r || Math.max(Math.abs(dx), Math.abs(dz)) <= renderDistance) {
-                    continue; // the game's own chunks: its renderer draws them
-                }
-                int cx = cx0 + dx;
-                int cz = cz0 + dz;
-                if (drawn.columnDrawn(cx, cz)) {
-                    continue;
-                }
-                long chunk = (long) cx << 32 | (cz & 0xFFFFFFFFL);
-                seen.add(chunk);
-                count++;
-                if (!holeSince.containsKey(chunk)) {
-                    holeSince.put(chunk, now);
-                    if (holeExamples < HOLE_EXAMPLES) {
-                        holeExamples++;
-                        Farfield.LOG.info("LOD hole at chunk {} {} ({} blocks away), nothing drawn there:\n{}", cx, cz,
-                                (int) Math.sqrt(d2) * 16, describeColumn(cx, cz));
-                    }
-                }
-            }
-        }
-        var it = holeSince.long2LongEntrySet().iterator();
-        while (it.hasNext()) {
-            var e = it.next();
-            long chunk = e.getLongKey();
-            if (seen.contains(chunk)) {
-                continue;
-            }
-            int dx = (int) (chunk >> 32) - cx0;
-            int dz = (int) chunk - cz0;
-            if (dx * dx + dz * dz <= r * r && Math.max(Math.abs(dx), Math.abs(dz)) > renderDistance) {
-                // Filled in where it was looked for; one the camera left behind is not timed.
-                long lasted = now - e.getLongValue();
-                holesClosed++;
-                holeNanos += lasted;
-                holeMaxNanos = Math.max(holeMaxNanos, lasted);
-            }
-            it.remove();
-        }
-        maxHoles = Math.max(maxHoles, count);
-    }
-
-    /** What every level, real and preview, knows of a chunk column, for the hole detector. */
-    private String describeColumn(int chunkX, int chunkZ) {
-        StringBuilder out = new StringBuilder();
-        for (int level = 0; level < LodWorld.LEVELS; level++) {
-            int size = LodSection.SIZE << level;
-            int x = chunkX >> (level + 1);
-            int z = chunkZ >> (level + 1);
-            out.append("  level ").append(level).append(':');
-            boolean any = false;
-            for (int y = Math.floorDiv(drawn.minY(), size); y <= Math.floorDiv(drawn.maxY() - 1, size); y++) {
-                long key = LodKey.pack(level, x, y, z);
-                long preview = PreviewLayer.toPreview(key);
-                boolean exists = stream != null ? stream.exists(source.fold(key)) : source.storeHas(world, key);
-                if (!exists && !resident.containsKey(key) && !resident.containsKey(preview) && !drawn.contains(preview)) {
-                    continue;
-                }
-                any = true;
-                out.append(" [y ").append(y).append(exists ? " real" : " no real");
-                appendState(out, key, level, chunkX, chunkZ);
-                if (resident.containsKey(preview) || drawn.contains(preview)) {
-                    out.append("; preview");
-                    appendState(out, preview, level, chunkX, chunkZ);
-                }
-                if (stream != null && exists) {
-                    out.append("; ").append(stream.describe(source.fold(key)));
-                }
-                out.append(']');
-            }
-            out.append(any ? "" : " nothing").append('\n');
-        }
-        out.append("  preview chunk: ").append(previewLayer.describeChunk(chunkX, chunkZ));
-        return out.toString();
-    }
-
-    private void appendState(StringBuilder out, long key, int level, int chunkX, int chunkZ) {
-        Resident r = resident.get(key);
-        out.append(drawn.contains(key) ? ", drawn" : "");
-        if (r == null) {
-            out.append(", not meshed");
-        } else {
-            out.append(", ").append(r.quadCount).append(" quads")
-                    .append(drawn.drawsColumn(r, level, chunkX, chunkZ) ? ", some here" : ", none here");
-        }
-        out.append(stale.contains(key) ? ", stale" : "").append(requests.contains(key) ? ", meshing" : "");
-    }
-
-    /**
-     * With the frame probe on (ADR-099): what draws each chunk column the hole
-     * detector watches, this frame, for its flicker watch.
-     */
-    private void watchColumns(int renderDistance) {
-        io.lakio.farfield.core.debug.ColumnFlicker watch = FrameProbe.beginColumns();
-        if (watch == null) {
-            return;
-        }
-        int cx0 = reselect.chunkX();
-        int cz0 = reselect.chunkZ();
-        int r = HOLE_RADIUS_CHUNKS;
-        for (int dz = -r; dz <= r; dz++) {
-            for (int dx = -r; dx <= r; dx++) {
-                if (dx * dx + dz * dz > r * r || Math.max(Math.abs(dx), Math.abs(dz)) <= renderDistance) {
-                    continue; // the game's own chunks
-                }
-                watch.set(cx0 + dx, cz0 + dz, drawn.columnState(cx0 + dx, cz0 + dz));
-            }
-        }
-        FrameProbe.endColumns();
-    }
-
     /** The level a section is drawn at (preview keys carry an offset). */
     private static int drawLevel(long key) {
         return PreviewLayer.drawLevel(key);
@@ -1396,23 +1251,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
                     previewSelectNanos / 1_000_000, stepMeans(timedFrames), culling.candidates(), culling.cpuList().size(), culling.cpuReasons(),
                     commands.gpuQuadsCandidate / Math.max(1, timedFrames), orderedLater, ringCounts[0] >> 20, ringCounts[1]);
         }
-        if (RenderSettings.performanceLogs()) {
-            Farfield.LOG.info("LOD holes: at most {} chunk columns without anything drawn within {} chunks;"
-                            + " {} closed in 10 s, {} ms on average, {} ms at most; {} open now; {}", maxHoles,
-                    HOLE_RADIUS_CHUNKS, holesClosed, holesClosed == 0 ? 0 : holeNanos / holesClosed / 1_000_000,
-                    holeMaxNanos / 1_000_000, holeSince.size(), previewLayer.heldReport()
-                            + "; " + swapCounts[0] + " preview swaps put in whole, " + swapCounts[1] + " at the "
-                            + MeshSwaps.SWAP_TIMEOUT_NANOS / 1_000_000 + " ms limit, " + swapCounts[2] / 1_000_000 + " ms at most"
-                            + "; preview hidden over " + handOvers[0] + " handed-over column frames, "
-                            + handOvers[1] + " columns still under it after " + PreviewHandOver.HAND_OVER_NANOS / 1_000_000_000L + " s");
-        } else {
-            previewLayer.heldReport();
-        }
-        maxHoles = 0;
-        holesClosed = 0;
-        holeNanos = 0;
-        holeMaxNanos = 0;
-        holeExamples = 0;
+        holes.logStats(swapCounts, handOvers);
         if (RenderSettings.performanceLogs() && (!fallbackReasons.isEmpty() || maxTooCoarse > 0)) {
             Farfield.LOG.info("LOD coarse fallbacks, a few: {}; at most {} sections a selection too coarse to stand"
                     + " in, split anyway", String.join("; ", fallbackReasons), maxTooCoarse);
