@@ -124,6 +124,7 @@ public final class LodRenderer {
     private final LookUploads looks = new LookUploads(resident, blends, stale, reselect, faceTextures, colors, tints);
     private final ViewFrustum view = new ViewFrustum();
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
+    private final RevealDisc disc = new RevealDisc(resident, drawn, stale, view);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -325,31 +326,6 @@ public final class LodRenderer {
     private int applyMaxY;
     /** The time of the last selection applied whole: what it drew has a later last use. */
     private long appliedSelectionTime;
-
-    /**
-     * The disc revealed after a join or a teleport (ADR-153): sections farther
-     * than {@link #revealRadius} are not drawn, and the radius grows to the
-     * nearest hole in view, so what shows is always one disc around the
-     * player, never far terrain past a gap. Ends once no hole is left for
-     * {@link #REVEAL_CLEAR_NANOS}, or after {@link #REVEAL_MAX_NANOS}.
-     */
-    private static final long REVEAL_CLEAR_NANOS = 3_000_000_000L;
-    private static final long REVEAL_MAX_NANOS = 60_000_000_000L;
-    private static final int[] DISC_CHECKS = {1, 2, 5, 10, 20, 30, 45, 60};
-    private boolean revealing;
-    private double revealRadius = Double.POSITIVE_INFINITY;
-    private double revealFloor;
-    private long revealSince;
-    private long revealClearSince;
-    /** Made at each disc's start: a field sized from DISC_CHECKS here ran before that static array was set. */
-    private double[] discTimeline;
-    /** The hole of the selection being applied, the disc it is applied with, the farthest drawn section's distance. */
-    private double applyHole = Double.NaN;
-    private String applyHoleWhy = "";
-    private final String[] discWhy = new String[8];
-    private double applyRadius = Double.POSITIVE_INFINITY;
-    private double applyMaxDrawn;
-    private int applyHidden;
     private double loggedDetail = 1e-9;
     /** Detail of the options' field of view, unzoomed: sections outside the view split at it at most. */
     private double outsideDetail = Double.MAX_VALUE;
@@ -1009,11 +985,7 @@ public final class LodRenderer {
             startPreviewSelection(level, cam);
         }
         PreviewSelection p = previewResult;
-        // A selection asked before the disc started saw the camera before the teleport: its holes lie
-        // around the old place, up to the whole distance away, and the disc only grows (ADR-160).
-        applyHole = Double.isNaN(p.realHole) || Double.isNaN(p.previewHole)
-                || revealing && p.askedAt < revealSince ? Double.NaN : Math.min(p.realHole, p.previewHole);
-        applyHoleWhy = p.holeWhy;
+        disc.selected(p.askedAt, p.realHole, p.previewHole, p.holeWhy);
         drawList.addAll(p.realDraw);
         wanted.addAll(p.realWant);
         maxFallbacks = Math.max(maxFallbacks, p.fallbacks);
@@ -1052,9 +1024,7 @@ public final class LodRenderer {
         applyExtentSq = 0;
         applyNearestSq = Double.MAX_VALUE;
         applyOutdated = 0;
-        applyRadius = revealing ? revealRadius : Double.POSITIVE_INFINITY;
-        applyMaxDrawn = 0;
-        applyHidden = 0;
+        disc.beginApply();
     }
 
     /** Applies the selection's draw list until {@code deadline}, then whole: the lists swapped in. */
@@ -1082,17 +1052,15 @@ public final class LodRenderer {
             if (r != null) {
                 resident.used(r, applyTime);
                 if (r.quadCount > 0) {
-                    applyMaxDrawn = Math.max(applyMaxDrawn, nearSq);
+                    disc.drawnAt(nearSq);
                 }
             }
-            if (nearSq <= applyRadius * applyRadius) {
+            if (disc.shows(nearSq)) {
                 if (r != null) {
                     r.drawnOnce = true;
                 }
                 nextDrawn.add(key);
                 culling.split(key, r, size);
-            } else {
-                applyHidden++; // past the disc revealed so far (ADR-153)
             }
             // A drawn copy older than the server's: fetched with the meshes this selection wants, not
             // after the whole background queue; the preview already hides itself for the newer data,
@@ -1215,15 +1183,9 @@ public final class LodRenderer {
         appliedSelectionTime = applyTime;
         long handOffStart = System.nanoTime();
         finishHandOffNanos = 0;
-        if (revealing && !Double.isNaN(applyHole)) {
-            double handOff = handOffHole(cam);
-            if (handOff < applyHole) {
-                applyHole = handOff;
-                applyHoleWhy = handOffWhy;
-            }
-        }
+        disc.findHandOffHole(cam);
         finishHandOffNanos = System.nanoTime() - handOffStart;
-        updateReveal(applyTime);
+        disc.update(applyTime);
         finishNanos = System.nanoTime() - start;
         applyNanos += System.nanoTime() - start;
         reselect.took(applyNanos);
@@ -1236,114 +1198,6 @@ public final class LodRenderer {
     private long takeNanos;
     private long selectNanos;
     private long finishHandOffNanos;
-
-    /** The coarsest level of a real section whose missing chunk columns the disc looks for (ADR-154). */
-    private static final int HAND_OFF_HOLE_LEVEL = 3;
-    private String handOffWhy = "";
-
-    /**
-     * The nearest chunk column in view, past the game's own chunks, that a
-     * drawn real section waiting for its new mesh does not draw and nothing
-     * else drawn covers: the preview left it to the real terrain, whose mesh
-     * is not in yet. The selectors see the section drawn, not the hole
-     * (ADR-154). Counted at the game's chunks at least, as the selectors'
-     * holes. Render thread, after the selection is applied.
-     */
-    private double handOffHole(Vec3 cam) {
-        int renderDistance = Minecraft.getInstance().options.getEffectiveRenderDistance();
-        int cx0 = (int) Math.floor(cam.x) >> 4;
-        int cz0 = (int) Math.floor(cam.z) >> 4;
-        double nearest = Double.POSITIVE_INFINITY;
-        LongIterator it = stale.iterator();
-        while (it.hasNext()) {
-            long key = it.nextLong();
-            int level = LodKey.level(key);
-            if (PreviewLayer.isPreview(key) || level > HAND_OFF_HOLE_LEVEL || !drawn.contains(key)
-                    || ViewFrustum.nearestDistance(key, cam) >= nearest || !view.inView(key, cam)) {
-                continue;
-            }
-            Resident r = resident.get(key);
-            int side = 2 << level;
-            int baseX = LodKey.x(key) * side;
-            int baseZ = LodKey.z(key) * side;
-            for (int dz = 0; dz < side; dz++) {
-                for (int dx = 0; dx < side; dx++) {
-                    int cx = baseX + dx;
-                    int cz = baseZ + dz;
-                    if (Math.max(Math.abs(cx - cx0), Math.abs(cz - cz0)) <= renderDistance
-                            || drawn.drawsColumn(r, level, cx, cz)) {
-                        continue; // the game draws it, or the section's own mesh does
-                    }
-                    double ex = Math.max(0, Math.max(cx * 16.0 - cam.x, cam.x - (cx * 16.0 + 16)));
-                    double ez = Math.max(0, Math.max(cz * 16.0 - cam.z, cam.z - (cz * 16.0 + 16)));
-                    double d = Math.sqrt(ex * ex + ez * ez);
-                    if (d < nearest && !drawn.columnDrawn(cx, cz)) {
-                        nearest = d;
-                        handOffWhy = "real " + LodKey.toString(key) + " not meshed again at chunk " + cx + " " + cz;
-                    }
-                }
-            }
-        }
-        return nearest == Double.POSITIVE_INFINITY ? nearest : Math.max(nearest, renderDistance * 16.0);
-    }
-
-    /** Grows the revealed disc to the nearest hole of the selection just applied (ADR-153). */
-    private void updateReveal(long now) {
-        if (!revealing || Double.isNaN(applyHole)) {
-            return;
-        }
-        double drawnFar = Math.sqrt(applyMaxDrawn);
-        if (applyHole < Double.POSITIVE_INFINITY) {
-            revealRadius = Math.max(revealRadius, applyHole);
-            revealClearSince = 0;
-        } else {
-            // No hole: everything drawn shows, and the disc ends once that lasts.
-            revealRadius = Math.max(revealRadius, drawnFar);
-            if (drawnFar > revealFloor && revealClearSince == 0) {
-                revealClearSince = now;
-            }
-        }
-        for (int i = 0; i < DISC_CHECKS.length; i++) {
-            if (Double.isNaN(discTimeline[i]) && now - revealSince >= DISC_CHECKS[i] * 1_000_000_000L) {
-                discTimeline[i] = revealRadius;
-                discWhy[i] = applyHoleWhy;
-            }
-        }
-        boolean whole = revealClearSince != 0 && now - revealClearSince >= REVEAL_CLEAR_NANOS;
-        if (whole || now - revealSince >= REVEAL_MAX_NANOS) {
-            endReveal(now, whole);
-        }
-    }
-
-    private void endReveal(long now, boolean whole) {
-        revealing = false;
-        revealRadius = Double.POSITIVE_INFINITY;
-        if (!RenderSettings.performanceLogs()) {
-            return;
-        }
-        StringBuilder timeline = new StringBuilder();
-        for (int i = 0; i < DISC_CHECKS.length && !Double.isNaN(discTimeline[i]); i++) {
-            timeline.append(i == 0 ? "" : ", ").append(DISC_CHECKS[i]).append(" s ").append((long) discTimeline[i])
-                    .append(" (").append(discWhy[i]).append(')');
-        }
-        Farfield.LOG.info("LOD disc after {}: radius at {} blocks; {} at {} s, {} sections past it at the last selection",
-                fillCause, timeline.length() == 0 ? "-" : timeline, whole ? "no hole left in view" : "cut",
-                String.format(java.util.Locale.ROOT, "%.1f", (now - revealSince) / 1e9), applyHidden);
-    }
-
-    /** Starts the disc again from the game's own chunks (ADR-153). */
-    private void startReveal(long now) {
-        if (revealing) {
-            endReveal(now, false);
-        }
-        revealing = true;
-        revealFloor = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0;
-        revealRadius = revealFloor;
-        revealSince = now;
-        revealClearSince = 0;
-        discTimeline = new double[DISC_CHECKS.length];
-        java.util.Arrays.fill(discTimeline, Double.NaN);
-    }
 
     /**
      * Starts a preview selection on its thread with what the render thread
@@ -1389,8 +1243,8 @@ public final class LodRenderer {
         // Meshed last, as the game draws them (F6): the disc does not wait for them (ADR-164).
         selector.setDrawnByGame(compiled.gameDrawsAllSnapshot(cam, gameDistance));
         previewLayer.setHoleFloor(holeFloor);
-        selector.setPendingHoles(revealing);
-        previewLayer.setPendingHoles(revealing);
+        selector.setPendingHoles(disc.revealing());
+        previewLayer.setPendingHoles(disc.revealing());
         var border = level.getWorldBorder();
         previewLayer.setBorder(border.getMinX(), border.getMaxX(), border.getMinZ(), border.getMaxZ());
         previewJob = previewSelector.submit(() -> {
@@ -1504,7 +1358,7 @@ public final class LodRenderer {
         if (fillStart != 0) {
             logFill(now, true);
         }
-        startReveal(now); // before the cause changes: an unfinished disc logs under its own
+        disc.start(now, cause);
         fillStart = now;
         fillCause = cause;
         java.util.Arrays.fill(fillTimeline, -1);
