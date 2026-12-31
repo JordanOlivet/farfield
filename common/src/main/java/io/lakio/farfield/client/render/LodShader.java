@@ -8,6 +8,13 @@ import static org.lwjgl.opengl.GL46C.glUniform1i;
 
 /** A variant of the LOD program and its uniform locations. */
 final class LodShader {
+    /** Texture unit of the face atlas; the game tracks units 0 to 11 and uses the low ones. */
+    static final int ATLAS_UNIT = 10;
+    /** Texture unit of vanilla's lightmap for the LOD shader. */
+    static final int LIGHTMAP_UNIT = 11;
+    /** Texture unit of the game's depth under a shader pack, outside the game's tracked units. */
+    static final int GAME_DEPTH_UNIT = 12;
+
     /** Far under any world: no face stands just above it. Without a sky, a coast has no light to take. */
     private static final int NO_SEA = -1_000_000;
 
