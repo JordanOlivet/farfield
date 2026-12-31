@@ -13,7 +13,6 @@ import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
 import io.lakio.farfield.core.mesh.FaceDirections;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.select.MeshJobs;
-import io.lakio.farfield.core.select.WantOrder;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.RenderSettings;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -122,6 +121,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private final HoleDetector holes = new HoleDetector(reselect, drawn, resident, stale, requests, source, previewLayer);
     private final SelectionThread selectionThread = new SelectionThread(source, previewLayer, resident, view, compiled,
             reselect, disc);
+    private final WantedMeshes wants = new WantedMeshes(resident, drawn, stale, view, compiled, source, requests, rewrites);
     private final FarCulling culling = new FarCulling(resident, colors, view);
     private final DrawCommands commands = new DrawCommands(resident, colors, view, compiled, handOver, culling);
     private final PackPrograms pack = new PackPrograms();
@@ -198,10 +198,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     /** Sections whose mesh the last selection needs, in traversal order. */
     private final LongArrayList wanted = new LongArrayList();
     private final LongConsumer wantSink = wanted::add;
-    /** The wanted and stale sections of the last selection, nearest and in view first (ADR-056). */
-    private final WantOrder wantOrder = new WantOrder();
-    /** The next entry of {@link #wantOrder} to request. */
-    private int wantCursor;
     /** The noise preview setting the last selection ran with. */
     private boolean selectedPreview;
     /** Most sections a selection drew coarser than wanted since the last stat line. */
@@ -227,12 +223,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
      * applied lists are drawn meanwhile.
      */
     private static final long APPLY_BUDGET_NANOS = 1_000_000L;
-    /**
-     * How many times farther a refinement counts than coverage ({@link WantOrder#REFINE_RATIO}, ADR-155);
-     * {@code -Dfarfield.refineRatio} sets another for a bench.
-     */
-    private final double refineRatio = Double.parseDouble(
-            System.getProperty("farfield.refineRatio", Double.toString(WantOrder.REFINE_RATIO)));
     private boolean applying;
     private int applyCursor;
     private long applyTime;
@@ -650,7 +640,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
             selectNanos = System.nanoTime() - selectStart;
         }
         phase[5] = System.nanoTime();
-        requestWanted();
+        wants.request(world, stream);
         holes.update(frameStart, mc.options.getEffectiveRenderDistance(), world, stream);
         handOver.update(cam, frameStart);
         holes.watchColumns(mc.options.getEffectiveRenderDistance());
@@ -857,61 +847,13 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         Vec3 cam = new Vec3(applyX, applyY, applyZ);
         long now = applyTime;
         long orderStart = System.nanoTime();
-        // The traversal walks the grid from one corner: ask for what is near and in view first,
-        // or the meshes in flight go to far sections behind the camera (ADR-056).
-        wantOrder.clear();
-        int inView = 0;
-        int renderDistance = Minecraft.getInstance().options.getEffectiveRenderDistance();
-        for (int i = 0, n = wanted.size(); i < n; i++) {
-            long key = wanted.getLong(i);
-            boolean visible = view.inView(key, cam);
-            inView += visible ? 1 : 0;
-            double score = WantOrder.score(ViewFrustum.nearestDistance(key, cam), visible ? 1 : -1);
-            wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
-        }
-        long orderNow = System.nanoTime();
-        stale.beginRest();
-        double showDistance = selectionThread.detail(); // a section shows from this many times its size away
-        LongIterator it = stale.iterator();
-        while (it.hasNext()) {
-            long key = it.nextLong();
-            if (!resident.containsKey(key)) {
-                it.remove();
-                stale.dropCause(key);
-            } else {
-                // One order (ADR-155): a preview section drawn whole and meshed again for finer tiles is a
-                // refinement, counted refineRatio times farther than coverage, so the finer detail follows
-                // the coverage outward. ADR-152's fixed lag left the middle distances behind; ADR-153's
-                // (every hole to the border first) held all the trees 30 s, then showed them at once. A real
-                // section's new mesh (ADR-154: it draws chunks the preview leaves to it) and a preview section
-                // meshed with a tile missing bring coverage: no ratio.
-                // A real section still being written rests (ADR-156). A section not drawn (kept for the
-                // selection to descend through, its children drawn) shows nothing new: its new mesh is a
-                // refinement, ordered where a section of its size shows, not where it lies. The large
-                // sections around the player lie at no distance, and their new meshes, one per finer tile
-                // built under them, came before everything: half of a join's first 10 s.
-                boolean preview = PreviewLayer.isPreview(key);
-                if (!preview && stale.resting(key, orderNow)) {
-                    continue;
-                }
-                boolean shown = drawn.contains(key);
-                double distance = ViewFrustum.nearestDistance(key, cam);
-                if (!shown) {
-                    distance = Math.max(distance, showDistance * (LodSection.SIZE << drawLevel(key)));
-                }
-                double ratio = shown && (!preview || stale.partial(key)) ? 1 : refineRatio;
-                double score = WantOrder.score(distance, view.inView(key, cam) ? 1 : -1, ratio);
-                wantOrder.add(key, orderLater(key, cam, renderDistance) ? WantOrder.later(score) : score);
-            }
-        }
-        wantOrder.sort();
+        int inView = wants.order(wanted, cam, selectionThread.detail());
         finishOrderNanos = System.nanoTime() - orderStart;
         lastWantedInView = inView;
         if (stream != null) {
             stream.newSelection();
             stream.setDetail(selectionThread.detail()); // the server pushes each level where it is drawn
         }
-        wantCursor = 0;
         fill.selected(now, inView, requests.size() == 0);
         uploads.selectionApplied(applyTime);
         long handOffStart = System.nanoTime();
@@ -932,32 +874,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
     private long selectNanos;
     private long finishHandOffNanos;
 
-    /** Requests the meshes of {@link #wantOrder} in its order, while there is room in flight. */
-    private void requestWanted() {
-        while (wantCursor < wantOrder.size() && !requests.full()) {
-            long key = wantOrder.key(wantCursor++);
-            if (requests.contains(key)) {
-                continue; // a stale section in flight stays stale: its data changed after the job read it
-            }
-            if (stream != null && stream.needsFetch(source.fold(key))) {
-                // From the server first; an older copy in the mirror is drawn meanwhile.
-                stream.want(source.fold(key));
-                if (!stream.hasLocal(source.fold(key)) || resident.containsKey(key)) {
-                    continue;
-                }
-            }
-            if (stream != null && stream.storing(source.fold(key))) {
-                // Its version is held, its data not stored yet: a mesh now reads the old data, then
-                // waits stale for a second one, the preview held over it (ADR-086). Asked once stored.
-                rewrites.waitForStore(key);
-                continue;
-            }
-            if (stale.remove(key) || !resident.containsKey(key)) {
-                requests.request(key, world);
-            }
-        }
-    }
-
     /** The level a section is drawn at (preview keys carry an offset). */
     private static int drawLevel(long key) {
         return PreviewLayer.drawLevel(key);
@@ -968,6 +884,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         requests.logStats(source.takeCounts());
         long[] ringCounts = quads.takeRingCounts();
         long[] handOvers = handOver.takeCounts();
+        long orderedLater = wants.takeOrderedLater();
         long selectNanosMax = selectionThread.takeLongestNanos();
         long[] swapCounts = swaps.takeCounts();
         if (RenderSettings.performanceLogs()) {
@@ -1009,7 +926,6 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         maxFinerFallbacks = 0;
         maxOutdatedDrawn = 0;
         commands.resetCounts();
-        orderedLater = 0;
         frameNanos = 0;
         maxFrameNanos = 0;
         java.util.Arrays.fill(stepNanos, 0);
@@ -1040,8 +956,7 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         source.attach(next == null ? null : Minecraft.getInstance().level);
         drawList.clear();
         wanted.clear();
-        wantOrder.clear();
-        wantCursor = 0;
+        wants.clear();
         fill.forgetCamera(); // the first frame of a world is a join, not a teleport
         occlusion.clear();
         looks.reset();
@@ -1056,29 +971,10 @@ public final class LodRenderer {    private static final LodRenderer INSTANCE = 
         if (world != null) {
             world.addListener(source.listener);
             Farfield.LOG.info("LOD renderer attached to a LOD store");
-            if (refineRatio != WantOrder.REFINE_RATIO) {
-                Farfield.LOG.info("LOD refinement ratio: {} (farfield.refineRatio)", refineRatio);
-            }
+            wants.logRatio();
             fill.start(System.nanoTime(), "joining");
         }
     }
-
-    /**
-     * Whether a wanted or stale section is asked after all others: the game
-     * draws all its chunk sections, so its mesh would show nothing now. At
-     * a join, the real sections under the player came first and were a
-     * third of the first 20 s' meshes.
-     */
-    private boolean orderLater(long key, Vec3 cam, int renderDistance) {
-        if (compiled.gameDrawsAll(key, cam, renderDistance)) {
-            orderedLater++;
-            return true;
-        }
-        return false;
-    }
-
-    /** Sections asked after all others since the last stat line ({@link #orderLater}). */
-    private long orderedLater;
 
     /**
      * Vanilla's lightmap texture (updated by the game renderer before the
