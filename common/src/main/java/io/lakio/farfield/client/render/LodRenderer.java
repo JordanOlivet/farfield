@@ -120,6 +120,22 @@ public final class LodRenderer {
      */
     private static final int[] FILL_CHECKS = {0, 1, 2, 5, 10, 20, 30, 45, 60};
     private static final LodRenderer INSTANCE = new LodRenderer();
+
+    private final RememberedSizes remembered = new RememberedSizes();
+    private final QuadBuffer quads = new QuadBuffer(remembered);
+    private final ResidentSections resident = new ResidentSections(remembered);
+    private final SectionOcclusion occlusion = new SectionOcclusion(resident);
+    private final FaceTextures faceTextures = new FaceTextures();
+    private final MaterialLooks colors = new MaterialLooks(faceTextures);
+    private final BiomeTints tints = new BiomeTints();
+    private final TintBuffers tintBuffers = new TintBuffers();
+    /** The store's sections, its writes and what it holds, as the renderer reads them. */
+    private final SectionSource source = new SectionSource();
+    private final ViewFrustum view = new ViewFrustum();
+    final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
+    private final PackPrograms pack = new PackPrograms();
+    private final GpuTimers timers = new GpuTimers();
+
     /** Mesh jobs in flight: 32 to 128 filled the view as fast (ADR-056). */
     private static final int MAX_IN_FLIGHT = 64;
     private static final long UPLOAD_BUDGET_QUADS = 1 << 20;
@@ -129,9 +145,6 @@ public final class LodRenderer {
      * view went in one frame, 41 to 116 ms.
      */
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
-    private static final int OCCUPANCY_INTS = LodSection.SIZE * LodSection.SIZE;
-    /** Neighbor slots per section slot: (dx + 1) * 9 + (dy + 1) * 3 + (dz + 1), slot + 1 or 0. */
-    private static final int NEIGHBOR_INTS = 27;
     /** Surface biome per 4x4-voxel column and section slot, two 16-bit entries per int (SurfaceBiomes). */
     private static final int BIOME_COLUMN_INTS = LodSection.BIOME_CELLS_PER_AXIS * LodSection.BIOME_CELLS_PER_AXIS / 2;
     /** Per section slot: blended tints per column and kind (BiomeBlend), then the radius + 1 they were made with. */
@@ -233,11 +246,6 @@ public final class LodRenderer {
     private long translucentOffset;
     private int translucentCount;
     private GlBuffer colorBuffer;
-    private final TintBuffers tintBuffers = new TintBuffers();
-    /** Opaque voxels per section slot ({@link #OCCUPANCY_INTS} ints), for ambient occlusion. */
-    private GlBuffer occupancy;
-    /** Per section slot, the slots of its resident same-level neighbors ({@link #NEIGHBOR_INTS}). */
-    private GlBuffer neighborSlots;
     /** Per section slot, its columns' surface biomes ({@link #BIOME_COLUMN_INTS}), for biome blending. */
     private GlBuffer biomeColumns;
     /**
@@ -249,22 +257,10 @@ public final class LodRenderer {
     private final LongOpenHashSet blendDirty = new LongOpenHashSet();
     private final int[][] blendSections = new int[9][];
     private final int[] blendScratch = new int[BLEND_SLOT_INTS];
+    /** A slot's stamp when it holds no blend. */
+    private static final int[] NO_BLEND = {0};
     /** Vanilla's Biome Blend the blended tints follow; -1 before the first frame. */
     private int blendRadius = -1;
-    private final int[] neighborScratch = new int[NEIGHBOR_INTS];
-    private final int[] oneInt = new int[1];
-    /**
-     * Single ints written into the neighbor tables this frame, by int index,
-     * the last write kept: one compute pass writes them all before the draws
-     * (ADR-148). One buffer call per int cost 8 us a mesh and 5 to 10 ms for
-     * 512 evictions.
-     */
-    private final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap neighborWrites =
-            new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
-    private java.nio.IntBuffer scatterScratch = org.lwjgl.BufferUtils.createIntBuffer(4096);
-    private GlProgram scatterProgram;
-    private int scatterCountU;
-    private GlBuffer scatterPairs;
     private final LongArrayList evicted = new LongArrayList();
     /** Chunk columns whose preview fragments are discarded ({@link #handOver}), around the camera. */
     private GlBuffer previewHidden;
@@ -310,11 +306,7 @@ public final class LodRenderer {
     /** The shared index buffer of {@link #INDEXED_QUADS} quads. */
     private GlBuffer quadIndices;
     private int vao;
-
-    private final FaceTextures faceTextures = new FaceTextures();
-    private final MaterialLooks colors = new MaterialLooks(faceTextures);
     private int atlas;
-    private final BiomeTints tints = new BiomeTints();
     private final IntPredicate tintedMaterials = colors::tinted;
     /** Changes on every resource reload: the colors are built again. */
     private Object missingModel;
@@ -360,8 +352,6 @@ public final class LodRenderer {
     /** Sections meshed before the looks of their materials were built: meshed again once they are. */
     private final LongOpenHashSet provisional = new LongOpenHashSet();
     private final ConcurrentLinkedQueue<MeshResult> done = new ConcurrentLinkedQueue<>();
-    /** The store's sections, its writes and what it holds, as the renderer reads them. */
-    private final SectionSource source = new SectionSource();
     /** Time the mesher threads spent per job, and in it reading sections, since the last stat line. */
     private final java.util.concurrent.atomic.AtomicLong meshNanos = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong meshReadNanos = new java.util.concurrent.atomic.AtomicLong();
@@ -982,12 +972,9 @@ public final class LodRenderer {
         resident.create(slots);
         colorBuffer = new GlBuffer(4096L * MaterialColors.STRIDE * 4);
         tintBuffers.create();
-        // Not cleared: a slot's voxels are read only when its section info or a neighbor table says it holds
-        // them, and its blends only behind the stamp its first upload writes. Clearing 384 MB made the
-        // first upload of a session wait 110 ms.
-        occupancy = new GlBuffer(slots * OCCUPANCY_INTS * 4, false);
-        neighborSlots = new GlBuffer(slots * NEIGHBOR_INTS * 4);
+        occlusion.create(slots);
         biomeColumns = new GlBuffer(slots * BIOME_COLUMN_INTS * 4);
+        // Not cleared: a slot's blends are read only behind the stamp its first upload writes.
         blendedTints = new GlBuffer(slots * BLEND_SLOT_INTS * 4, false);
         previewHidden = new GlBuffer((long) HIDDEN_SIDE * HIDDEN_SIDE / 8);
         indirect = new GlBuffer(1024L * COMMAND_BYTES);
@@ -996,14 +983,6 @@ public final class LodRenderer {
         cullCandidates = new GlBuffer(4096L * 4, false);
         gpuCommands = new GlBuffer(3L * 4096 * COMMAND_BYTES, false);
         gpuCounts = new GlBuffer(16);
-        scatterPairs = new GlBuffer(16384L * 8);
-        try {
-            scatterProgram = GlProgram.compute("lod_scatter.comp");
-            scatterCountU = scatterProgram.uniform("u_count");
-        } catch (RuntimeException e) {
-            scatterProgram = null;
-            Farfield.LOG.warn("LOD neighbor writes in one pass unavailable, written one by one", e);
-        }
         if (!Boolean.getBoolean("farfield.cpuCulling")) {
             try {
                 cullProgram = GlProgram.compute("lod_cull.comp");
@@ -1256,7 +1235,7 @@ public final class LodRenderer {
         }
         phase[8] = System.nanoTime();
         lastDrawn = count;
-        flushNeighborWrites();
+        occlusion.flushNeighborWrites();
         if (count > 0) {
             cullOnGpu(cam);
             draw(cam, viewRotation, projection, mc);
@@ -1602,14 +1581,6 @@ public final class LodRenderer {
         applyNanos += System.nanoTime() - start;
         lastSelectNanos = applyNanos;
     }
-
-    private final ViewFrustum view = new ViewFrustum();
-    private final RememberedSizes remembered = new RememberedSizes();
-    private final QuadBuffer quads = new QuadBuffer(remembered);
-    private final ResidentSections resident = new ResidentSections(remembered);
-    private final PackPrograms pack = new PackPrograms();
-    private final GpuTimers timers = new GpuTimers();
-    final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
 
     /** This frame's end of a selection's apply, and its ordering and hand-off parts (worst-frame line). */
     private long finishNanos;
@@ -2576,7 +2547,7 @@ public final class LodRenderer {
         wantCursor = 0;
         lastCamX = Double.NaN; // the first frame of a world is a join, not a teleport
         done.clear();
-        neighborWrites.clear();
+        occlusion.clear();
         colors.reset();
         tints.reset();
         gpuCandidates = 0;
@@ -2792,7 +2763,7 @@ public final class LodRenderer {
         }
         int[] occupied = null;
         if (all.length > 0) {
-            occupied = new int[OCCUPANCY_INTS];
+            occupied = new int[SectionOcclusion.OCCUPANCY_INTS];
             mesher.get().copyOpaqueRows(occupied);
         }
         // Every section's columns, even without quads: its neighbors blend with them.
@@ -3258,14 +3229,7 @@ public final class LodRenderer {
         } else {
             provisional.remove(m.key());
         }
-        r.occluders = m.occupancy() != null;
-        if (r.occluders) {
-            long needed = (long) (r.slot + 1) * OCCUPANCY_INTS * 4;
-            if (needed > occupancy.size()) {
-                occupancy.grow(Math.max(needed, occupancy.size() * 2), occupancy.size());
-            }
-            occupancy.upload((long) r.slot * OCCUPANCY_INTS * 4, m.occupancy());
-        }
+        occlusion.upload(r, m.occupancy());
         if (m.biomeColumns() != null) {
             long needed = (long) (r.slot + 1) * BIOME_COLUMN_INTS * 4;
             if (needed > biomeColumns.size()) {
@@ -3282,7 +3246,7 @@ public final class LodRenderer {
             }
         }
         resident.write(m.key(), r);
-        linkNeighbors(m.key(), r);
+        occlusion.linkNeighbors(m.key(), r);
         long blend = System.nanoTime();
         if (fresh) {
             blendSection(m.key(), r);
@@ -3321,7 +3285,7 @@ public final class LodRenderer {
             }
         }
         for (int i = 0, n = evicted.size(); i < n; i++) {
-            unlinkNeighbors(evicted.getLong(i));
+            occlusion.unlinkNeighbors(evicted.getLong(i));
         }
         if (!evicted.isEmpty()) {
             selectionDirty = true;
@@ -3350,90 +3314,6 @@ public final class LodRenderer {
     }
 
     /**
-     * Writes a section's neighbor slots and its own slot into its resident
-     * neighbors' tables (ambient occlusion across section borders); a
-     * section without occluders is written as absent.
-     */
-    private void linkNeighbors(long key, Resident r) {
-        long needed = (long) (r.slot + 1) * NEIGHBOR_INTS * 4;
-        if (needed > neighborSlots.size()) {
-            neighborSlots.grow(Math.max(needed, neighborSlots.size() * 2), neighborSlots.size());
-        }
-        int level = LodKey.level(key);
-        int x = LodKey.x(key);
-        int y = LodKey.y(key);
-        int z = LodKey.z(key);
-        for (int i = 0; i < NEIGHBOR_INTS; i++) {
-            neighborScratch[i] = 0;
-            if (i == 13) {
-                continue;
-            }
-            int ny = y + i / 3 % 3 - 1;
-            if (ny < LodKey.Y_MIN || ny > LodKey.Y_MAX) {
-                continue;
-            }
-            Resident n = resident.get(LodKey.pack(level, x + i / 9 - 1, ny, z + i % 3 - 1));
-            if (n == null) {
-                continue;
-            }
-            if (n.occluders) {
-                neighborScratch[i] = n.slot + 1;
-            }
-            writeNeighbor((long) n.slot * NEIGHBOR_INTS + (26 - i), r.occluders ? r.slot + 1 : 0);
-        }
-        neighborSlots.upload((long) r.slot * NEIGHBOR_INTS * 4, neighborScratch);
-        if (!neighborWrites.isEmpty()) {
-            // The row just written holds the current neighbors: an earlier write into it is outdated.
-            int row = r.slot * NEIGHBOR_INTS;
-            for (int i = 0; i < NEIGHBOR_INTS; i++) {
-                neighborWrites.remove(row + i);
-            }
-        }
-    }
-
-    /** One int of the neighbor tables, written by the next {@link #flushNeighborWrites}. */
-    private void writeNeighbor(long index, int value) {
-        if (scatterProgram == null) {
-            oneInt[0] = value;
-            neighborSlots.upload(index * 4, oneInt);
-            return;
-        }
-        neighborWrites.put((int) index, value);
-    }
-
-    /** Writes this frame's single ints into the neighbor tables in one compute pass (ADR-148). */
-    private void flushNeighborWrites() {
-        int n = neighborWrites.size();
-        if (n == 0) {
-            return;
-        }
-        if (scatterScratch.capacity() < n * 2) {
-            scatterScratch = org.lwjgl.BufferUtils.createIntBuffer(Math.max(n * 2, scatterScratch.capacity() * 2));
-        }
-        scatterScratch.clear();
-        var it = neighborWrites.int2IntEntrySet().fastIterator();
-        while (it.hasNext()) {
-            var e = it.next();
-            scatterScratch.put(e.getIntKey()).put(e.getIntValue());
-        }
-        scatterScratch.flip();
-        neighborWrites.clear();
-        long bytes = (long) n * 8;
-        if (bytes > scatterPairs.size()) {
-            scatterPairs.grow(Math.max(bytes, scatterPairs.size() * 2), 0);
-        }
-        scatterPairs.upload(0, scatterScratch);
-        GlStateManager._glUseProgram(scatterProgram.id());
-        glUniform1i(scatterCountU, n);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, neighborSlots.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, scatterPairs.id());
-        glDispatchCompute((n + 63) / 64, 1, 1);
-        // Read by the draws as storage, and copied when the buffer grows.
-        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
-        GlStateManager._glUseProgram(0);
-    }
-
-    /**
      * Blends a section's columns into its slot (BiomeBlend) when its level and
      * the radius send its fragments that way; otherwise clears the slot's
      * radius, so the shader never reads the blends of the slot's last section.
@@ -3445,8 +3325,7 @@ public final class LodRenderer {
         }
         int level = drawLevel(key);
         if (r.biomeColumns == null || !BiomeBlend.needed(blendRadius, level)) {
-            oneInt[0] = 0;
-            blendedTints.upload(((long) r.slot * BLEND_SLOT_INTS + BLEND_SLOT_INTS - 1) * 4, oneInt);
+            blendedTints.upload(((long) r.slot * BLEND_SLOT_INTS + BLEND_SLOT_INTS - 1) * 4, NO_BLEND);
             return;
         }
         int keyLevel = LodKey.level(key);
@@ -3511,21 +3390,6 @@ public final class LodRenderer {
         }
     }
 
-    /** Removes an evicted section from its resident neighbors' tables. */
-    private void unlinkNeighbors(long key) {
-        int level = LodKey.level(key);
-        for (int i = 0; i < NEIGHBOR_INTS; i++) {
-            int ny = LodKey.y(key) + i / 3 % 3 - 1;
-            if (i == 13 || ny < LodKey.Y_MIN || ny > LodKey.Y_MAX) {
-                continue;
-            }
-            Resident n = resident.get(LodKey.pack(level, LodKey.x(key) + i / 9 - 1, ny, LodKey.z(key) + i % 3 - 1));
-            if (n != null) {
-                writeNeighbor((long) n.slot * NEIGHBOR_INTS + (26 - i), 0);
-            }
-        }
-    }
-
     /**
      * Frees resident sections unused for {@link #EVICT_AFTER_NANOS}, at most
      * {@link #EVICT_PER_FRAME} a call (ADR-143): after a teleport tens of
@@ -3548,7 +3412,7 @@ public final class LodRenderer {
             selectionDirty = true;
         }
         for (int i = 0, n = evicted.size(); i < n; i++) {
-            unlinkNeighbors(evicted.getLong(i));
+            occlusion.unlinkNeighbors(evicted.getLong(i));
         }
         return more;
     }
@@ -3896,8 +3760,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resident.recordsBufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
         tintBuffers.bind();
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, neighborSlots.id());
+        occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, biomeColumns.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
@@ -3985,8 +3848,7 @@ public final class LodRenderer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, resident.recordsBufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, colorBuffer.id());
         tintBuffers.bind();
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, occupancy.id());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, neighborSlots.id());
+        occlusion.bind();
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, compiled.bufferId());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, biomeColumns.id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, previewHidden.id());
