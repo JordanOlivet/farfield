@@ -1,10 +1,10 @@
 # Files over 600 lines, with their size. A listed file never grows and this
 # list only shrinks: `ratchet sizes --update` lowers and removes entries, nothing raises one.
 1778 core/src/test/java/io/lakio/farfield/core/preview/PreviewTest.java
-1115 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
 1084 core/src/main/java/io/lakio/farfield/core/mesh/BinaryGreedyMesher.java
 1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
 1039 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
+1038 core/src/main/java/io/lakio/farfield/core/preview/PreviewTile.java
 879 common/src/main/java/io/lakio/farfield/client/StreamClient.java
 872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
 869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
