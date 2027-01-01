@@ -3,9 +3,6 @@ package io.lakio.farfield.client;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
-import io.lakio.farfield.core.preview.PreviewStore;
-import io.lakio.farfield.core.preview.PreviewPyramid;
-import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.storage.SectionStore;
 import io.lakio.farfield.core.stream.FetchWindow;
 import io.lakio.farfield.core.stream.KeyTranslation;
@@ -56,7 +53,7 @@ import java.util.stream.Stream;
 public final class StreamClient {
 
     private static final long HELLO_RETRY_NANOS = 10_000_000_000L;
-    private static final long REQUEST_TIMEOUT_NANOS = 30_000_000_000L;
+    static final long REQUEST_TIMEOUT_NANOS = 30_000_000_000L;
     private static final long STATS_NANOS = 10_000_000_000L;
     private static final String EPOCH_FILE = "server.epoch";
     /** The versions held, by key; renamed with the key layout of ADR-138, so a mirror fetches its sections again once. */
@@ -68,9 +65,8 @@ public final class StreamClient {
     private static final String BIOME_KEYS_FILE = "server-biomes.txt";
     /** Hellos without an answer before the client builds its own LODs (a server of another version). */
     private static final int HELLO_ATTEMPTS = 6;
-    private static final long TILE_SCAN_NANOS = 250_000_000L;
     /** Answers this much later than the quickest one halve the requests in flight. */
-    private static final long WINDOW_SLACK_NANOS = 1_000_000_000L;
+    static final long WINDOW_SLACK_NANOS = 1_000_000_000L;
     private static final int WINDOW_MIN = 4;
     /**
      * The most section requests in flight: four fetches of {@link
@@ -111,9 +107,8 @@ public final class StreamClient {
         t.setDaemon(true);
         return t;
     });
-    /** Sections and tiles the writer could not store: fetched again. */
+    /** Sections the writer could not store: fetched again. */
     private final ConcurrentLinkedQueue<Long> lostSections = new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<Long> lostTiles = new ConcurrentLinkedQueue<>();
     /** Sections whose ids differed from the server's (counted by the writer). */
     private final java.util.concurrent.atomic.AtomicInteger translated = new java.util.concurrent.atomic.AtomicInteger();
     private final Long2LongOpenHashMap remote = new Long2LongOpenHashMap();
@@ -146,17 +141,8 @@ public final class StreamClient {
     private final Long2LongOpenHashMap inFlight = new Long2LongOpenHashMap();
     private final FetchWindow window = new FetchWindow(WINDOW_MIN, WINDOW_MAX, WINDOW_MAX / 2,
             WINDOW_SLACK_NANOS);
-    /** The same for preview tiles, apart: a tile weighs about six sections (14 KB against 2.5). */
-    private final FetchWindow tileWindow = new FetchWindow(1, StreamProtocol.TileFetch.MAX_TILES,
-            StreamProtocol.TileFetch.MAX_TILES, WINDOW_SLACK_NANOS);
     private final Long2ObjectOpenHashMap<byte[][]> parts = new Long2ObjectOpenHashMap<>();
-    /** Preview tiles: versions held (kept beside the mirror), answered this session, in flight, parts. */
-    private final Long2LongOpenHashMap localTiles = new Long2LongOpenHashMap();
-    private final LongOpenHashSet tilesAnswered = new LongOpenHashSet();
-    private final Long2LongOpenHashMap tilesInFlight = new Long2LongOpenHashMap();
-    private final Long2ObjectOpenHashMap<byte[][]> tileParts = new Long2ObjectOpenHashMap<>();
-    private long nextTileScan;
-    private int tilesReceived;
+    private final PreviewTileFetches tiles = new PreviewTileFetches(writer);
     private int generation;
     private long nextStats = System.nanoTime() + STATS_NANOS;
     private long received;
@@ -185,7 +171,6 @@ public final class StreamClient {
         this.dir = dir;
         remote.defaultReturnValue(-1);
         local.defaultReturnValue(-1);
-        localTiles.defaultReturnValue(-1);
         outdatedSince.defaultReturnValue(-1);
     }
 
@@ -193,7 +178,7 @@ public final class StreamClient {
 
     /** Sections and tiles asked of the server or waiting to be. */
     int pending() {
-        return wishes.size() + inFlight.size() + tilesInFlight.size();
+        return wishes.size() + inFlight.size() + tiles.inFlight();
     }
 
     /**
@@ -216,7 +201,7 @@ public final class StreamClient {
         Path epochFile = dir.resolve(EPOCH_FILE);
         cachedEpoch = 0;
         local.clear();
-        localTiles.clear();
+        tiles.held().clear();
         if (Files.exists(epochFile)) {
             try {
                 // "<epoch> <block-state keys> <biome keys>" as received, the server's keys beside.
@@ -228,13 +213,13 @@ public final class StreamClient {
                 if (held && blockKeys.size() == blockStates && biomeKeys.size() == biomes) {
                     cachedEpoch = Long.parseUnsignedLong(parts[0], 16);
                     readVersions(VERSIONS_FILE, local);
-                    readVersions(TILES_FILE, localTiles);
+                    readVersions(TILES_FILE, tiles.held());
                     forgetLocalCoarseLevels();
                 }
             } catch (RuntimeException | IOException e) {
                 cachedEpoch = 0;
                 local.clear();
-                localTiles.clear();
+                tiles.held().clear();
             }
             if (cachedEpoch == 0) {
                 blockKeys.clear();
@@ -332,7 +317,7 @@ public final class StreamClient {
         blockKeys = new KeyTranslation(mirror.blockStates());
         biomeKeys = new KeyTranslation(mirror.biomes());
         local.clear();
-        localTiles.clear();
+        tiles.held().clear();
         cachedEpoch = epoch;
     }
 
@@ -350,7 +335,7 @@ public final class StreamClient {
             Path epochFile = dir.resolve(EPOCH_FILE);
             if (session >= 0) {
                 writeVersions(VERSIONS_FILE, local);
-                writeVersions(TILES_FILE, localTiles);
+                writeVersions(TILES_FILE, tiles.held());
                 blockKeys.write(dir.resolve(BLOCK_KEYS_FILE));
                 biomeKeys.write(dir.resolve(BIOME_KEYS_FILE));
                 Files.writeString(epochFile, Long.toUnsignedString(cachedEpoch, 16) + " " + blockKeys.size() + " "
@@ -360,7 +345,7 @@ public final class StreamClient {
             }
             mirror.close();
             Farfield.LOG.info("LOD stream mirror of {} closed: {} sections and {} preview tiles held, {} keys of the"
-                            + " server's and {} of its own", dimension.location(), local.size(), localTiles.size(),
+                            + " server's and {} of its own", dimension.location(), local.size(), tiles.held().size(),
                     blockKeys.size() + biomeKeys.size(), mirror.blockStates().size() + mirror.biomes().size()
                             - blockKeys.size() - biomeKeys.size());
         } catch (IOException | RuntimeException e) {
@@ -397,12 +382,9 @@ public final class StreamClient {
         if (inFlight.long2LongEntrySet().removeIf(e -> now - e.getLongValue() > REQUEST_TIMEOUT_NANOS)) {
             window.timedOut(now);
         }
-        if (tilesInFlight.long2LongEntrySet().removeIf(e -> now - e.getLongValue() > REQUEST_TIMEOUT_NANOS)) {
-            tileWindow.timedOut(now);
-        }
-        if (RenderSettings.noisePreview() && wrap == null && now > nextTileScan && tilesInFlight.size() < tileWindow.size()) {
-            nextTileScan = now + TILE_SCAN_NANOS;
-            askTiles(mc, now);
+        tiles.dropLate(now);
+        if (RenderSettings.noisePreview() && wrap == null) {
+            tiles.ask(mc, now, session, radius);
         }
         askedRegions.long2LongEntrySet().removeIf(e -> now - e.getLongValue() > REQUEST_TIMEOUT_NANOS);
         while (inFlight.size() < window.size() && (!wishes.isEmpty() || !background.isEmpty())) {
@@ -429,6 +411,7 @@ public final class StreamClient {
         }
         if (now > nextStats) {
             nextStats = now + STATS_NANOS;
+            int tilesReceived = tiles.takeReceived();
             if (RenderSettings.performanceLogs() && (received > 0 || !inFlight.isEmpty())) {
                 Farfield.LOG.info("LOD streaming: {} KB received in 10 s ({} sections, {} of them pushed, {} unchanged,"
                                 + " {} preview tiles, {} regions changed, {} finer indexes asked again, {} outdated,"
@@ -437,8 +420,8 @@ public final class StreamClient {
                                 + " refreshed {} ms after their index on average, {} ms at most, {} waiting",
                         received >> 10, sectionsReceived, pushedReceived, unchangedReceived, tilesReceived,
                         regionsChanged, cascaded, outdated,
-                        translated.getAndSet(0), inFlight.size(), window.size(), tilesInFlight.size(),
-                        tileWindow.size(), wishes.size(), knownRegions.size(), local.size(), localTiles.size(),
+                        translated.getAndSet(0), inFlight.size(), window.size(), tiles.inFlight(),
+                        tiles.window(), wishes.size(), knownRegions.size(), local.size(), tiles.held().size(),
                         refreshed, refreshed == 0 ? 0 : refreshSum / refreshed / 1_000_000, refreshMax / 1_000_000,
                         outdatedSince.size());
             }
@@ -450,7 +433,6 @@ public final class StreamClient {
             received = 0;
             sectionsReceived = 0;
             unchangedReceived = 0;
-            tilesReceived = 0;
             regionsChanged = 0;
             outdated = 0;
         }
@@ -462,76 +444,10 @@ public final class StreamClient {
         while ((key = lostSections.poll()) != null) {
             local.remove(key.longValue());
         }
-        while ((key = lostTiles.poll()) != null) {
-            localTiles.remove(key.longValue());
-            tilesAnswered.remove(key.longValue());
-        }
+        tiles.dropLost();
     }
 
-    /**
-     * Asks for the preview tiles within the radius not checked yet this
-     * session: every level of the pyramid (ADR-126), in rings and a far
-     * front as the server builds them ({@link PreviewPyramid#twoFronts},
-     * ADR-127, ADR-139). Levels finer than the coarsest within their own range
-     * only ({@link PreviewPyramid#range}, level 0 at the farthest features'
-     * distance a server may set): the server answers absent for those it
-     * does not build.
-     */
-    private void askTiles(Minecraft mc, long now) {
-        var player = mc.player;
-        if (player == null) {
-            return;
-        }
-        double px = player.getX();
-        double pz = player.getZ();
-        // The server's four steps (ADR-152), by this client's detail.
-        double ring = mc.options.getEffectiveRenderDistance() * 16.0 + PreviewPyramid.NEAR_RING_MARGIN;
-        double detail = io.lakio.farfield.lod.RenderSettings.splitDetail();
-        java.util.List<long[]> candidates = new java.util.ArrayList<>();
-        for (int level = PreviewPyramid.LEVELS - 1; level >= 0; level--) {
-            int tile = PreviewStore.blocks(level);
-            double range = Math.min(radius, PreviewPyramid.range(level,
-                    io.lakio.farfield.core.config.ServerConfig.MAX_FEATURES_DISTANCE, drawDistance()));
-            int x0 = Math.floorDiv((int) Math.floor(px - range), tile);
-            int x1 = Math.floorDiv((int) Math.floor(px + range), tile);
-            int z0 = Math.floorDiv((int) Math.floor(pz - range), tile);
-            int z1 = Math.floorDiv((int) Math.floor(pz + range), tile);
-            for (int tz = z0; tz <= z1; tz++) {
-                for (int tx = x0; tx <= x1; tx++) {
-                    long key = PreviewStore.key(level, tx, tz);
-                    if (tilesAnswered.contains(key) || tilesInFlight.containsKey(key)) {
-                        continue;
-                    }
-                    double dx = Math.max(0, Math.max((double) tx * tile - px, px - ((double) tx + 1) * tile));
-                    double dz = Math.max(0, Math.max((double) tz * tile - pz, pz - ((double) tz + 1) * tile));
-                    double d = dx * dx + dz * dz;
-                    if (d <= range * range) {
-                        double fx = Math.max(Math.abs((double) tx * tile - px), Math.abs(((double) tx + 1) * tile - px));
-                        double fz = Math.max(Math.abs((double) tz * tile - pz), Math.abs(((double) tz + 1) * tile - pz));
-                        int step = PreviewPyramid.step(level, Math.sqrt(d), Math.sqrt(fx * fx + fz * fz), ring, detail);
-                        if (step >= 0) {
-                            candidates.add(new long[]{key, (long) PreviewPyramid.stepOrder(step, Math.sqrt(d))});
-                        }
-                    }
-                }
-            }
-        }
-        candidates.sort((a, b) -> Long.compare(a[1], b[1]));
-        int n = Math.min(candidates.size(), tileWindow.size() - tilesInFlight.size());
-        if (n <= 0) {
-            return;
-        }
-        long[] tiles = new long[n];
-        long[] haves = new long[n];
-        for (int i = 0; i < n; i++) {
-            tiles[i] = candidates.get(i)[0];
-            haves[i] = localTiles.get(tiles[i]);
-            tilesInFlight.put(tiles[i], now);
-        }
-        send(new StreamProtocol.TileFetch(session, tiles, haves).encode());
-    }
-
-    private static void send(byte[] message) {
+    static void send(byte[] message) {
         Services.NETWORK.sendToServer(message);
     }
 
@@ -728,10 +644,7 @@ public final class StreamClient {
         background.clear();
         outdatedSince.clear();
         parts.clear();
-        tilesAnswered.clear();
-        tilesInFlight.clear();
-        tileWindow.reset(StreamProtocol.TileFetch.MAX_TILES);
-        tileParts.clear();
+        tiles.restart();
         generation++;
         Farfield.LOG.info("LOD streaming from the server: {} (session {}, radius {} blocks, {} sections held)",
                 dimension.location(), session, radius, local.size());
@@ -909,74 +822,15 @@ public final class StreamClient {
         return storing.containsKey(key);
     }
 
-    private void tile(StreamProtocol.Tile part) throws IOException {
-        if (part.session() != session) {
-            return;
+    private void tile(StreamProtocol.Tile part) {
+        if (part.session() == session) {
+            tiles.tile(part, mirror, blockKeys, biomeKeys);
         }
-        byte[] file;
-        if (part.parts() == 1) {
-            file = part.data();
-        } else {
-            byte[][] got = tileParts.computeIfAbsent(part.tile(), k -> new byte[part.parts()][]);
-            if (got.length != part.parts()) {
-                tileParts.remove(part.tile());
-                return;
-            }
-            got[part.part()] = part.data();
-            int length = 0;
-            for (byte[] b : got) {
-                if (b == null) {
-                    return;
-                }
-                length += b.length;
-            }
-            tileParts.remove(part.tile());
-            file = new byte[length];
-            int at = 0;
-            for (byte[] b : got) {
-                System.arraycopy(b, 0, file, at, b.length);
-                at += b.length;
-            }
-        }
-        tileLanded(part.tile());
-        tilesAnswered.add(part.tile());
-        localTiles.put(part.tile(), part.version());
-        tilesReceived++;
-        long key = part.tile();
-        LodWorld m = mirror;
-        int[] blocks = blockKeys.map();
-        int[] biomes = biomeKeys.map();
-        byte[] received = file;
-        writer.execute(() -> {
-            try {
-                PreviewTile tile = PreviewStore.decodeFile(received);
-                tile.remapIds(blocks, biomes);
-                m.preview().write(PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key), tile);
-            } catch (IOException | RuntimeException e) {
-                lostTiles.add(key);
-                Farfield.LOG.warn("LOD streaming: could not store level-{} preview tile {} {}",
-                        PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key), e);
-            }
-        });
     }
 
     private void tileAnswer(StreamProtocol.Answer answer) {
-        if (answer.session() != session) {
-            return;
-        }
-        if (answer.type() == StreamProtocol.TILE_CHANGED) {
-            tilesAnswered.remove(answer.key()); // asked again at the next scan
-            return;
-        }
-        tileLanded(answer.key());
-        tilesAnswered.add(answer.key());
-    }
-
-    /** A tile request was answered: no longer in flight, its round trip sizes the tile window. */
-    private void tileLanded(long tile) {
-        if (tilesInFlight.containsKey(tile)) {
-            long now = System.nanoTime();
-            tileWindow.answered(now - tilesInFlight.remove(tile), now);
+        if (answer.session() == session) {
+            tiles.tileAnswer(answer);
         }
     }
 

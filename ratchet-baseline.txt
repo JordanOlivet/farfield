@@ -5,7 +5,7 @@
 1084 core/src/main/java/io/lakio/farfield/core/mesh/BinaryGreedyMesher.java
 1058 core/src/test/java/io/lakio/farfield/core/mesh/BinaryGreedyMesherTest.java
 1039 core/src/jmh/java/io/lakio/farfield/core/bench/StorageBenchmark.java
-1025 common/src/main/java/io/lakio/farfield/client/StreamClient.java
+879 common/src/main/java/io/lakio/farfield/client/StreamClient.java
 872 core/src/main/java/io/lakio/farfield/core/world/LodWorld.java
 869 common/src/main/java/io/lakio/farfield/client/render/iris/IrisLink.java
 810 common/src/main/java/io/lakio/farfield/server/StreamServer.java
