@@ -142,7 +142,7 @@ public final class StreamClient {
     private final FetchWindow window = new FetchWindow(WINDOW_MIN, WINDOW_MAX, WINDOW_MAX / 2,
             WINDOW_SLACK_NANOS);
     private final Long2ObjectOpenHashMap<byte[][]> parts = new Long2ObjectOpenHashMap<>();
-    private final PreviewTileFetches tiles = new PreviewTileFetches(writer);
+    final PreviewTileFetches tiles = new PreviewTileFetches(writer);
     private int generation;
     private long nextStats = System.nanoTime() + STATS_NANOS;
     private long received;

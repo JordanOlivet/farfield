@@ -41,14 +41,14 @@ public final class LodWorldProvider {
 
     /**
      * Whether a preview is built for {@code level}, so that what it does not
-     * show yet is worth waiting for (ADR-207). A server with Farfield does not
-     * say whether it previews this dimension: its first tile does.
+     * show yet is worth waiting for (ADR-207). Never on a server without Farfield.
      */
     public static boolean previewComes(Minecraft mc, ClientLevel level, LodWorld world) {
         if (mc.hasSingleplayerServer()) {
             return LodServer.previewComes(level.dimension());
         }
-        return world != null && StreamSessions.of(world) != null && world.preview().size() > 0;
+        StreamClient stream = StreamSessions.of(world);
+        return stream != null && stream.tiles.previewComes();
     }
 
     /**
