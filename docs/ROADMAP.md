@@ -23,6 +23,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [~] R-22 `NoisePreview` (split by R-18, E.1) and `StreamClient` (879 lines, remains) split below the 600-line threshold, a refactoring with no behavior change
 - [x] R-38 The scripts of the 1.4.0 retests (one client per loader and version on a copy of a world, with another mod's jars, the run dir put back, then the evidence and the captures) as one tested tool in `dev/rehearsal/`: `mod-check.py` (journal 2026-12-23-mod-check-tool)
 - [x] R-51 Banners drawn in the LODs, and by the game up to where the LODs start, a player's report (ADR-205, journal 2027-01-01-banners)
+- [~] R-53 The flags of Supplementaries drawn in the LODs: their block does not extend the game's banner, so R-51 leaves them out (journal 2027-01-01-banners)
 - [ ] R-52 The LODs of the place left stay drawn after a teleport within the area already shown: the view starts again from a disc around the player and the place left waits for it, a player's report, not reproduced yet
 
 ## Not scheduled
@@ -41,7 +42,6 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-48 Nether Overworld's author told of its two crashes, both in its own fog code: its Forge 1.20.1 jar is not remapped and crashes without Farfield (#37), and on 1.21.11 it takes the fog's color for the fog's data on entering the Nether; then #37 answered with the run without Farfield (journal 2026-12-19-release-1.4.0, R-29.5)
 - [ ] R-49 The error `LOD maintenance ... failed` as a world closes: `LodWorld.buildAll` gives work to threads already shutting down (seen once, journal 2026-12-31-lod-renderer-split)
 - [ ] R-50 With Sodium and no shader pack, the game's frozen sea is darker than the LODs', with a stepped edge where they meet (journal 2026-12-31-lod-renderer-split)
-- [ ] R-53 The flags of Supplementaries drawn in the LODs: their block does not extend the game's banner, so R-51 leaves them out (journal 2027-01-01-banners)
 
 ## Dropped
 
