@@ -163,7 +163,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [150](150-a-section-stands-in-for-its-children-at-most-two-levels.md) | A section stands in for its children at most two levels coarser | 2026-11-14 | active |
 | [151](151-the-near-ring-of-the-preview-first.md) | The near ring of the preview first | 2026-11-14 | active, amended by 152 |
 | [152](152-the-preview-in-four-steps.md) | The preview in four steps; holes meshed before drawn sections | 2026-11-14 | active, amended by 155 |
-| [153](153-the-view-revealed-as-one-disc-after-a-join-or-a-teleport.md) | The view revealed as one disc after a join or a teleport | 2026-11-14 | active, amended by 155, 164 |
+| [153](153-the-view-revealed-as-one-disc-after-a-join-or-a-teleport.md) | The view revealed as one disc after a join or a teleport | 2026-11-14 | active, amended by 155, 164, 207 |
 | [154](154-a-real-sections-new-mesh-never-waits.md) | A real section's new mesh never waits; the disc stops at chunks left empty | 2026-11-14 | active |
 | [155](155-one-order-for-the-meshes.md) | One order for the meshes: refinement follows coverage at a ratio | 2026-11-14 | active |
 | [156](156-real-sections-rest-before-a-new-mesh.md) | Real sections rest before a new mesh; sections not drawn are ordered where they show | 2026-11-14 | active |
@@ -216,3 +216,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [203](203-dead-code-fails-the-check.md) | Dead code fails the check | 2026-12-31 | active |
 | [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active, amended by 206 |
 | [206](206-the-flags-of-supplementaries-drawn-as-their-cloth.md) | The flags of Supplementaries drawn as their cloth | 2027-01-01 | active |
+| [207](207-the-disc-waits-for-a-preview-only-where-one-comes.md) | The disc waits for a preview only where one comes | 2027-01-01 | active |

@@ -1,6 +1,7 @@
 package io.lakio.farfield.client.render;
 
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.client.LodWorldProvider;
 import io.lakio.farfield.client.StreamClient;
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
@@ -258,7 +259,9 @@ final class SelectionThread {
         selector.setDrawnByGame(compiled.gameDrawsAllSnapshot(cam, gameDistance));
         previewLayer.setHoleFloor(holeFloor);
         selector.setPendingHoles(disc.revealing());
-        previewLayer.setPendingHoles(disc.revealing());
+        // Where no preview ever comes, the disc would wait for it a whole minute (ADR-207).
+        previewLayer.setPendingHoles(disc.revealing()
+                && LodWorldProvider.previewComes(Minecraft.getInstance(), level, worldAt));
         var border = level.getWorldBorder();
         previewLayer.setBorder(border.getMinX(), border.getMaxX(), border.getMinZ(), border.getMaxZ());
         previewJob = previewSelector.submit(() -> {

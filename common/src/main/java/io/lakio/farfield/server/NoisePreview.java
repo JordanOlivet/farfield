@@ -156,6 +156,12 @@ final class NoisePreview {
         }
     }
 
+    /** Whether a dimension was looked at and gets no preview. Any thread. */
+    boolean refused(ResourceKey<Level> dimension) {
+        Optional<PreviewDimension> known = dimensions.get(dimension);
+        return known != null && known.isEmpty();
+    }
+
     /** The preview of a dimension for a spike, opened when it was not; null when it gets none. */
     PreviewDimension opened(ServerLevel level, LodWorld lods) {
         return dimensions.computeIfAbsent(level.dimension(), k -> PreviewDimension.open(level, lods)).orElse(null);
