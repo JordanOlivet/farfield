@@ -1,7 +1,7 @@
 package io.lakio.farfield.core.mesh;
 
 /**
- * The cloth of a banner as one {@link ShapeBoxes box} (ADR-205). The game
+ * The cloth of a banner as {@link ShapeBoxes boxes} (ADR-205). The game
  * draws banners with a renderer of their own, so neither their model nor
  * their outline shape gives it: the numbers are those of the game's banner
  * model at its two thirds scale, rounded to sixteenths. The pole and the bar
@@ -13,6 +13,13 @@ public final class BannerBoxes {
     /** The cloth's sides across its face. */
     private static final int LEFT = 1;
     private static final int RIGHT = 15;
+    /** The height of a standing cloth. */
+    private static final int BOTTOM = 3;
+    private static final int TOP = 29;
+    /** A cloth along a diagonal: this many boxes of this width, corner to corner from this side. */
+    private static final int STEPS = 5;
+    private static final int STEP = 2;
+    private static final int FIRST_STEP = 3;
 
     private BannerBoxes() {
     }
@@ -21,17 +28,32 @@ public final class BannerBoxes {
      * A standing banner's cloth, which rises into the block above.
      *
      * @param rotation the block's rotation in sixteenths of a turn, 0 facing
-     *                 south, then west; boxes follow the axes, so a rotation
-     *                 in between takes the nearest side
+     *                 south, then west; the boxes stand on the nearest of
+     *                 the four sides and the two diagonals
      */
-    public static int standing(int rotation) {
+    public static int[] standing(int rotation) {
+        if ((rotation & 3) == 2) {
+            // On one side, a cloth half way between two would be seen edge-on from the other.
+            return diagonal((rotation & 4) == 0);
+        }
         int direction = switch ((rotation + 2) >> 2 & 3) {
             case 0 -> Quad.POS_Z;
             case 1 -> Quad.NEG_X;
             case 2 -> Quad.NEG_Z;
             default -> Quad.POS_X;
         };
-        return cloth(direction, 9, 3, 29);
+        return new int[] {cloth(direction, 9, BOTTOM, TOP)};
+    }
+
+    /** @param rising whether Z grows with X along the cloth (facing south-west or north-east) */
+    private static int[] diagonal(boolean rising) {
+        int[] boxes = new int[STEPS];
+        for (int i = 0; i < STEPS; i++) {
+            int x = FIRST_STEP + i * STEP;
+            int z = FIRST_STEP + (rising ? i : STEPS - 1 - i) * STEP;
+            boxes[i] = ShapeBoxes.pack(x, BOTTOM, z, x + STEP, TOP, z + STEP);
+        }
+        return boxes;
     }
 
     /**

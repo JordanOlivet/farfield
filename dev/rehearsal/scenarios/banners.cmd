@@ -2,8 +2,10 @@
 # the game draws them, then from 70 blocks as LODs, from the front, the back and the side.
 #   uv run dev/rehearsal/mod-check.py run dev/rehearsal/scenarios/banners.cmd <loader>:<mc>... \
 #       --option renderDistance:2 --option fov:-1.0
+# With renderDistance:12 and another --out, the game draws them from the same 70 blocks: past the 64
+# where it stops by itself.
 # From the left in 1 and 2: a fence, standing banners facing south, west, north, east and between
-# south and west, two wall banners, then a pillar with one on its west and one on its east side.
+# south and west, one between west and north a little in front, two wall banners, then a pillar with one on its west and one on its east side.
 command gamemode spectator
 command time set noon
 command weather clear
@@ -16,6 +18,7 @@ command setblock 45 150 0 minecraft:blue_banner[rotation=4]
 command setblock 48 150 0 minecraft:yellow_banner[rotation=8]
 command setblock 51 150 0 minecraft:lime_banner[rotation=12]
 command setblock 54 150 0 minecraft:white_banner[rotation=2]
+command setblock 56 150 2 minecraft:black_banner[rotation=6]
 command fill 57 150 -1 61 153 -1 minecraft:stone_bricks
 command setblock 58 152 0 minecraft:magenta_wall_banner[facing=south]
 command setblock 60 152 0 minecraft:orange_wall_banner[facing=south]
