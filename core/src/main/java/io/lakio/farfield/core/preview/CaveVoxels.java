@@ -21,8 +21,9 @@ import io.lakio.farfield.core.lod.LodSection;
  * for the real ground on the surface: a cave has no single height to hide
  * behind, and the faces on a section's border are drawn all the same.
  *
- * <p>No sky light. The fluid lights the free blocks straight above it, one
- * level less a block, as lava does; what it throws sideways is left out.
+ * <p>No sky light. A fluid that gives light, lava, lights the free blocks
+ * straight above it, one level less a block; what it throws sideways is left
+ * out.
  */
 public final class CaveVoxels {
 
@@ -37,7 +38,6 @@ public final class CaveVoxels {
     private static final int ABOVE = PreviewTile.FILLER_DEPTH + 1;
     /** Rows of a column: one under the section, its own, those above. */
     private static final int ROWS = 1 + S + ABOVE;
-    private static final int LAVA_LIGHT = 15;
 
     private final int level;
     private final int s;
@@ -281,11 +281,12 @@ public final class CaveVoxels {
      * less a block above it, up to the first rock.
      */
     private void light(LodSection section, int i, int k, int sea, int onlyY) {
-        if (oy >= sea + LAVA_LIGHT || solidAt(rowsOf, columns[0], sea - 1)) {
+        int light = rowsOf.fluidLight;
+        if (light == 0 || oy >= sea + light || solidAt(rowsOf, columns[0], sea - 1)) {
             return;
         }
         int lit = sea; // the first block the light does not reach
-        while (lit < sea + LAVA_LIGHT - 1 && !(lit < rowsOf.top() && solidAt(rowsOf, columns[0], lit))) {
+        while (lit < sea + light - 1 && !(lit < rowsOf.top() && solidAt(rowsOf, columns[0], lit))) {
             lit++;
         }
         for (int vy = 0; vy < S; vy++) {
@@ -294,7 +295,7 @@ public final class CaveVoxels {
                 break;
             }
             if (!solid[vy + 1] && inside[vy + 1] && (onlyY < 0 || vy == onlyY)) {
-                section.blockLight().set(i, vy, k, LAVA_LIGHT - Math.max(0, bottom - (sea - 1)));
+                section.blockLight().set(i, vy, k, light - Math.max(0, bottom - (sea - 1)));
             }
         }
     }

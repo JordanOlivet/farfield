@@ -15,6 +15,8 @@ public final class PreviewSource {
 
     /** The noise router: no file, as in every folder made before sources were recorded. */
     public static final String NOISE = "noise";
+    /** The noise router of a dimension under a ceiling, whose tiles hold its caves (ADR-204). */
+    public static final String CAVES = "caves";
     /** No preview is built: the generator does not tell its ground, or too slowly. */
     static final String NONE = "none";
     static final String FILE = "terrain-source.txt";

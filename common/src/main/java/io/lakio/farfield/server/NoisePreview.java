@@ -413,7 +413,7 @@ final class NoisePreview {
                         d.range);
             }
             d.reportedDone = false;
-        } else if (d.left == 0 && !d.reportedDone) {
+        } else if (d.left == 0 && d.range > 0 && !d.reportedDone) {
             if (RenderSettings.performanceLogs()) {
                 Farfield.LOG.info("Noise preview of {}: every tile within {} blocks is built",
                         d.key.location(), d.range);

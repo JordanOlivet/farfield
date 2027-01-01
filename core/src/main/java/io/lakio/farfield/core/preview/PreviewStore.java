@@ -29,7 +29,7 @@ import java.util.function.LongConsumer;
 public final class PreviewStore {
 
     private static final int CACHED_TILES = 64;
-    /** Coarse tiles kept decoded: the far sections read them as stored (E.3b), about 20 a level to 32,768 blocks. */
+    /** Tiles kept decoded as stored: caves of every level, and coarse tiles, which the far sections read so (E.3b), about 20 a level to 32,768 blocks. */
     private static final int CACHED_COARSE = 64;
 
     private final Path dir;
@@ -42,11 +42,12 @@ public final class PreviewStore {
     private volatile int levels;
     /** {@link #seaLevel}. */
     private volatile int sea = Integer.MIN_VALUE;
+    private volatile boolean caves;
     /** Counts writes: a view made across one is not cached. */
     private final AtomicLong writes = new AtomicLong();
     /** Views by level-0 key. */
     private final Map<Long, PreviewTile> cache = lru(CACHED_TILES);
-    /** Stored coarse tiles by key. */
+    /** Tiles as stored, by key ({@link #CACHED_COARSE}). */
     private final Map<Long, PreviewTile> coarse = lru(CACHED_COARSE);
     private final List<LongConsumer> listeners = new CopyOnWriteArrayList<>();
     private final List<LongConsumer> tileListeners = new CopyOnWriteArrayList<>();
@@ -73,6 +74,7 @@ public final class PreviewStore {
             PreviewTile.Summary summary = tile.summary();
             summaries.put(SpreadKeys.spread(key), summary);
             levels |= 1 << level(key);
+            caves |= summary.caves() != null;
             sea = Math.max(sea, summary.sea()); // a client may hold tiles from before the sea's height was read (ADR-201)
         });
     }
@@ -119,6 +121,7 @@ public final class PreviewStore {
         List<Long> stored = List.copyOf(summaries.keySet());
         summaries.clear();
         levels = 0;
+        caves = false;
         sea = Integer.MIN_VALUE;
         writes.incrementAndGet(); // a tile read before this is not cached after the lines below
         viewSummaries.clear();
@@ -134,10 +137,15 @@ public final class PreviewStore {
 
     /**
      * The first free block above the dimension's sea as its tiles hold it, the last written first;
-     * {@code Integer.MIN_VALUE} while no tile with a sea is stored.
+     * {@code Integer.MIN_VALUE} before the first tile with a sea.
      */
     public int seaLevel() {
         return sea;
+    }
+
+    /** Whether the dimension's tiles hold caves, not heights (ADR-204). */
+    public boolean holdsCaves() {
+        return caves;
     }
 
     /** Tiles stored, every level. */
@@ -191,6 +199,9 @@ public final class PreviewStore {
         }
         if (s != null && writes.get() == before) {
             viewSummaries.put(SpreadKeys.spread(view), s);
+            if (writes.get() != before) {
+                viewSummaries.remove(SpreadKeys.spread(view)); // written or removed in between
+            }
         }
         return s;
     }
@@ -222,7 +233,7 @@ public final class PreviewStore {
                 : stored.expand(tileX - (tileX(source) << level), tileZ - (tileZ(source) << level));
     }
 
-    /** The level-0 view there, each quarter from the finest tile with it built, or null. */
+    /** The level-0 view there, each quarter from the finest tile with it built, or null; of heights only. */
     public PreviewTile read(int tileX, int tileZ) throws IOException {
         long view = key(tileX, tileZ);
         synchronized (cache) {
@@ -266,8 +277,8 @@ public final class PreviewStore {
                 }
             }
         }
-        if (t != null && writes.get() == before) {
-            synchronized (cache) {
+        synchronized (cache) {
+            if (t != null && writes.get() == before) {
                 cache.put(SpreadKeys.spread(view), t);
             }
         }
@@ -300,12 +311,6 @@ public final class PreviewStore {
         return summaries.get(SpreadKeys.spread(key));
     }
 
-    /** Whether the tile of a key holds caves: read as stored at every level ({@link CaveVoxels}), so kept decoded. */
-    private boolean caves(long key) {
-        PreviewTile.Summary s = summaries.get(SpreadKeys.spread(key));
-        return s != null && s.caves() != null;
-    }
-
     /** A stored tile by its key, as written, or null. */
     public PreviewTile read(long key) throws IOException {
         return read(level(key), tileX(key), tileZ(key));
@@ -317,7 +322,7 @@ public final class PreviewStore {
         if (!summaries.containsKey(SpreadKeys.spread(key))) {
             return null;
         }
-        return level == 0 && !caves(key) ? PreviewTileFile.load(file(key)) : coarse(key);
+        return level == 0 && !caves ? PreviewTileFile.load(file(key)) : coarse(key);
     }
 
     /** Per quarter of level-0 place (tileX, tileZ), the key of the finest tile with it built; null when one has none. */
@@ -410,11 +415,10 @@ public final class PreviewStore {
             sea = summary.sea();
         }
         levels |= 1 << level;
+        caves |= summary.caves() != null;
         long[] places = placesUnder(level, tileX, tileZ);
+        forgetViews(places);
         synchronized (cache) {
-            for (long place : places) {
-                cache.remove(SpreadKeys.spread(place));
-            }
             if (level == 0 && (stored.quarters() & 0xF) == 0xF) {
                 cache.put(SpreadKeys.spread(key), stored.hasCanopy() ? stored.expand(0, 0) : stored);
             }
@@ -424,56 +428,61 @@ public final class PreviewStore {
                 coarse.put(SpreadKeys.spread(key), stored);
             }
         }
-        for (long place : places) {
-            viewSummaries.remove(SpreadKeys.spread(place));
-        }
         writes.incrementAndGet();
-        for (LongConsumer l : tileListeners) {
-            l.accept(key);
-        }
+        tileListeners.forEach(l -> l.accept(key));
         for (long place : places) {
-            int x = tileX(place);
-            int z = tileZ(place);
-            boolean heard = false;
-            for (int q = 0; q < 4 && !heard; q++) {
-                heard = (changed >> TilePlaces.quarterIn(level, x, z, q) & 1) != 0 && source(x, z, q) == key
-                        && sources(x, z) != null;
-            }
-            if (heard) {
-                for (LongConsumer l : listeners) {
-                    l.accept(place);
-                }
+            if (shows(key, place, changed)) {
+                listeners.forEach(l -> l.accept(place));
             }
         }
     }
 
-    /**
-     * Forgets a tile and deletes its file, then tells the listeners as a
-     * write does: the places it showed take a coarser tile, or none.
-     *
-     * @return whether it was stored
-     */
-    public boolean remove(int level, int tileX, int tileZ) throws IOException {
-        long key = key(level, tileX, tileZ);
-        if (summaries.remove(SpreadKeys.spread(key)) == null) {
-            return false;
-        }
-        long[] places = placesUnder(level, tileX, tileZ);
-        writes.incrementAndGet(); // a tile read before this is not cached after the lines below
+    private void forgetViews(long[] places) {
         synchronized (cache) {
             for (long place : places) {
                 cache.remove(SpreadKeys.spread(place));
             }
         }
-        synchronized (coarse) {
-            coarse.remove(SpreadKeys.spread(key));
-        }
         for (long place : places) {
             viewSummaries.remove(SpreadKeys.spread(place));
         }
+    }
+
+    /** Whether a level-0 place has a view that reads a quarter of {@code changed} (bit q) from the tile of a key. */
+    private boolean shows(long key, long place, int changed) {
+        int x = tileX(place);
+        int z = tileZ(place);
+        for (int q = 0; q < 4; q++) {
+            if ((changed >> TilePlaces.quarterIn(level(key), x, z, q) & 1) != 0 && source(x, z, q) == key) {
+                return sources(x, z) != null;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Forgets a tile and deletes its file, then tells the tile listeners,
+     * and the view listeners of the places it showed in: they take a coarser
+     * tile, or none.
+     *
+     * @return whether it was stored
+     */
+    public boolean remove(int level, int tileX, int tileZ) throws IOException {
+        long key = key(level, tileX, tileZ);
+        if (!summaries.containsKey(SpreadKeys.spread(key))) {
+            return false;
+        }
+        long[] places = placesUnder(level, tileX, tileZ);
+        long[] shown = java.util.Arrays.stream(places).filter(place -> shows(key, place, 0xF)).toArray();
+        summaries.remove(SpreadKeys.spread(key));
+        writes.incrementAndGet(); // a tile read before this is not cached after the lines below
+        forgetViews(places);
+        synchronized (coarse) {
+            coarse.remove(SpreadKeys.spread(key));
+        }
         Files.deleteIfExists(file(key));
         tileListeners.forEach(l -> l.accept(key));
-        for (long place : places) {
+        for (long place : shown) {
             listeners.forEach(l -> l.accept(place));
         }
         return true;
@@ -489,9 +498,6 @@ public final class PreviewStore {
 
     /** The level-0 places of a tile a write tells about: all of them up to {@link #WALK_LEVEL}, else those read. */
     private long[] placesUnder(int level, int tileX, int tileZ) {
-        int scale = 1 << level;
-        int x0 = tileX << level;
-        int z0 = tileZ << level;
         if (level <= WALK_LEVEL) {
             return TilePlaces.under(level, tileX, tileZ);
         }
@@ -504,11 +510,7 @@ public final class PreviewStore {
                 read.add(SpreadKeys.unspread(spread));
             }
         }
-        return read.stream().filter(place -> {
-            int x = tileX(place);
-            int z = tileZ(place);
-            return x >= x0 && x < x0 + scale && z >= z0 && z < z0 + scale;
-        }).mapToLong(Long::longValue).toArray();
+        return TilePlaces.under(level, tileX, tileZ, read);
     }
 
     /** A stored tile decoded from its file, never shared with the caches: a builder adds a quarter to it. */
@@ -573,7 +575,7 @@ public final class PreviewStore {
         listeners.remove(onViewChanged);
     }
 
-    /** Hears every tile written, by its key ({@link #key(int, int, int)}). */
+    /** Hears every tile written or removed, by its key ({@link #key(int, int, int)}). */
     public void addTileListener(LongConsumer onTileWritten) {
         tileListeners.add(onTileWritten);
     }

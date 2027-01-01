@@ -19,8 +19,11 @@ class CaveIndexTest {
     private static final int AIR = 0;
     private static final int ROCK = 1;
     private static final int LAVA = 2;
+    private static final int FENCE = 3;
+    private static final int SLAB = 4;
     private static final MaterialClassifier CLASSES = m -> m == ROCK ? MaterialClassifier.OPAQUE
-            : m == LAVA ? MaterialClassifier.TRANSLUCENT : MaterialClassifier.AIR;
+            : m == LAVA ? MaterialClassifier.TRANSLUCENT : m == FENCE ? MaterialClassifier.SHAPED
+            : m == SLAB ? MaterialClassifier.PARTIAL : MaterialClassifier.AIR;
     /** The middle of the block of rock of {@link #rock}. */
     private static final long MIDDLE = key(5, 1, 5);
 
@@ -99,6 +102,14 @@ class CaveIndexTest {
         dig(MIDDLE, 0, 9, 9, LAVA);
         assertFalse(hidden().contains(MIDDLE));
         assertFalse(hidden().contains(key(4, 1, 5)));
+    }
+
+    @Test
+    void theRockBehindAFenceOrASlabIsSent() throws IOException {
+        for (int block : new int[]{FENCE, SLAB}) {
+            dig(MIDDLE, 0, 9, 9, block);
+            assertFalse(hidden().contains(key(4, 1, 5)));
+        }
     }
 
     @Test

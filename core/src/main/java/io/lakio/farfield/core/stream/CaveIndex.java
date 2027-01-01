@@ -17,6 +17,9 @@ import java.util.function.LongToIntFunction;
  * (ADR-204): {@link SurfaceIndex} looks down from the sky, and under a
  * ceiling everything is below the first ground it meets.
  *
+ * <p>Solid is a full opaque block: stairs, fences or slabs hide no face beside
+ * them, and the rock behind them shows.
+ *
  * <p>A section is hidden when it is solid throughout and each of its six
  * neighbors is solid in the layer that touches it: the wall of a cave beside
  * a solid section is that section's own face, so it must be sent. A neighbor
@@ -43,7 +46,8 @@ public final class CaveIndex {
         boolean anySolid = false;
         boolean anyOpen = false;
         for (int i = 0; i < solid.length; i++) {
-            solid[i] = SurfaceIndex.solid(classes, seeThrough, section.paletteEntry(i));
+            int material = section.paletteEntry(i);
+            solid[i] = classes.classOf(material) == MaterialClassifier.OPAQUE && !seeThrough.test(material);
             anySolid |= solid[i];
             anyOpen |= !solid[i];
         }

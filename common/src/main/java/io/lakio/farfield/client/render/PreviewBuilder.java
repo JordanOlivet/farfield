@@ -87,16 +87,8 @@ final class PreviewBuilder {
     }
 
     /** The finest tile level a section of a draw level reads: any near by, as coarse as its voxels far away. */
-    private static int finest(int level) {
+    static int finest(int level) {
         return level > PreviewLayer.TILE_LEVEL ? level - 2 : 0;
-    }
-
-    /** Whether the tile at a section's corner holds caves (ADR-204): then every tile of its dimension does. */
-    private static boolean holdsCaves(PreviewStore store, int level, long key) {
-        int size = LodSection.SIZE << level;
-        long source = store.coarseSource(finest(level), LodKey.x(key) * size, LodKey.z(key) * size);
-        PreviewTile.Summary summary = source < 0 ? null : store.summary(source);
-        return summary != null && summary.caves() != null;
     }
 
     /** A section of caves, each quarter of a tile under it looked up once. */
@@ -132,7 +124,7 @@ final class PreviewBuilder {
     private LodSection build(LodWorld w, long key, int layerAxis, int layerIndex) throws IOException {
         PreviewStore store = w.preview();
         int level = PreviewLayer.drawLevel(key);
-        if (holdsCaves(store, level, key)) {
+        if (store.holdsCaves()) {
             return buildCaves(w, key, layerAxis, layerIndex);
         }
         if (level > PreviewLayer.TILE_LEVEL) {

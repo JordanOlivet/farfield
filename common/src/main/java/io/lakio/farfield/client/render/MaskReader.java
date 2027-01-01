@@ -192,7 +192,8 @@ final class MaskReader {
 
     /** The caves of a preview tile, null for one of heights or none. */
     private static CaveSlices caves(LodWorld w, long tile) {
-        PreviewTile.Summary summary = w.preview().summary(PreviewStore.tileX(tile), PreviewStore.tileZ(tile));
+        PreviewTile.Summary summary = !w.preview().holdsCaves() ? null
+                : w.preview().summary(PreviewStore.tileX(tile), PreviewStore.tileZ(tile));
         return summary == null ? null : summary.caves();
     }
 

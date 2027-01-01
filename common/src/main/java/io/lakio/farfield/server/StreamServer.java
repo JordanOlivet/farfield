@@ -501,12 +501,12 @@ public final class StreamServer {
 
     /**
      * The blocks a player's client draws to, by its hint (E.3b), at most the
-     * streaming radius; {@link #NO_HINT} before one, and without Farfield.
+     * streaming radius; {@link #NO_HINT} before one in this dimension, and without Farfield.
      */
     public static int drawnDistance(ServerPlayer sp) {
         StreamServer s = instance;
         Player p = s == null ? null : s.players.get(sp.getUUID());
-        return p == null ? NO_HINT : Math.min(p.distance, settings.radiusBlocks());
+        return p == null || p.dimension != sp.level().dimension() ? NO_HINT : Math.min(p.distance, settings.radiusBlocks());
     }
 
     /**

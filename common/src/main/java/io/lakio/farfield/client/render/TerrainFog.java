@@ -333,9 +333,9 @@ public final class TerrainFog {
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
         boolean open = !fluid && !effect;
         // The dimension's own fog distance, as the game reads it before any mod.
-        boolean thick = open
-                && camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
+        boolean thickDimension = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick)
                 < FogHandOff.THICK_AMBIENCE_END;
+        boolean thick = open && thickDimension;
         // A mod shortened the ambience fog: by the edge of the game's terrain or of the distance the setup was
         // given it is the edge's fog, closer its own thick air.
         boolean modThick = open && !thick && FogHandOff.isModThickAmbience(end, farPlane,
@@ -358,7 +358,7 @@ public final class TerrainFog {
         leftAmbienceStart = data.environmentalStart;
         leftAmbienceEnd = data.environmentalEnd;
         metThick = thick;
-        LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thick);
+        LodRenderer.setFogState(pushOut, fluid || effect || modThick || (thick && !pushOut), thickDimension);
         GameFog.set(data.environmentalStart, data.environmentalEnd, color.x(), color.y(), color.z(), color.w());
         log(false, false, false, pushOut, modThick, thick, fluid, effect, false, start, end, farPlane,
                 data.environmentalStart, data.environmentalEnd);
