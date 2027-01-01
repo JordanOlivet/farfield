@@ -78,7 +78,7 @@ final class PreviewTileQuarters {
             int z = PreviewTile.lightZ(word);
             return x >= mx0 && x < mx1 && z >= mz0 && z < mz1;
         };
-        PreviewTile.Ints kept = new PreviewTile.Ints();
+        Ints kept = new Ints();
         for (int i = 0; i < to.lights.length; i += 2) {
             if (!inside.test(to.lights[i])) {
                 kept.add(to.lights[i]);
@@ -150,5 +150,57 @@ final class PreviewTileQuarters {
             }
         }
         return n == 0 ? null : java.util.Arrays.copyOf(out, n);
+    }
+
+    /** The summary of a level-0 view, quarter q from {@code parts[q]}, cut from the tile of key {@code sources[q]}. */
+    static PreviewTile.Summary summary(PreviewTile.Summary[] parts, long[] sources) {
+        short[] min = new short[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
+        short[] max = new short[min.length];
+        int sea = Integer.MIN_VALUE;
+        int half = PreviewTile.CHUNKS / 2;
+        for (int q = 0; q < 4; q++) {
+            PreviewTile.Summary part = parts[q];
+            sea = PreviewStore.level(sources[q]) == 0 || sea == Integer.MIN_VALUE ? Math.max(sea, part.sea()) : sea;
+            for (int cz = (q >> 1) * half; cz < (q >> 1) * half + half; cz++) {
+                for (int cx = (q & 1) * half; cx < (q & 1) * half + half; cx++) {
+                    min[cz * PreviewTile.CHUNKS + cx] = part.chunkMin()[cz * PreviewTile.CHUNKS + cx];
+                    max[cz * PreviewTile.CHUNKS + cx] = part.chunkMax()[cz * PreviewTile.CHUNKS + cx];
+                }
+            }
+        }
+        return new PreviewTile.Summary(min, max, sea, PreviewTile.ALL_QUARTERS);
+    }
+
+    /** The feature runs of two quarters over one column: every voxel of both, the material of {@code runs} where both have one. */
+    static int[] mergedRuns(int[] old, int[] runs) {
+        java.util.TreeMap<Integer, Integer> voxels = new java.util.TreeMap<>();
+        for (int[] list : new int[][]{old, runs}) {
+            for (int r = 0; r < list.length; r += 2) {
+                int y = list[r] >> 8;
+                for (int v = 0; v < (list[r] & 0xFF); v++) {
+                    voxels.put(y + v, list[r + 1]);
+                }
+            }
+        }
+        Ints out = new Ints();
+        int runY = 0;
+        int length = 0;
+        int material = -1;
+        for (var e : voxels.entrySet()) {
+            if (length > 0 && e.getKey() == runY + length && e.getValue() == material && length < 255) {
+                length++;
+                continue;
+            }
+            if (length > 0) {
+                out.add(PreviewTile.featureRun(runY, length));
+                out.add(material);
+            }
+            runY = e.getKey();
+            length = 1;
+            material = e.getValue();
+        }
+        out.add(PreviewTile.featureRun(runY, length));
+        out.add(material);
+        return out.toIntArray();
     }
 }

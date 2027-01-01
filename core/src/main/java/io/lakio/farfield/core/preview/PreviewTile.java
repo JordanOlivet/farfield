@@ -474,41 +474,10 @@ public final class PreviewTile {
      * the new run's material where both have one.
      */
     public void mergeFeatureColumn(int fx, int fz, int[] runs) {
-        int c = fz * FEATURE_SIDE + fx;
-        int[] old = features[c];
-        if (old == null || runs == null || runs.length == 0) {
-            setFeatureColumn(fx, fz, runs == null || runs.length == 0 ? old : runs);
-            return;
+        int[] old = features[fz * FEATURE_SIDE + fx];
+        if (runs != null && runs.length > 0) {
+            setFeatureColumn(fx, fz, old == null ? runs : PreviewTileQuarters.mergedRuns(old, runs));
         }
-        java.util.TreeMap<Integer, Integer> voxels = new java.util.TreeMap<>();
-        for (int[] list : new int[][]{old, runs}) {
-            for (int r = 0; r < list.length; r += 2) {
-                int y = list[r] >> 8;
-                for (int v = 0; v < (list[r] & 0xFF); v++) {
-                    voxels.put(y + v, list[r + 1]);
-                }
-            }
-        }
-        Ints out = new Ints();
-        int runY = 0;
-        int length = 0;
-        int material = -1;
-        for (var e : voxels.entrySet()) {
-            if (length > 0 && e.getKey() == runY + length && e.getValue() == material && length < 255) {
-                length++;
-                continue;
-            }
-            if (length > 0) {
-                out.add(featureRun(runY, length));
-                out.add(material);
-            }
-            runY = e.getKey();
-            length = 1;
-            material = e.getValue();
-        }
-        out.add(featureRun(runY, length));
-        out.add(material);
-        features[c] = out.toIntArray();
     }
 
     /** Adds light sources ({@link #setLights} pairs); a place already there keeps the brighter. */
@@ -527,33 +496,6 @@ public final class PreviewTile {
             out[n++] = (int) (long) e.getKey();
         }
         lights = out;
-    }
-
-    /** A growable list of ints. */
-    static final class Ints {
-        private int[] data = new int[16];
-        private int size;
-
-        void add(int v) {
-            if (size == data.length) {
-                data = java.util.Arrays.copyOf(data, size * 2);
-            }
-            data[size++] = v;
-        }
-
-        void addAll(int[] from, int at, int n) {
-            for (int i = 0; i < n; i++) {
-                add(from[at + i]);
-            }
-        }
-
-        void clear() {
-            size = 0;
-        }
-
-        int[] toIntArray() {
-            return java.util.Arrays.copyOf(data, size);
-        }
     }
 
     /** Adds dug columns ({@link #setPits} entries); a column already there takes the new entry. */
