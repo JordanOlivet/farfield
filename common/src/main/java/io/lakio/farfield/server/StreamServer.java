@@ -7,8 +7,6 @@ import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.anvil.KeyRegistry;
 import io.lakio.farfield.core.config.ServerConfig;
 import io.lakio.farfield.core.lod.LodSection;
-import io.lakio.farfield.core.preview.PreviewStore;
-import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.storage.SectionStore;
 import io.lakio.farfield.core.stream.Bandwidth;
 import io.lakio.farfield.core.stream.RegionChanges;
@@ -86,9 +84,7 @@ public final class StreamServer {
     private final AtomicLong unchanged = new AtomicLong();
     private final AtomicLong indexes = new AtomicLong();
     private final AtomicLong hiddenSent = new AtomicLong();
-    private final AtomicLong tilesSent = new AtomicLong();
-    /** Worlds whose preview store tells this server about new tiles. */
-    private final Map<LodWorld, Boolean> tileListeners = new ConcurrentHashMap<>();
+    private final PreviewTileSends tiles;
     /** Regions written per world since their last notice, and the listener feeding them. */
     private final Map<LodWorld, RegionChanges> changes = new ConcurrentHashMap<>();
     private final Map<LodWorld, java.util.function.LongConsumer> sectionListeners = new ConcurrentHashMap<>();
@@ -109,7 +105,7 @@ public final class StreamServer {
     private long bytes;
 
     /** One player's streaming: its current session (one dimension) and its queue of messages. */
-    private final class Player {
+    final class Player {
         final ServerPlayer player;
         final Bandwidth budget;
         final ConcurrentLinkedQueue<byte[]> out = new ConcurrentLinkedQueue<>();
@@ -150,6 +146,7 @@ public final class StreamServer {
             t.setPriority(Thread.MIN_PRIORITY);
             return t;
         });
+        this.tiles = new PreviewTileSends(config, readers, players);
         this.shared = new Bandwidth(config.totalKBps() * 1024L, System.nanoTime());
         this.nextStats = System.nanoTime() + STATS_NANOS;
         this.nextNotice = System.nanoTime() + NOTICE_NANOS;
@@ -280,12 +277,7 @@ public final class StreamServer {
             w.addListener(listener);
             return c;
         });
-        if (config.preview()) {
-            tileListeners.computeIfAbsent(world, w -> {
-                w.preview().addTileListener(tile -> tileWritten(w, tile));
-                return Boolean.TRUE;
-            });
-        }
+        tiles.listen(world);
         Farfield.LOG.info("LOD streaming to {}: {} (session {}, {} store)", Mc.playerName(sp),
                 dimension.location(), session, hello.epoch() == epoch ? "same" : "new");
     }
@@ -295,7 +287,7 @@ public final class StreamServer {
     }
 
     /** Queues the keys the client lacks; under the player's lock. */
-    private void sendKeys(Player p, int session) {
+    static void sendKeys(Player p, int session) {
         p.blockStatesSent = queueKeys(p, session, StreamProtocol.BLOCK_STATES, p.world.blockStates(), p.blockStatesSent);
         p.biomesSent = queueKeys(p, session, StreamProtocol.BIOMES, p.world.biomes(), p.biomesSent);
     }
@@ -427,72 +419,9 @@ public final class StreamServer {
 
     private void tileFetch(ServerPlayer sp, StreamProtocol.TileFetch fetch) {
         Player p = current(sp, fetch.session());
-        if (p == null || !config.preview()) {
-            return;
+        if (p != null) {
+            tiles.fetch(p, fetch);
         }
-        double px = sp.getX();
-        double pz = sp.getZ();
-        readers.execute(() -> {
-            for (int i = 0; i < fetch.tiles().length; i++) {
-                long tile = fetch.tiles()[i];
-                if (p.session != fetch.session()) {
-                    return;
-                }
-                int level = PreviewStore.level(tile);
-                int tx = PreviewStore.tileX(tile);
-                int tz = PreviewStore.tileZ(tile);
-                byte[] file = null;
-                if (level <= PreviewTile.MAX_LEVEL && tileInRange(tile, px, pz)) {
-                    try {
-                        file = p.world.preview().readFile(level, tx, tz);
-                    } catch (IOException e) {
-                        Farfield.LOG.warn("LOD streaming: reading level-{} preview tile {} {} failed", level, tx, tz,
-                                e);
-                    }
-                }
-                if (file == null) {
-                    p.out.add(new StreamProtocol.Answer(StreamProtocol.TILE_ABSENT, fetch.session(), tile).encode());
-                    continue;
-                }
-                long version = PreviewStore.version(file);
-                if (version == fetch.haves()[i]) {
-                    p.out.add(new StreamProtocol.Answer(StreamProtocol.TILE_UNCHANGED, fetch.session(), tile).encode());
-                    continue;
-                }
-                synchronized (p) {
-                    if (p.session != fetch.session()) {
-                        return;
-                    }
-                    // A tile names biomes and plants by the store's ids: their keys go first.
-                    sendKeys(p, fetch.session());
-                    for (StreamProtocol.Tile part : StreamProtocol.Tile.split(fetch.session(), tile, version, file)) {
-                        p.out.add(part.encode());
-                    }
-                }
-                tilesSent.incrementAndGet();
-            }
-        });
-    }
-
-    /** A tile was built (its key, any level): the players near it ask for it again. Any thread. */
-    private void tileWritten(LodWorld world, long tile) {
-        for (Player p : players.values()) {
-            int session = p.session;
-            if (session >= 0 && p.world == world && tileInRange(tile, p.player.getX(), p.player.getZ())) {
-                p.out.add(new StreamProtocol.Answer(StreamProtocol.TILE_CHANGED, session, tile).encode());
-            }
-        }
-    }
-
-    /** Whether a tile (its key, any level) comes within the streaming radius of a player. */
-    private boolean tileInRange(long tile, double px, double pz) {
-        int size = PreviewStore.blocks(PreviewStore.level(tile));
-        double x0 = (double) PreviewStore.tileX(tile) * size;
-        double z0 = (double) PreviewStore.tileZ(tile) * size;
-        double dx = Math.max(0, Math.max(x0 - px, px - (x0 + size)));
-        double dz = Math.max(0, Math.max(z0 - pz, pz - (z0 + size)));
-        double r = config.radiusBlocks();
-        return dx * dx + dz * dz <= r * r;
     }
 
     /**
@@ -770,7 +699,7 @@ public final class StreamServer {
             long u = unchanged.getAndSet(0);
             long i = indexes.getAndSet(0);
             long h = hiddenSent.getAndSet(0);
-            long t = tilesSent.getAndSet(0);
+            long t = tiles.takeSent();
             long c = noticesSent.getAndSet(0);
             // How long the written regions waited for their notice: the server's share of the delay
             // between a chunk generated and its LODs drawn by the clients.
