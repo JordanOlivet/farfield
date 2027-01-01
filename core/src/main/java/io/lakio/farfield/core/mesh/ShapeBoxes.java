@@ -28,7 +28,10 @@ public final class ShapeBoxes {
         return minX | minY << 5 | minZ << 10 | maxX << 15 | maxY << 20 | maxZ << 25;
     }
 
-    /** The box drawn one block lower: what hangs into the block below. Its coordinates stay as packed. */
+    /**
+     * The box drawn one block lower: what hangs into the block below. Its coordinates stay as
+     * packed, and {@link #touches} reads them so: its top must not be at 16.
+     */
     public static int lower(int box) {
         return box | LOWERED;
     }

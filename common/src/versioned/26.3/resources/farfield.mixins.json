@@ -9,6 +9,7 @@
     "LevelChunkMixin"
   ],
   "client": [
+    "client.BannerRendererMixin",
     "client.BossHealthOverlayMixin",
     "client.ClientLevelAccessor",
     "client.FogRendererMixin",

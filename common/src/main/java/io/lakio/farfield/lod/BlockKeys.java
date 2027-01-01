@@ -1,5 +1,6 @@
 package io.lakio.farfield.lod;
 
+import io.lakio.farfield.Farfield;
 import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.core.lod.MipBuilder;
@@ -17,14 +18,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.AbstractBannerBlock;
+import net.minecraft.world.level.block.BannerBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -33,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -44,6 +47,8 @@ public final class BlockKeys {
 
     private static final Map<BlockState, String> STATE_KEYS = new ConcurrentHashMap<>();
     private static final Map<String, BlockState> STATES_BY_KEY = new ConcurrentHashMap<>();
+    /** Banner colors already warned about ({@link #lookOf}). */
+    private static final Set<String> COLORS_WITHOUT_WOOL = ConcurrentHashMap.newKeySet();
 
     /** {@link #resolve(String)} and {@link #boxes(String)}, for a world's material table. */
     public static final MaterialTable.Resolver RESOLVER = new MaterialTable.Resolver() {
@@ -166,8 +171,8 @@ public final class BlockKeys {
         if (block instanceof LeavesBlock) {
             return MaterialTable.pack(MaterialClassifier.OPAQUE, MipBuilder.Shapes.FULL);
         }
-        if (block instanceof AbstractBannerBlock) {
-            // No collision, yet seen from afar: its cloth's box on the finest level (ADR-205).
+        if (isBanner(state)) {
+            // No collision, yet seen from afar: its cloth's boxes on the finest level (ADR-205).
             return MaterialTable.pack(MaterialClassifier.SHAPED, MipBuilder.Shapes.SPARSE, 0);
         }
         VoxelShape shape;
@@ -250,13 +255,10 @@ public final class BlockKeys {
      * {@link ShapeBoxes#MAX} largest when it has more; null without a usable shape.
      */
     public static int[] boxes(BlockState state) {
-        if (state.getBlock() instanceof AbstractBannerBlock) {
-            if (state.hasProperty(BlockStateProperties.ROTATION_16)) {
-                return new int[] {BannerBoxes.standing(state.getValue(BlockStateProperties.ROTATION_16))};
-            }
-            if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-                return new int[] {BannerBoxes.wall(quadDirection(state.getValue(BlockStateProperties.HORIZONTAL_FACING)))};
-            }
+        if (isBanner(state)) {
+            return state.getBlock() instanceof BannerBlock
+                    ? BannerBoxes.standing(state.getValue(BannerBlock.ROTATION))
+                    : new int[] {BannerBoxes.wall(quadDirection(state.getValue(WallBannerBlock.FACING)))};
         }
         List<AABB> parts;
         try {
@@ -279,6 +281,16 @@ public final class BlockKeys {
                     Math.max(minY + 1, sixteenths(a.maxY)), Math.max(minZ + 1, sixteenths(a.maxZ)));
         }
         return n == 0 ? null : boxes;
+    }
+
+    /**
+     * The game's standing and wall banners, and a mod's made from them. Not one in
+     * a fluid, which is that fluid as any waterlogged block, nor another block of
+     * the banners' base class: nothing tells how its cloth hangs.
+     */
+    private static boolean isBanner(BlockState state) {
+        Block block = state.getBlock();
+        return (block instanceof BannerBlock || block instanceof WallBannerBlock) && state.getFluidState().isEmpty();
     }
 
     /** A side as {@link io.lakio.farfield.core.mesh.Quad} numbers them: axis * 2, plus 1 for the positive one. */
@@ -316,8 +328,12 @@ public final class BlockKeys {
      */
     public static BlockState lookOf(BlockState state) {
         Block block = state.getBlock();
-        if (block instanceof AbstractBannerBlock banner) {
-            BlockState wool = state("minecraft:" + banner.getColor().getSerializedName() + "_wool");
+        if (isBanner(state)) {
+            String color = ((AbstractBannerBlock) block).getColor().getSerializedName();
+            BlockState wool = state("minecraft:" + color + "_wool");
+            if (wool == null && COLORS_WITHOUT_WOOL.add(color)) {
+                Farfield.LOG.warn("LOD look of {}: no wool of its color {}, drawn as its particles", key(state), color);
+            }
             return wool == null ? state : wool;
         }
         if (state.getFluidState().isEmpty() || block instanceof LiquidBlock || block instanceof LeavesBlock
