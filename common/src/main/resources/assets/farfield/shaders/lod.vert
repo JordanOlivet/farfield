@@ -40,7 +40,8 @@ layout(std430, binding = 9) readonly buffer PackIds {
 };
 flat out uint v_customId;
 #endif
-flat out uint v_handoff;    // bit 0: the section overlaps the grid where the game may draw (hand-off test); bit 1: a preview section
+flat out uint v_handoff;    // bit 0: the section overlaps the grid where the game may draw (hand-off test); bit 1: a preview section;
+                            // with either, bit 2: a shaped block's box, bits 3 to 8 its block (boxOwner)
 
 // Directions 6 and 7: a plant's diagonals (vanilla's cross model, unshaded).
 const float SHADE[8] = float[](0.6, 0.6, 0.5, 1.0, 0.8, 0.8, 1.0, 1.0);
@@ -90,6 +91,9 @@ void main() {
     ivec3 sectionHi = s.originLevel.xyz + (32 << s.originLevel.w);
     v_handoff = (all(lessThan(s.originLevel.xyz, gridHi)) && all(greaterThan(sectionHi, gridLo)) ? 1u : 0u)
             | (s.info.w & 1u) << 1;
+    if (v_handoff != 0u && c.boxed) {
+        v_handoff |= 4u | (voxel.x & 3u) << 3 | (voxel.y & 3u) << 5 | (voxel.z & 3u) << 7;
+    }
 #ifndef DEPTH_ONLY
     vec4 untinted = unpackUnorm4x8(colors[face]);
     vec3 color = toLinear(untinted.rgb);

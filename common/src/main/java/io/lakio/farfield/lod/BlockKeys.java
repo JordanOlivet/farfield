@@ -5,6 +5,7 @@ import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.core.lod.MipBuilder;
 import io.lakio.farfield.core.mesh.BannerBoxes;
+import io.lakio.farfield.core.mesh.FlagBoxes;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
 import io.lakio.farfield.core.mesh.ShapeBoxes;
 import io.lakio.farfield.core.preview.PreviewVoxels;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -47,7 +49,9 @@ public final class BlockKeys {
 
     private static final Map<BlockState, String> STATE_KEYS = new ConcurrentHashMap<>();
     private static final Map<String, BlockState> STATES_BY_KEY = new ConcurrentHashMap<>();
-    /** Banner colors already warned about ({@link #lookOf}). */
+    /** The flags of Supplementaries, one block a color: its name is this, then the color's. */
+    private static final String FLAG = "flag_";
+    /** Banner and flag colors already warned about ({@link #lookOf}). */
     private static final Set<String> COLORS_WITHOUT_WOOL = ConcurrentHashMap.newKeySet();
 
     /** {@link #resolve(String)} and {@link #boxes(String)}, for a world's material table. */
@@ -171,7 +175,7 @@ public final class BlockKeys {
         if (block instanceof LeavesBlock) {
             return MaterialTable.pack(MaterialClassifier.OPAQUE, MipBuilder.Shapes.FULL);
         }
-        if (isBanner(state)) {
+        if (isBanner(state) || isFlag(state)) {
             // No collision, yet seen from afar: its cloth's boxes on the finest level (ADR-205).
             return MaterialTable.pack(MaterialClassifier.SHAPED, MipBuilder.Shapes.SPARSE, 0);
         }
@@ -260,6 +264,9 @@ public final class BlockKeys {
                     ? BannerBoxes.standing(state.getValue(BannerBlock.ROTATION))
                     : new int[] {BannerBoxes.wall(quadDirection(state.getValue(WallBannerBlock.FACING)))};
         }
+        if (isFlag(state)) {
+            return new int[] {FlagBoxes.cloth(quadDirection(state.getValue(BlockStateProperties.HORIZONTAL_FACING)))};
+        }
         List<AABB> parts;
         try {
             parts = new ArrayList<>(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs());
@@ -293,6 +300,27 @@ public final class BlockKeys {
         return (block instanceof BannerBlock || block instanceof WallBannerBlock) && state.getFluidState().isEmpty();
     }
 
+    /**
+     * A flag of Supplementaries, told by its name: its block extends nothing of the game's
+     * banners. Not one in a fluid, as for a banner.
+     */
+    private static boolean isFlag(BlockState state) {
+        if (!state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) || !state.getFluidState().isEmpty()) {
+            return false;
+        }
+        var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return id.getNamespace().equals("supplementaries") && id.getPath().startsWith(FLAG);
+    }
+
+    /** The name of the base color of a banner's or a flag's cloth, null for any other block. */
+    private static String clothColor(BlockState state) {
+        if (isBanner(state)) {
+            return ((AbstractBannerBlock) state.getBlock()).getColor().getSerializedName();
+        }
+        return isFlag(state) ? BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath().substring(FLAG.length())
+                : null;
+    }
+
     /** A side as {@link io.lakio.farfield.core.mesh.Quad} numbers them: axis * 2, plus 1 for the positive one. */
     private static int quadDirection(Direction side) {
         return side.getAxis().ordinal() * 2 + (side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0);
@@ -324,12 +352,12 @@ public final class BlockKeys {
      * the blocks {@link #resolve} turns into water (waterlogged partial
      * blocks), else the state itself. Kelp and seagrass keep their own: their
      * material is their crossed quads, the water's faces take the water's. A
-     * banner has no model of its own: the wool of its base color.
+     * banner has no model of its own, a flag only its pole's: the wool of their base color.
      */
     public static BlockState lookOf(BlockState state) {
         Block block = state.getBlock();
-        if (isBanner(state)) {
-            String color = ((AbstractBannerBlock) block).getColor().getSerializedName();
+        String color = clothColor(state);
+        if (color != null) {
             BlockState wool = state("minecraft:" + color + "_wool");
             if (wool == null && COLORS_WITHOUT_WOOL.add(color)) {
                 Farfield.LOG.warn("LOD look of {}: no wool of its color {}, drawn as its particles", key(state), color);

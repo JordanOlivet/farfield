@@ -22,6 +22,15 @@ layout(std430, binding = 8) readonly buffer PreviewHidden {
 uniform ivec2 u_hiddenMin;
 const int HIDDEN_SIDE = 256;
 
+// The block a shaped block's box belongs to, from the one a fragment of it lies
+// in: a cloth reaches one block out of its own, and goes with the block that
+// holds it, whole, as the game draws it. The handoff bits give the owner's
+// coordinates modulo 4, enough between neighbors (sections start at multiples of 32).
+ivec3 boxOwner(ivec3 block, uint handoff) {
+    ivec3 own = ivec3(uvec3(handoff >> 3, handoff >> 5, handoff >> 7) & 3u);
+    return block + ((own - block + 1) & 3) - 1;
+}
+
 bool previewHiddenAt(ivec3 block) {
     ivec2 g = (block.xz >> 4) - u_hiddenMin;
     if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, ivec2(HIDDEN_SIDE)))) {

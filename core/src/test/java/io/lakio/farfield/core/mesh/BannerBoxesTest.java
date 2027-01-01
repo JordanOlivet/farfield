@@ -4,7 +4,6 @@ import io.lakio.farfield.core.lod.LodSection;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BannerBoxesTest {
@@ -14,7 +13,7 @@ class BannerBoxesTest {
         int box = side(0);
         assertEquals(3, ShapeBoxes.min(box, 1));
         assertEquals(29, ShapeBoxes.max(box, 1));
-        assertFalse(ShapeBoxes.lowered(box));
+        assertEquals(-1, ShapeBoxes.backAxis(box));
     }
 
     @Test
@@ -53,20 +52,22 @@ class BannerBoxesTest {
     @Test
     void aWallClothHangsIntoTheBlockBelow() {
         int box = BannerBoxes.wall(Quad.POS_Z);
-        assertTrue(ShapeBoxes.lowered(box));
+        assertEquals(1, ShapeBoxes.backAxis(box));
         assertEquals(3, ShapeBoxes.min(box, 1));
         assertEquals(30, ShapeBoxes.max(box, 1));
     }
 
     @Test
-    void loweringABoxKeepsItsCorners() {
+    void movingABoxBackKeepsItsCorners() {
         int box = ShapeBoxes.pack(1, 2, 3, 29, 30, 31);
-        int low = ShapeBoxes.lower(box);
-        assertFalse(ShapeBoxes.lowered(box));
-        assertTrue(ShapeBoxes.lowered(low));
-        for (int axis = 0; axis < 3; axis++) {
-            assertEquals(ShapeBoxes.min(box, axis), ShapeBoxes.min(low, axis));
-            assertEquals(ShapeBoxes.max(box, axis), ShapeBoxes.max(low, axis));
+        assertEquals(-1, ShapeBoxes.backAxis(box));
+        for (int along = 0; along < 3; along++) {
+            int moved = ShapeBoxes.back(box, along);
+            assertEquals(along, ShapeBoxes.backAxis(moved));
+            for (int axis = 0; axis < 3; axis++) {
+                assertEquals(ShapeBoxes.min(box, axis), ShapeBoxes.min(moved, axis));
+                assertEquals(ShapeBoxes.max(box, axis), ShapeBoxes.max(moved, axis));
+            }
         }
     }
 

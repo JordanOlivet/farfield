@@ -62,7 +62,7 @@ public final class BannerBoxes {
      * @param direction the side it faces, away from its wall (see {@link Quad})
      */
     public static int wall(int direction) {
-        return ShapeBoxes.lower(cloth(direction, 2, 3, 30));
+        return ShapeBoxes.back(cloth(direction, 2, 3, 30), 1);
     }
 
     /** @param depth from the block's side behind the cloth to the cloth's back */
