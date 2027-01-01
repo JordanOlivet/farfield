@@ -32,7 +32,7 @@ import java.util.function.LongPredicate;
  * they live beside the real ones in the mesh cache. Chunks with real LOD
  * data are masked out: per tile, the chunks whose real level-4 column holds
  * a voxel; a tile's sections exist for the selection only once its mask is
- * known. The mask also holds each real chunk's ground and fluid top (from
+ * known ({@link PreviewMasks}, read by {@link MaskReader}). The mask also holds each real chunk's ground and fluid top (from
  * the real level-4 voxels and their fill): preview columns beside a real
  * sea go down to its floor, and the real column's mask materials hide only
  * what the real terrain covers. A real write in a tile refreshes its mask in the background while

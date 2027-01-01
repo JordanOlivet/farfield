@@ -513,16 +513,16 @@ public final class StreamClient {
                 + (wishes.contains(key) ? ", wished" : "") + (background.contains(key) ? ", queued in background" : "");
     }
 
-    /**
-     * The renderer's split detail ({@link StreamProtocol.Hint}): told the
-     * server when it moves, so it pushes each level where it is drawn.
-     */
     /** The blocks this client draws to, for the hint and the tiles asked (E.3b, ADR-140). */
     static int drawDistance() {
         return Math.min(io.lakio.farfield.core.preview.PreviewPyramid.MAX_RANGE,
                 io.lakio.farfield.lod.RenderSettings.drawDistance());
     }
 
+    /**
+     * The renderer's split detail ({@link StreamProtocol.Hint}): told the
+     * server when it moves, so it pushes each level where it is drawn.
+     */
     public void setDetail(double detail) {
         this.detail = detail;
     }

@@ -37,7 +37,7 @@ Read from the code and from the game's and mods' data. Nothing was run yet.
 - [ ] E.4 The height tiles: stacked layers and water above the sea.
 - [ ] E.5 The generators that are not noise: a flat world, Eternal Starlight.
 
-One pull request each from E.1 on.
+One pull request each from E.1 on, two for E.2: its extractions first.
 
 ## Risks
 
