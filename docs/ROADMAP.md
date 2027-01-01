@@ -23,7 +23,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [~] R-22 `NoisePreview` (split by R-18, E.1) and `StreamClient` (879 lines, remains) split below the 600-line threshold, a refactoring with no behavior change
 - [x] R-38 The scripts of the 1.4.0 retests (one client per loader and version on a copy of a world, with another mod's jars, the run dir put back, then the evidence and the captures) as one tested tool in `dev/rehearsal/`: `mod-check.py` (journal 2026-12-23-mod-check-tool)
 - [x] R-51 Banners drawn in the LODs, and by the game up to where the LODs start, a player's report (ADR-205, journal 2027-01-01-banners)
-- [~] R-53 The flags of Supplementaries drawn in the LODs: their block does not extend the game's banner, so R-51 leaves them out (journal 2027-01-01-banners)
+- [x] R-53 The flags of Supplementaries drawn in the LODs, and by the mod up to where the LODs start (ADR-206, journal 2027-01-01-supplementaries-flags)
 - [ ] R-52 The LODs of the place left stay drawn after a teleport within the area already shown: the view starts again from a disc around the player and the place left waits for it, a player's report, not reproduced yet
 
 ## Not scheduled

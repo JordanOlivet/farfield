@@ -214,4 +214,5 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [201](201-the-sea-of-a-generator-read-from-its-water.md) | The sea of a generator read from its water | 2026-12-27 | active |
 | [202](202-the-far-tiles-ask-copies-of-a-mods-generator.md) | The far tiles ask copies of a mod's generator | 2026-12-28 | active |
 | [203](203-dead-code-fails-the-check.md) | Dead code fails the check | 2026-12-31 | active |
-| [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active |
+| [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active, amended by 206 |
+| [206](206-the-flags-of-supplementaries-drawn-as-their-cloth.md) | The flags of Supplementaries drawn as their cloth | 2027-01-01 | active |
