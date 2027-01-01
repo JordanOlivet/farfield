@@ -23,7 +23,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [010](010-visual-target.md) | Visual target | 2026-10-14 | active, amended by 061 |
 | [011](011-hand-off-with-vanilla-terrain.md) | Hand-off with vanilla terrain | 2026-10-14 | active, amended by 033, 034, 052, 189 |
 | [012](012-shader-packs.md) | Shader packs | 2026-10-14 | active |
-| [013](013-multiplayer-and-network.md) | Multiplayer and network | 2026-10-14 | active |
+| [013](013-multiplayer-and-network.md) | Multiplayer and network | 2026-10-14 | active, amended by 204 |
 | [014](014-language-and-toolchain.md) | Language and toolchain | 2026-10-14 | active |
 | [015](015-conventions-and-process.md) | Conventions and process | 2026-10-14 | active, amended by 185 |
 | [016](016-deferred-scope.md) | Deferred scope | 2026-10-14 | active |
@@ -48,7 +48,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [035](035-naming-a-remote-world.md) | Naming a remote world | 2026-10-17 | active |
 | [036](036-shaped-blocks-drawn-as-their-boxes.md) | Shaped blocks drawn as their boxes | 2026-10-18 | active, amended by 205 |
 | [037](037-terrain-not-generated-yet.md) | Terrain not generated yet: spike S6 and proposal | 2026-10-18 | active |
-| [038](038-noise-preview-of-terrain-not-generated-yet.md) | Noise preview of terrain not generated yet | 2026-10-18 | active, amended by 039, 056, 057, 133 |
+| [038](038-noise-preview-of-terrain-not-generated-yet.md) | Noise preview of terrain not generated yet | 2026-10-18 | active, amended by 039, 056, 057, 133, 204 |
 | [039](039-noise-preview-as-height-tiles-drawn-at-every-level.md) | Noise preview as height tiles, drawn at every level | 2026-10-18 | active, amended by 045, 053, 054, 076, 089, 101, 126, 199 |
 | [040](040-trees-in-the-noise-preview.md) | Trees in the noise preview | 2026-10-18 | active, amended by 041, 049, 060, 077, 079 |
 | [041](041-plants-huge-mushrooms-and-villages-in-the-noise-preview.md) | Plants, huge mushrooms and villages in the noise preview | 2026-10-18 | active, amended by 059, 079, 199 |
@@ -78,7 +78,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [065](065-kelp-and-seagrass-are-water-with-crossed-quads.md) | Kelp and seagrass are water with crossed quads | 2026-10-25 | active |
 | [066](066-the-repository-is-public.md) | The repository is public | 2026-10-25 | active |
 | [067](067-license.md) | License: LGPL-3.0-only | 2026-10-25 | active |
-| [068](068-server-streaming-of-lods-and-the-noise-preview.md) | Server streaming of LODs and the noise preview | 2026-10-25 | active, amended by 070, 073, 074, 075 |
+| [068](068-server-streaming-of-lods-and-the-noise-preview.md) | Server streaming of LODs and the noise preview | 2026-10-25 | active, amended by 070, 073, 074, 075, 204 |
 | [069](069-vanilla-columns-drawn-whole-at-the-hand-off.md) | Vanilla columns drawn whole at the hand-off | 2026-10-25 | active |
 | [070](070-streamed-mirrors-translate-the-servers-ids.md) | Streamed mirrors translate the server's ids; other versions declined | 2026-10-27 | active, amended by 190 |
 | [071](071-coarse-water-lights-the-faces-in-it-by-depth.md) | Coarse water lights the faces in it by depth | 2026-10-27 | active, amended by 072 |
@@ -214,6 +214,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [201](201-the-sea-of-a-generator-read-from-its-water.md) | The sea of a generator read from its water | 2026-12-27 | active |
 | [202](202-the-far-tiles-ask-copies-of-a-mods-generator.md) | The far tiles ask copies of a mod's generator | 2026-12-28 | active |
 | [203](203-dead-code-fails-the-check.md) | Dead code fails the check | 2026-12-31 | active |
+| [204](204-the-preview-of-a-dimension-under-a-ceiling-holds-its-caves.md) | The preview of a dimension under a ceiling holds its caves | 2027-01-01 | active |
 | [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active, amended by 206 |
 | [206](206-the-flags-of-supplementaries-drawn-as-their-cloth.md) | The flags of Supplementaries drawn as their cloth | 2027-01-01 | active |
 | [207](207-the-disc-waits-for-a-preview-only-where-one-comes.md) | The disc waits for a preview only where one comes | 2027-01-01 | active |
