@@ -154,6 +154,8 @@ class StreamProtocolTest {
         assertEquals(42, back.data()[back.data().length - 1]);
         StreamProtocol.Answer changed = new StreamProtocol.Answer(StreamProtocol.TILE_CHANGED, 2, tiles[0]);
         assertEquals(changed, StreamProtocol.Answer.decode(changed.encode()));
+        StreamProtocol.Answer gone = new StreamProtocol.Answer(StreamProtocol.TILE_GONE, 2, tiles[0]);
+        assertEquals(gone, StreamProtocol.Answer.decode(gone.encode()));
     }
 
     @Test

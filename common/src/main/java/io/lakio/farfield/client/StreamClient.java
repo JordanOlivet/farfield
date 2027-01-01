@@ -371,7 +371,7 @@ public final class StreamClient {
         if (session < 0) {
             return;
         }
-        int distance = drawDistance();
+        int distance = drawDistance(mc.level);
         if (hintSent < 0 || Math.abs(detail - hintSent) > hintSent * 0.05 || distance != distanceSent) {
             hintSent = detail;
             distanceSent = distance;
@@ -384,7 +384,7 @@ public final class StreamClient {
         }
         tiles.dropLate(now);
         if (RenderSettings.noisePreview() && wrap == null) {
-            tiles.ask(mc, now, session, radius);
+            tiles.ask(mc, now, session, radius, distance);
         }
         askedRegions.long2LongEntrySet().removeIf(e -> now - e.getLongValue() > REQUEST_TIMEOUT_NANOS);
         while (inFlight.size() < window.size() && (!wishes.isEmpty() || !background.isEmpty())) {
@@ -513,10 +513,10 @@ public final class StreamClient {
                 + (wishes.contains(key) ? ", wished" : "") + (background.contains(key) ? ", queued in background" : "");
     }
 
-    /** The blocks this client draws to, for the hint and the tiles asked (E.3b, ADR-140). */
-    static int drawDistance() {
-        return Math.min(io.lakio.farfield.core.preview.PreviewPyramid.MAX_RANGE,
-                io.lakio.farfield.lod.RenderSettings.drawDistance());
+    /** The blocks this client draws to, for the hint and the tiles asked (E.3b, ADR-140); 0 for none (ADR-204). */
+    private static int drawDistance(net.minecraft.world.level.Level level) {
+        return Math.min(io.lakio.farfield.core.preview.PreviewPyramid.MAX_RANGE, io.lakio.farfield.lod.RenderSettings
+                .drawnDistance(level.dimension(), level.dimensionType().hasCeiling()));
     }
 
     /**
@@ -595,7 +595,7 @@ public final class StreamClient {
                 case StreamProtocol.SECTION -> section(StreamProtocol.Section.decode(message));
                 case StreamProtocol.UNCHANGED, StreamProtocol.ABSENT -> answer(StreamProtocol.Answer.decode(message));
                 case StreamProtocol.TILE -> tile(StreamProtocol.Tile.decode(message));
-                case StreamProtocol.TILE_ABSENT, StreamProtocol.TILE_UNCHANGED, StreamProtocol.TILE_CHANGED ->
+                case StreamProtocol.TILE_ABSENT, StreamProtocol.TILE_GONE, StreamProtocol.TILE_UNCHANGED, StreamProtocol.TILE_CHANGED ->
                         tileAnswer(StreamProtocol.Answer.decode(message));
                 case StreamProtocol.CHANGED -> changed(StreamProtocol.Changed.decode(message));
                 default -> {
@@ -830,7 +830,7 @@ public final class StreamClient {
 
     private void tileAnswer(StreamProtocol.Answer answer) {
         if (answer.session() == session) {
-            tiles.tileAnswer(answer);
+            tiles.tileAnswer(answer, mirror);
         }
     }
 

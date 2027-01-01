@@ -295,13 +295,14 @@ public final class RenderSettings {
 
     /**
      * The blocks the LODs are drawn to in a dimension, 0 where the game's
-     * thick fog hides them (ADR-204: no preview is built for nobody); -1
-     * until a frame was drawn there. Any thread.
+     * thick fog hides them (ADR-204: no preview is built for nobody). Until a
+     * frame was drawn there, a ceiling stands for thick fog. Any thread.
      */
-    public static int drawnDistance(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
+    public static int drawnDistance(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                                    boolean ceiling) {
         FogSeen seen = fogSeen;
         if (seen.dimension() != dimension) {
-            return -1;
+            return ceiling ? 0 : fogDistance;
         }
         if (!seen.thick()) {
             return fogDistance;

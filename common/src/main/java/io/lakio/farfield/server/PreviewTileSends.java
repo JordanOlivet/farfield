@@ -60,16 +60,18 @@ final class PreviewTileSends {
                 int tx = PreviewStore.tileX(tile);
                 int tz = PreviewStore.tileZ(tile);
                 byte[] file = null;
+                int why = StreamProtocol.TILE_ABSENT;
                 if (level <= PreviewTile.MAX_LEVEL && tileInRange(tile, px, pz)) {
                     try {
                         file = p.world.preview().readFile(level, tx, tz);
+                        why = StreamProtocol.TILE_GONE;
                     } catch (IOException e) {
                         Farfield.LOG.warn("LOD streaming: reading level-{} preview tile {} {} failed", level, tx, tz,
                                 e);
                     }
                 }
                 if (file == null) {
-                    p.out.add(new StreamProtocol.Answer(StreamProtocol.TILE_ABSENT, fetch.session(), tile).encode());
+                    p.out.add(new StreamProtocol.Answer(why, fetch.session(), tile).encode());
                     continue;
                 }
                 long version = PreviewStore.version(file);

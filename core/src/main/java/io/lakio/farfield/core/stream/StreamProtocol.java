@@ -32,9 +32,10 @@ public final class StreamProtocol {
      * ADR-126; 11: tiles of format 22, levels 0 to 5, ADR-135, and the
      * hint's draw distance, E.3b; formats 20 and 21 had kept 10, and a client
      * of either declined the other's tiles; 12: tiles of format 23, the
-     * undersides of floating ground, ADR-159).
+     * undersides of floating ground, ADR-159; 13: tiles of format 24, the caves
+     * of a dimension under a ceiling, and {@link #TILE_GONE}, ADR-204).
      */
-    public static final int VERSION = 12;
+    public static final int VERSION = 13;
     /** Largest body of one message, under the game's custom payload limits. */
     public static final int MAX_PAYLOAD = 30_000;
 
@@ -57,6 +58,8 @@ public final class StreamProtocol {
     public static final int TILE_UNCHANGED = 18;
     /** A tile near the player was built or rebuilt: ask for it again. */
     public static final int TILE_CHANGED = 19;
+    /** A tile near the player the server does not hold: a copy of it is out of date. */
+    public static final int TILE_GONE = 21;
     /** Sections of these regions were written: ask for their indexes again. */
     public static final int CHANGED = 20;
 
@@ -456,7 +459,8 @@ public final class StreamProtocol {
      * written there. Sent at the session's start and when the detail moves
      * (window size, field of view, a spyglass). With the blocks the client
      * draws to (its fog distance, E.3b): the server builds its preview no
-     * farther.
+     * farther, and none for a client that draws to 0 blocks, its LODs behind
+     * the game's own thick fog (ADR-204).
      */
     public record Hint(int session, double detail, int distance) {
         public byte[] encode() {
@@ -526,8 +530,9 @@ public final class StreamProtocol {
     /**
      * Server: a requested section the store does not hold ({@link #ABSENT}),
      * or holds at the client's version ({@link #UNCHANGED}); the same for a
-     * tile ({@link #TILE_ABSENT}, {@link #TILE_UNCHANGED}), or a tile written
-     * since ({@link #TILE_CHANGED}). {@code key} is a section or tile key.
+     * tile ({@link #TILE_UNCHANGED}; {@link #TILE_ABSENT} when the server
+     * does not say why, out of range or unreadable, {@link #TILE_GONE} when it
+     * holds none), or a tile written since ({@link #TILE_CHANGED}). {@code key} is a section or tile key.
      */
     public record Answer(int type, int session, long key) {
         public byte[] encode() {
