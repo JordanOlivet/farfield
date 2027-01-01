@@ -13,9 +13,7 @@ import io.lakio.farfield.core.storage.SectionStore;
 import io.lakio.farfield.core.stream.Bandwidth;
 import io.lakio.farfield.core.stream.RegionChanges;
 import io.lakio.farfield.core.stream.StreamProtocol;
-import io.lakio.farfield.core.stream.SurfaceIndex;
 import io.lakio.farfield.core.world.LodWorld;
-import io.lakio.farfield.lod.BlockKeys;
 import io.lakio.farfield.lod.RenderSettings;
 import io.lakio.farfield.platform.Services;
 import net.minecraft.resources.ResourceKey;
@@ -96,27 +94,8 @@ public final class StreamServer {
     private final Map<LodWorld, java.util.function.LongConsumer> sectionListeners = new ConcurrentHashMap<>();
     private long nextNotice;
     private final AtomicLong noticesSent = new AtomicLong();
-    /**
-     * Sections under the surface per world and region (ADR-013), with the
-     * region's fingerprint (its versions) they were computed for.
-     */
-    private final Map<LodWorld, Map<Long, Hidden>> hidden = new ConcurrentHashMap<>();
 
-    private record Hidden(long fingerprint, java.util.Set<Long> keys) {
-    }
-    /**
-     * Per world, the floor of each level-0 column a region's surface read, with
-     * the fingerprint of its sections' versions: a region written again reads
-     * only its changed columns ({@link SurfaceIndex#hidden(long[], long[],
-     * SurfaceIndex.Sections, io.lakio.farfield.core.mesh.MaterialClassifier,
-     * java.util.function.IntPredicate, Map)}).
-     */
-    private final Map<LodWorld, Map<Long, long[]>> regionFloors = new ConcurrentHashMap<>();
-    /**
-     * The floor of each level-0 section column a push checked (ADR-013's
-     * surface), per world; a write in the column drops it.
-     */
-    private final Map<LodWorld, Map<Long, Integer>> floors = new ConcurrentHashMap<>();
+    private final HiddenSections hidden = new HiddenSections();
     /** Records read lately, per world: a section pushed to several players is read once per version. */
     private final Map<LodWorld, Map<Long, Record>> records = new ConcurrentHashMap<>();
 
@@ -365,7 +344,7 @@ public final class StreamServer {
             }
             indexes.incrementAndGet();
             if (!config.fullData()) {
-                java.util.Set<Long> under = hiddenKeys(p.world, request.level(), request.rx(), request.rz(), keys,
+                java.util.Set<Long> under = hidden.hiddenKeys(p.world, request.level(), request.rx(), request.rz(), keys,
                         versions);
                 if (!under.isEmpty()) {
                     hiddenSent.addAndGet(under.size());
@@ -407,7 +386,7 @@ public final class StreamServer {
                 if (p.session != fetch.session()) {
                     return;
                 }
-                if (!inRange(p.wrap, key, px, pz) || !config.fullData() && underSurface(p.world, key)) {
+                if (!inRange(p.wrap, key, px, pz) || !config.fullData() && hidden.underSurface(p.world, key)) {
                     p.out.add(new StreamProtocol.Answer(StreamProtocol.ABSENT, fetch.session(), key).encode());
                     continue;
                 }
@@ -517,71 +496,6 @@ public final class StreamServer {
     }
 
     /**
-     * The sections of a region under the surface ({@link SurfaceIndex}),
-     * computed once per state of the region (its keys and versions).
-     */
-    private java.util.Set<Long> hiddenKeys(LodWorld world, int level, int rx, int rz, List<Long> keys,
-                                           List<Long> versions) {
-        // Order-independent: the index lists keys in no fixed order.
-        long sum = 0;
-        for (int i = 0; i < keys.size(); i++) {
-            sum += keys.get(i) * 0x9E3779B97F4A7C15L ^ versions.get(i);
-        }
-        long fingerprint = sum ^ keys.size();
-        long region = LodKey.pack(level, rx, 0, rz);
-        Map<Long, Hidden> regions = hidden.computeIfAbsent(world, w -> new ConcurrentHashMap<>());
-        Hidden cached = regions.get(region);
-        if (cached != null && cached.fingerprint() == fingerprint) {
-            return cached.keys();
-        }
-        long[] array = keys.stream().mapToLong(Long::longValue).toArray();
-        long[] versionArray = versions.stream().mapToLong(Long::longValue).toArray();
-        Map<Long, long[]> kept = regionFloors.computeIfAbsent(world, w -> new ConcurrentHashMap<>());
-        if (kept.size() > 1 << 18) {
-            kept.clear(); // a long flight: read again on demand
-        }
-        java.util.Set<Long> under;
-        try {
-            under = java.util.Set.copyOf(SurfaceIndex.hidden(array, versionArray, world::read, world.materials(),
-                    m -> leaves(world, m), kept));
-        } catch (IOException | RuntimeException e) {
-            Farfield.LOG.warn("LOD streaming: surface of region {} {} {} failed, sending all", level, rx, rz, e);
-            under = java.util.Set.of();
-        }
-        regions.put(region, new Hidden(fingerprint, under));
-        return under;
-    }
-
-    /** Whether a material of {@code world} is leaves: the LODs draw them with holes, the view passes. */
-    private static boolean leaves(LodWorld world, int material) {
-        String key = world.blockStates().key(material);
-        net.minecraft.world.level.block.state.BlockState state = key == null ? null : BlockKeys.state(key);
-        return state != null && state.is(net.minecraft.tags.BlockTags.LEAVES);
-    }
-
-    /**
-     * Whether a section lies under the surface, so a direct request for a
-     * section the index left out is refused too; when the region cannot be
-     * read, refused.
-     */
-    private boolean underSurface(LodWorld world, long key) {
-        int level = LodKey.level(key);
-        int rx = LodKey.x(key) >> SectionStore.REGION_SHIFT;
-        int rz = LodKey.z(key) >> SectionStore.REGION_SHIFT;
-        List<Long> keys = new ArrayList<>();
-        List<Long> versions = new ArrayList<>();
-        try {
-            world.forEachVersion(level, rx, rz, (k, v) -> {
-                keys.add(k);
-                versions.add(v);
-            });
-        } catch (IOException e) {
-            return true;
-        }
-        return hiddenKeys(world, level, rx, rz, keys, versions).contains(key);
-    }
-
-    /**
      * Whether a section lies within the radius around a player (horizontally, its nearest edge),
      * around the world when it loops ({@code wrap}, null for an endless one).
      */
@@ -671,12 +585,7 @@ public final class StreamServer {
      * client draws its level there. Any thread (the store's writers).
      */
     private void written(LodWorld world, long key, long now) {
-        if (LodKey.level(key) == 0) {
-            Map<Long, Integer> f = floors.get(world);
-            if (f != null) {
-                f.remove(LodKey.pack(0, LodKey.x(key), 0, LodKey.z(key)));
-            }
-        }
+        hidden.written(world, key);
         for (Player p : players.values()) {
             if (p.session >= 0 && p.world == world && pushRange(p, key)) {
                 synchronized (p.pushes) {
@@ -747,7 +656,7 @@ public final class StreamServer {
                 if (!pushRange(p, key)) {
                     continue; // the player moved away meanwhile
                 }
-                if (!config.fullData() && hiddenForPush(p, world, key)) {
+                if (!config.fullData() && hidden.hiddenForPush(p.player.level(), world, key)) {
                     pushesHidden.incrementAndGet();
                     continue;
                 }
@@ -811,58 +720,6 @@ public final class StreamServer {
             }
         }
         return null; // written over and over: its next write pushes it again
-    }
-
-    /**
-     * Whether a level-0 section lies under the surface (the index's rule,
-     * {@link SurfaceIndex#hidden(long, java.util.function.LongToIntFunction)}),
-     * from the floors of its column and of the eight around, without reading
-     * the whole region.
-     */
-    private boolean hiddenForPush(Player p, LodWorld world, long key) throws IOException {
-        if (LodKey.level(key) != 0) {
-            return false;
-        }
-        Map<Long, Integer> f = floors.computeIfAbsent(world, w -> new ConcurrentHashMap<>());
-        if (f.size() > 1 << 18) {
-            f.clear(); // a long flight: read again on demand
-        }
-        Level level = p.player.level();
-        int y0 = Math.floorDiv(level.getMinBuildHeight(), LodSection.SIZE);
-        int y1 = Math.floorDiv(level.getMaxBuildHeight() - 1, LodSection.SIZE);
-        IOException[] failed = new IOException[1];
-        boolean hidden = SurfaceIndex.hidden(key, column -> {
-            Integer known = f.get(column);
-            if (known != null) {
-                return known;
-            }
-            try {
-                int floor = columnFloor(world, column, y0, y1);
-                f.put(column, floor);
-                return floor;
-            } catch (IOException e) {
-                failed[0] = e;
-                return Integer.MIN_VALUE;
-            }
-        });
-        if (failed[0] != null) {
-            throw failed[0];
-        }
-        return hidden;
-    }
-
-    private static int columnFloor(LodWorld world, long column, int y0, int y1) throws IOException {
-        List<Long> topDown = new ArrayList<>();
-        for (int y = y1; y >= y0; y--) {
-            long key = LodKey.pack(0, LodKey.x(column), y, LodKey.z(column));
-            if (world.exists(key)) {
-                topDown.add(key);
-            }
-        }
-        if (topDown.isEmpty()) {
-            return Integer.MIN_VALUE;
-        }
-        return SurfaceIndex.columnFloor(topDown, world::read, world.materials(), m -> leaves(world, m));
     }
 
     // ---------------------------------------------------------------- sending (server tick)
