@@ -163,7 +163,7 @@ public final class CaveTile {
     }
 
     /** The values of the layers over block column (bx, bz), into {@code out}. */
-    void column(int level, int bx, int bz, float[] out) {
+    public void column(int level, int bx, int bz, float[] out) {
         int spacing = PreviewTile.GRID << level;
         int i = bx / spacing;
         int k = bz / spacing;

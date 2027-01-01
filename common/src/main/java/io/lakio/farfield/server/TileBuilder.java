@@ -33,11 +33,11 @@ final class TileBuilder {
     private static final long SNOW_SALT = 0x5DEECE66DL;
     /** The steps of a tile build, timed for the report line. */
     static final String[] STAGES = {"heights", "cells", "biomes", "villages", "ground", "features", "write"};
-    private static final int HEIGHTS = 0;
+    static final int HEIGHTS = 0;
     private static final int CELLS = 1;
-    private static final int BIOMES = 2;
+    static final int BIOMES = 2;
     private static final int VILLAGES = 3;
-    private static final int GROUND = 4;
+    static final int GROUND = 4;
     private static final int FEATURES = 5;
     static final int WRITE = 6;
 
@@ -45,9 +45,11 @@ final class TileBuilder {
 
     /** The preview stops: a build under way ends at its next check and writes nothing. */
     private final BooleanSupplier stopped;
+    private final CaveBuilder caves;
 
     TileBuilder(BooleanSupplier stopped) {
         this.stopped = stopped;
+        caves = new CaveBuilder(stopped);
     }
 
     /** The names of the stages {@link PreviewSpikes#buildNow} times. */
@@ -72,6 +74,9 @@ final class TileBuilder {
      */
     int buildFine(PreviewDimension d, int tileX, int tileZ, int q, PreviewTile base, FeatureCosts costs, long start)
             throws IOException {
+        if (d.ceiling) {
+            return caves.build(d, 0, tileX, tileZ, q, base, start);
+        }
         LodWorld world = d.world;
         d.profiles(); // read with the features the cost guard left out, before any feature runs
         PreviewTile tile = base != null ? base : world.preview().load(0, tileX, tileZ);
@@ -162,6 +167,9 @@ final class TileBuilder {
     /** Like {@link #buildCoarse(PreviewDimension, int, int, int, int, long)}, on {@code base} (unstored) when given. */
     int buildCoarse(PreviewDimension d, int level, int tileX, int tileZ, int q, long start, PreviewTile base)
             throws IOException {
+        if (d.ceiling) {
+            return caves.build(d, level, tileX, tileZ, q, base, start);
+        }
         LodWorld world = d.world;
         PreviewTile tile = base != null ? base : world.preview().load(level, tileX, tileZ);
         if (tile == null) {

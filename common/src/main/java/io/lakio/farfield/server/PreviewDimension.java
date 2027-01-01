@@ -87,6 +87,9 @@ final class PreviewDimension {
     final AskedGenerator own;
     final GeneratorCopies copies;
     final boolean end;
+    /** Its tiles hold caves, not heights (ADR-204). */
+    final boolean ceiling;
+    private CaveTerrain caves;
     final long seed;
     final PreviewVillages villages;
     /** Vanilla's frozen ocean icebergs ({@code SurfaceSystem.frozenOceanExtension}). */
@@ -191,6 +194,7 @@ final class PreviewDimension {
         int bottom = terrain != null ? level.getMinBuildHeight() : noise.minY(); // a void's height
         landAbove = fluid != null ? Math.max(seaLevel, bottom) : bottom;
         end = key == Level.END;
+        ceiling = level.dimensionType().hasCeiling();
         seed = level.getSeed();
         villages = new PreviewVillages(level);
         icebergPillar = state.getOrCreateNoise(Noises.ICEBERG_PILLAR);
@@ -226,6 +230,14 @@ final class PreviewDimension {
         } else if (coarseInFlight.decrementAndGet() == 0) {
             copies.drop();
         }
+    }
+
+    /** The caves' density, measured at the first call, on a preview thread; under a ceiling only. */
+    synchronized CaveTerrain caves() {
+        if (caves == null) {
+            caves = CaveTerrain.of(level, generator);
+        }
+        return caves;
     }
 
     boolean solid(int x, int y, int z) {

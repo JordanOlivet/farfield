@@ -167,6 +167,23 @@ final class SurfaceColumns {
         return h;
     }
 
+    /** Starts column (x, z) of a dimension under a ceiling, whose blocks {@link #block} then asks one by one. */
+    void startColumn(int x, int z) throws ReflectiveOperationException {
+        a.updateXZ().invoke(context, x, z, 0, 0); // flat: the slope the rules read is the roof's top
+    }
+
+    /**
+     * The rules' block at (x, y, z) of the column started, null where no rule
+     * matches: {@code above} and {@code below}, the blocks of stone from it
+     * to the next free one up and down, itself counted; {@code water}, the
+     * first free block above the fluid over it, {@link Integer#MIN_VALUE}
+     * for none.
+     */
+    BlockState block(int x, int y, int z, int above, int below, int water) throws ReflectiveOperationException {
+        a.updateY().invoke(context, above, below, water, y);
+        return rule.tryApply(x, y, z);
+    }
+
     /** One column for the badlands pillars: the ground to its height, the sea, air above, what they set. */
     private final class Column implements BlockColumn {
         int height;

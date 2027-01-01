@@ -452,4 +452,52 @@ class CaveTest {
         assertFalse(store.read(PreviewStore.key(0, 0, 0)).cave().solid(0, 0, 34, 0));
         assertNotNull(new PreviewStore(dir).summary(0, 0).caves(), "read again at the next start");
     }
+
+    @Test
+    void aDimensionsShapeIsTheMedianOfItsColumns() {
+        int[] layers = CaveTile.evenLayers(0, 32, 8);
+        double[][] columns = {
+                {4, -4, -4, -4, 4},   // free from 4 to 27
+                {4, 4, -4, -4, 4},    // free from 12 to 27
+                {4, 4, -4, 4, 4},     // free from 12 to 19
+                {9, 9, 9, 9, 9}};     // no cave: told by none
+        CaveShape shape = CaveShape.of(layers, columns);
+        assertEquals(12, shape.floor());
+        assertEquals(29, shape.roof(), "zero is free, at 28");
+        assertEquals(4, shape.most());
+        assertEquals(CaveTile.MOST, shape.stored(4));
+        assertEquals(CaveTile.MOST, shape.stored(400));
+        assertEquals(1, shape.stored(1e-6));
+        assertArrayEquals(new int[]{0, 11, 12, 28, 29, 32}, shape.flatLayers());
+    }
+
+    @Test
+    void aFlatTileKeepsItsShapesFloorAndRoof() {
+        int[] layers = CaveTile.evenLayers(-64, 128, 8);
+        int[][] shapes = {{-20, 30}, {-64, 30}, {-20, 64}, {-64, 64}, {-63, 63}, {5, 6}, {64, 64}};
+        for (int[] s : shapes) {
+            CaveShape shape = new CaveShape(layers, 1, s[0], s[1]);
+            CaveTile tile = new CaveTile(shape.flatLayers());
+            for (int j = 0; j < tile.layers(); j++) {
+                for (int c = 0; c < 4; c++) {
+                    tile.setValue(c & 1, c >> 1, j, shape.flat(tile.layer(j)));
+                }
+            }
+            for (int y = -64; y < 64; y++) {
+                assertEquals(y < s[0] || y >= s[1], tile.solid(5, 40, y, 40), s[0] + " to " + s[1] + ", block " + y);
+            }
+        }
+    }
+
+    @Test
+    void aWorldWithoutCaveOrWithoutRoofHasAShape() {
+        int[] layers = CaveTile.evenLayers(0, 16, 8);
+        CaveShape rock = CaveShape.of(layers, new double[][]{{2, 2, 2}});
+        assertEquals(16, rock.floor());
+        assertEquals(16, rock.roof());
+        CaveShape open = CaveShape.of(layers, new double[][]{{2, -2, -2}});
+        assertEquals(4, open.floor());
+        assertEquals(16, open.roof());
+        assertEquals(1, CaveShape.of(layers, new double[][]{{0, 0, 0}}).most(), "never divided by zero");
+    }
 }
