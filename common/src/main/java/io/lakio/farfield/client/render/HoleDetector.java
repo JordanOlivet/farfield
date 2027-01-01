@@ -152,7 +152,7 @@ final class HoleDetector {
             }
             out.append(any ? "" : " nothing").append('\n');
         }
-        out.append("  preview chunk: ").append(previewLayer.describeChunk(chunkX, chunkZ));
+        out.append("  preview chunk: ").append(previewLayer.masks().describeChunk(chunkX, chunkZ));
         return out.toString();
     }
 
@@ -197,13 +197,13 @@ final class HoleDetector {
             Farfield.LOG.info("LOD holes: at most {} chunk columns without anything drawn within {} chunks;"
                             + " {} closed in 10 s, {} ms on average, {} ms at most; {} open now; {}", maxHoles,
                     HOLE_RADIUS_CHUNKS, holesClosed, holesClosed == 0 ? 0 : holeNanos / holesClosed / 1_000_000,
-                    holeMaxNanos / 1_000_000, holeSince.size(), previewLayer.heldReport()
+                    holeMaxNanos / 1_000_000, holeSince.size(), previewLayer.masks().heldReport()
                             + "; " + swapCounts[0] + " preview swaps put in whole, " + swapCounts[1] + " at the "
                             + MeshSwaps.SWAP_TIMEOUT_NANOS / 1_000_000 + " ms limit, " + swapCounts[2] / 1_000_000 + " ms at most"
                             + "; preview hidden over " + handOvers[0] + " handed-over column frames, "
                             + handOvers[1] + " columns still under it after " + PreviewHandOver.HAND_OVER_NANOS / 1_000_000_000L + " s");
         } else {
-            previewLayer.heldReport();
+            previewLayer.masks().heldReport();
         }
         maxHoles = 0;
         holesClosed = 0;
