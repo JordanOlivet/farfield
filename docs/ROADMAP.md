@@ -22,7 +22,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [ ] R-12 A 1.20.1 template world in `dev/`, `-PquickPlay` on 1.20.1, a dev client opening the template save (plans: plans/port-1.20.1.md, A.7; plans/milestone-1.md, A.9)
 - [~] R-22 `NoisePreview` (split by R-18, E.1) and `StreamClient` (879 lines, remains) split below the 600-line threshold, a refactoring with no behavior change
 - [x] R-38 The scripts of the 1.4.0 retests (one client per loader and version on a copy of a world, with another mod's jars, the run dir put back, then the evidence and the captures) as one tested tool in `dev/rehearsal/`: `mod-check.py` (journal 2026-12-23-mod-check-tool)
-- [~] R-51 Banners drawn in the LODs: a block without collision that is not a plant is left out, as torches and rails are, a player's report
+- [x] R-51 Banners drawn in the LODs, and by the game up to where the LODs start, a player's report (ADR-205, journal 2027-01-01-banners)
 - [ ] R-52 The LODs of the place left stay drawn after a teleport within the area already shown: the view starts again from a disc around the player and the place left waits for it, a player's report, not reproduced yet
 
 ## Not scheduled
