@@ -417,18 +417,19 @@ public final class PreviewStore {
         levels |= 1 << level;
         caves |= summary.caves() != null;
         long[] places = placesUnder(level, tileX, tileZ);
-        forgetViews(places);
-        synchronized (cache) {
-            if (level == 0 && (stored.quarters() & 0xF) == 0xF) {
-                cache.put(SpreadKeys.spread(key), stored.hasCanopy() ? stored.expand(0, 0) : stored);
-            }
-        }
         if (level > 0 || stored.cave() != null) {
             synchronized (coarse) {
                 coarse.put(SpreadKeys.spread(key), stored);
             }
         }
-        writes.incrementAndGet();
+        writes.incrementAndGet(); // first: a view made from the old tile goes below, or is not kept
+        forgetViews(places);
+        if (level == 0 && (stored.quarters() & 0xF) == 0xF) {
+            PreviewTile view = stored.hasCanopy() ? stored.expand(0, 0) : stored;
+            synchronized (cache) {
+                cache.put(SpreadKeys.spread(key), view);
+            }
+        }
         tileListeners.forEach(l -> l.accept(key));
         for (long place : places) {
             if (shows(key, place, changed)) {

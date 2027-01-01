@@ -282,9 +282,7 @@ final class PreviewLayer {
             int before = coarseQuarters.put(raw.longValue(), now);
             int differ = before < 0 ? now : now ^ before;
             int quarters = (differ | differ >> 4) & 0xF;
-            if (quarters == 0) {
-                quarters = 0xF;
-            }
+            quarters = summary == null ? REMOVED | 0xF : quarters == 0 ? 0xF : quarters;
             int at = drainedCoarse.indexOf(raw);
             if (at >= 0) {
                 drainedQuarters.set(at, drainedQuarters.getInt(at) | quarters);
@@ -401,6 +399,8 @@ final class PreviewLayer {
 
     /** Draw levels a holder key covers: a section of level 26 would span 2^31 blocks, past any world. */
     private static final int HOLDER_SHIFTS = 26;
+    /** Beside the changed quarters of a coarse tile: it is stored no more. */
+    private static final int REMOVED = 1 << 4;
 
     /** A section's draw level and place as one key, for {@link #forgetExistence}; x and z fit 28 bits. */
     private static long holderKey(int shift, long x, long z) {
@@ -475,7 +475,7 @@ final class PreviewLayer {
         }
         int q = (z - tz >= blocks / 2 ? 2 : 0) + (x - tx >= blocks / 2 ? 1 : 0);
         return (quarters >> q & 1) != 0
-                && (store.coarseSource(shift - 2, (int) x, (int) z) == raw || store.summary(raw) == null); // or removed
+                && ((quarters & REMOVED) != 0 || store.coarseSource(shift - 2, (int) x, (int) z) == raw);
     }
 
     /** Before a batch of {@link #touched} calls on {@code tiles}: the far sections over them. Render thread. */
