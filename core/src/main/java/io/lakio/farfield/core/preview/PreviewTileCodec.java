@@ -21,7 +21,8 @@ final class PreviewTileCodec {
      * no far grid any more (ADR-126); 20 built by quarters (ADR-127); 21 the
      * heights searched from vanilla's estimate without caves (ADR-133); 22
      * the levels from 3 up with the ground only, from the surface rules
-     * (ADR-135); 23 the undersides of floating ground (ADR-159).
+     * (ADR-135); 23 the undersides of floating ground (ADR-159). 24 is the
+     * cave tiles' ({@link CaveTileCodec}).
      */
     private static final int FORMAT = 23;
 
@@ -29,6 +30,11 @@ final class PreviewTileCodec {
     }
 
     static void encode(PreviewTile t, ByteWriter out) {
+        if (t.cave != null) {
+            out.writeVarInt(CaveTileCodec.FORMAT);
+            CaveTileCodec.encode(t, out);
+            return;
+        }
         out.writeVarInt(FORMAT);
         out.writeVarInt(t.level);
         out.writeVarInt(t.quarters);
@@ -153,6 +159,9 @@ final class PreviewTileCodec {
 
     static PreviewTile decode(ByteReader in) {
         int format = in.readVarInt();
+        if (format == CaveTileCodec.FORMAT) {
+            return CaveTileCodec.decode(in);
+        }
         if (format != FORMAT) {
             throw new IllegalArgumentException("unknown preview tile format " + format);
         }
