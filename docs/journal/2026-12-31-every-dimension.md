@@ -109,3 +109,30 @@ Run for real (2027-01-01), Fabric 1.21.1, a client joined to a dev server, the s
 The frame, Fabric 1.21.1, 3840x2019, a render distance of 32, the maximum draw distance, a flight over the Overworld, two runs each in turn, medians of the last 80 s: 3,316 and 3,326 us on the GPU before, 3,301 and 3,306 after; 798 and 799 us on the render thread before, 832 and 784 after. No difference beyond the one between two runs.
 
 Seen on the way, on `main` as with the extractions: black squares in the sea of that flight, where the water is missing and its dark floor shows. The same captures have them in the four runs, with the same number of near-black pixels within 5 % (about 5,100 in the worst one). The cause was not looked for.
+
+## E.2, the Nether (2027-01-01)
+
+The five steps of the plan, built in its order; the decision is ADR-204. What the plan did not say:
+
+- The height tiles keep their format, 23, and a cave tile has its own, 24: nothing is built again in the other dimensions.
+- The density is read by the types of the game's own nodes, and each dimension compares that reading with the plain one on 64 columns before using it. 26.3 compiles its functions and keeps the game's reading.
+- `PreviewLayer`, `StreamServer` and `PreviewStore` gave `PreviewBuilder`, `PreviewTileSends` and `SpreadKeys` first, to stay under their sizes.
+
+Found on the way:
+
+- Two review agents without the author's context, one a half. The worst of what they found: a cave's wall that stands on the line between two tiles was said not to exist, since only the tile beside it knows of the surface. The test kept its cave inside one tile. Also: rock hidden behind a fence or a slab, a water sea that lit its cave, a player in lava counted as drawing to the normal distance from 1.21.11 on, the other dimension's distance used after a change of dimension, a tile never finished on 26.3 when a mod's surface rule throws, and the server's tick waiting for the measure of a dimension's caves. All are fixed, the engine's with a test seen failing.
+- The server's tile files deleted under a running server are enough to see a tile go: it answers that it holds none at the client's next arrival.
+
+Verified:
+
+- Dev servers, a new world of seed 20261231, on NeoForge 1.21.1, 1.21.11 and 26.1.2, Fabric 26.2 and 26.3, Forge 1.20.1, `spike caves` at levels 0, 1, 3 and 5: the fast reading gives the plain one's value at each of the 282,897 samples of the three tiles of each version, no error in any log.
+- Against the generator's own columns, 1.40 % of the blocks are wrong at level 0 (0.14 % by more than 2 blocks), 2.56 % at level 1, 7.91 % at level 3. Against 16 real chunks, 3.95 % at level 0, what grows there included; the floor's block is right at 567 of 598 places, the ceiling's at 332 of 339.
+- A tile takes 0.31 to 0.42 s on 1.21.1 at levels 0 to 3, about 0.06 s farther. 113 tiles of the Nether took half a minute to pregenerate, 95 KB each (median), 172 KB at most.
+- A Fabric 1.21.1 client in single player (`nether-caves.cmd`): no error, no hole left open; nothing built during 35 s under the game's thick fog, the caves once the distance is 4,096 blocks.
+- The same client joined to a dev server (`nether-stream.cmd`): nothing built under the game's fog; then 88 tiles received, the caves drawn to the end, no hole. Of the real sections, the server kept back up to 206 in 10 s. Six tile files deleted from the server's world left the client too at its next arrival, and no hole opened.
+- The frame in the Nether at the worst case (3840x2019, render distance 32, maximum draw distance): about 350 frames a second, 1.8 to 1.9 ms on the GPU, 0.6 ms on the render thread, no hole. One frame of 906 ms came right after a teleport; its cause was not looked for.
+- The frame in the Overworld, the same settings: a flight, two runs each in turn with `main`, medians of the last 80 s. GPU 3,349 and 3,388 us before, 3,334 and 3,359 after; render thread 856 and 803 us before, 887 and 785 after; 2,306 and 2,301 frames in 10 s before, 2,257 and 2,328 after. No difference beyond the one between two runs. Meshing takes the same processor time: 713 and 663 us a job before, 639 and 709 after.
+
+Not verified: a real install, other mods' dimensions under a ceiling on this code (the prototype ran five), the sea of lava past 8,192 blocks (walls hid it in every capture), a Forge or NeoForge client behind a server.
+
+Left as it is: the lava far away is lighter than near by. The LODs shade the top of a block at full light where the Nether's own light gives 0.9; that explains a part only, and it is the same for the real LODs, before this work too.

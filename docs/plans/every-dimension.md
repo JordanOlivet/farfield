@@ -32,7 +32,7 @@ Read from the code and from the game's and mods' data. Nothing was run yet.
 
 - [x] E.0 A throwaway prototype (branch `r18-cave-spike`, never merged): the time, size and faithfulness of a tile that keeps the density grid, near and far, and the faces it gives. Done 2026-12-31, the user has seen the numbers (D.6, D.7). To build in E.2: equal parts of the density computed once, and a value past what the tile keeps not computed further (Amplified Nether 6.0 to 1.9 s a tile, no sample changed). The measures are in the journal, which comes with E.1.
 - [x] E.1 Extractions, no behavior change: `NoisePreview`, and the parts of `PreviewTile` and `PreviewVoxels` that R-18 touches. Done 2027-01-01: `NoisePreview` and `PreviewVoxels` are under the threshold, `PreviewTile` goes from 1,690 to 1,115 lines.
-- [ ] E.2 The Nether: the 3D tile, its ground, its sections, the hand-over to real chunks, the streaming with a message that a tile is gone, and D.5.
+- [~] E.2 The Nether: the 3D tile, its ground, its sections, the hand-over to real chunks, the streaming with a message that a tile is gone, and D.5 (ADR-204). Built and run on a dev server and its client; the user's test in the real install remains.
 - [ ] E.3 The caves' features: huge fungi, glowstone, lava.
 - [ ] E.4 The height tiles: stacked layers and water above the sea.
 - [ ] E.5 The generators that are not noise: a flat world, Eternal Starlight.
