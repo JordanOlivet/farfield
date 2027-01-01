@@ -35,7 +35,7 @@ final class StaleSections {
     /** When the next resting section may be asked: the selection orders the meshes again then; 0 for none. */
     private long nextRest;
     /**
-     * The preview sections whose last build missed a tile ({@link PreviewLayer#builtPartial}): their next mesh
+     * The preview sections whose last build missed a tile ({@link PreviewBuilder#builtPartial}): their next mesh
      * brings coverage. Written by the mesher threads, read by the render thread, under its own lock.
      */
     private final LongOpenHashSet previewPartial = new LongOpenHashSet();

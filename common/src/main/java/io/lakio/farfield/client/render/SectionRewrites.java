@@ -154,7 +154,7 @@ final class SectionRewrites {
                         meshedPreviewLight ? "on" : "off", n);
             } else {
                 Farfield.LOG.info("LOD preview features now {}: {} preview sections meshed again",
-                        PreviewLayer.featuresText(meshedPreviewFeatures), n);
+                        PreviewBuilder.featuresText(meshedPreviewFeatures), n);
             }
         }
     }

@@ -58,9 +58,9 @@ final class SectionMesher {
     /** Builds the mesh of a section, empty when it is not stored. */
     MeshResult build(LodWorld w, int gen, long key) throws IOException {
         boolean previewKey = PreviewLayer.isPreview(key);
-        LodSection section = previewKey ? previewLayer.build(w, key) : readSection(w, key);
+        LodSection section = previewKey ? previewLayer.builder().build(w, key) : readSection(w, key);
         if (previewKey) {
-            boolean missed = previewLayer.builtPartial(); // before the mesh reads its neighbors' layers
+            boolean missed = previewLayer.builder().builtPartial(); // before the mesh reads its neighbors' layers
             stale.builtPartial(key, missed);
         }
         return section == null ? MeshResult.empty(gen, key) : mesh(w, gen, key, section);
@@ -111,7 +111,7 @@ final class SectionMesher {
             // Its neighbors are built from the tiles: their solid layers for water faces, and
             // their light for every face on a border (else a sea floor face there took full
             // light, white bands through the preview's sea).
-            int[][] planes = previewLayer.solidNeighbors(w, key, classes, borderPlanes.get(), light);
+            int[][] planes = previewLayer.builder().solidNeighbors(w, key, classes, borderPlanes.get(), light);
             solid = translucent ? planes : null;
         } else {
             readNeighbors(w, key, classes, solid, light);
@@ -124,8 +124,8 @@ final class SectionMesher {
         mesher.get().mesh(section, classes, tintedMaterials, null, solid, light, out);
         // Masked preview columns only hide faces: their own quads are dropped.
         boolean preview = PreviewLayer.isPreview(key);
-        int dropped = preview ? PreviewLayer.maskGround(w) : -1;
-        int droppedFluid = preview ? PreviewLayer.maskFluid(w) : -1;
+        int dropped = preview ? PreviewBuilder.maskGround(w) : -1;
+        int droppedFluid = preview ? PreviewBuilder.maskFluid(w) : -1;
         int[] groups = new int[Resident.GROUPS + 1];
         for (int d = 0; d <= MeshBuffer.PLANTS; d++) {
             long[] quads = out.quads(d);
