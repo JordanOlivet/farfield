@@ -195,11 +195,18 @@ final class NoisePreview {
     /**
      * The blocks a player's preview is built to (E.3b): the single player's
      * own draw distance (the client in this process), else
-     * what its client's hint asks, at most the streaming radius.
+     * what its client's hint asks, at most the streaming radius. 0 where
+     * nothing would be drawn (decision D.3 of {@code
+     * docs/plans/every-dimension.md}), which under a ceiling is so until the
+     * client says otherwise.
      */
-    private static int distance(ServerPlayer p) {
+    private static int distance(PreviewDimension d, ServerPlayer p) {
         if (!Mc.server(p).isDedicatedServer() && Mc.isSingleplayerOwner(Mc.server(p), p)) {
-            return Math.min(PreviewPyramid.MAX_RANGE, RenderSettings.drawDistance());
+            int drawn = RenderSettings.drawnDistance(d.key);
+            return Math.min(PreviewPyramid.MAX_RANGE, drawn >= 0 ? drawn : d.ceiling ? 0 : RenderSettings.drawDistance());
+        }
+        if (d.ceiling) {
+            return 0; // not streamed yet
         }
         return Math.min(PreviewPyramid.MAX_RANGE, StreamServer.previewDistance(p));
     }
@@ -259,7 +266,10 @@ final class NoisePreview {
         for (ServerPlayer p : players) {
             Vec3 look = p.getLookAngle();
             double lookLength = Math.sqrt(look.x * look.x + look.z * look.z);
-            int drawn = distance(p);
+            int drawn = distance(d, p);
+            if (drawn <= 0) {
+                continue;
+            }
             farthest = Math.max(farthest, drawn);
             // The four steps (ADR-152): the near ring past the chunks the game itself sends, the levels
             // by the player's own detail.

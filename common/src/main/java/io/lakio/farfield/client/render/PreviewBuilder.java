@@ -4,6 +4,7 @@ import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.BinaryGreedyMesher;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
+import io.lakio.farfield.core.preview.CaveVoxels;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.preview.PreviewVoxels;
@@ -15,8 +16,8 @@ import java.io.UncheckedIOException;
 
 /**
  * Turns the preview's keys into sections, built from the stored tiles on the
- * mesher threads ({@link PreviewVoxels}), real chunks left out by their
- * masks. Which sections are drawn is {@link PreviewLayer}'s.
+ * mesher threads ({@link PreviewVoxels}, under a ceiling {@link
+ * CaveVoxels}), real chunks left out by their masks. Which sections are drawn is {@link PreviewLayer}'s.
  */
 final class PreviewBuilder {
 
@@ -85,9 +86,55 @@ final class PreviewBuilder {
         }
     }
 
+    /** The finest tile level a section of a draw level reads: any near by, as coarse as its voxels far away. */
+    private static int finest(int level) {
+        return level > PreviewLayer.TILE_LEVEL ? level - 2 : 0;
+    }
+
+    /** Whether the tile at a section's corner holds caves (ADR-204): then every tile of its dimension does. */
+    private static boolean holdsCaves(PreviewStore store, int level, long key) {
+        int size = LodSection.SIZE << level;
+        long source = store.coarseSource(finest(level), LodKey.x(key) * size, LodKey.z(key) * size);
+        PreviewTile.Summary summary = source < 0 ? null : store.summary(source);
+        return summary != null && summary.caves() != null;
+    }
+
+    /** A section of caves, each quarter of a tile under it looked up once. */
+    private LodSection buildCaves(LodWorld w, long key, int layerAxis, int layerIndex) {
+        PreviewStore store = w.preview();
+        int level = PreviewLayer.drawLevel(key);
+        int finest = finest(level);
+        it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<PreviewTile> seen = SEEN.get();
+        seen.clear();
+        int quarterShift = Integer.numberOfTrailingZeros(PreviewStore.blocks(finest) / 2);
+        CaveVoxels.Source source = (bx, bz) -> {
+            long quarter = (long) (bx >> quarterShift) << 32 | ((bz >> quarterShift) & 0xFFFFFFFFL);
+            PreviewTile known = seen.get(quarter);
+            if (known != null || seen.containsKey(quarter)) {
+                return known;
+            }
+            long stored = store.coarseSource(finest, bx, bz);
+            try {
+                PreviewTile tile = stored < 0 ? null : store.read(stored);
+                if (tile == null && layerAxis < 0) {
+                    missing(Math.floorDiv(bx, PreviewTile.BLOCKS), Math.floorDiv(bz, PreviewTile.BLOCKS));
+                }
+                seen.put(quarter, tile);
+                return tile;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
+        return CaveVoxels.build(level, LodKey.x(key), LodKey.y(key), LodKey.z(key), source, masks.maskOf(w), w.air(),
+                layerAxis, layerIndex);
+    }
+
     private LodSection build(LodWorld w, long key, int layerAxis, int layerIndex) throws IOException {
         PreviewStore store = w.preview();
         int level = PreviewLayer.drawLevel(key);
+        if (holdsCaves(store, level, key)) {
+            return buildCaves(w, key, layerAxis, layerIndex);
+        }
         if (level > PreviewLayer.TILE_LEVEL) {
             // The coarse tile over each place as stored, of level - 2 or coarser (E.3b).
             // Each place looked up once per section (ADR-141): read per column and its neighbors, the boxed keys
