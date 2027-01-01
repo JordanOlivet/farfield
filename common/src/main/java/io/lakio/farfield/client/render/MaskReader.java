@@ -77,9 +77,8 @@ final class MaskReader {
         fineMasks.clear();
     }
 
-    /** A real section of a level under {@link #TILE_LEVEL} was written: its chunks are read again. */
+    /** A real section of a level {@link RealGround} reads was written: its chunks are read again. */
     void written(long key) {
-        // The levels RealGround reads: its chunks are read again.
         int span = 2 << LodKey.level(key);
         int cx0 = LodKey.x(key) * span;
         int cz0 = LodKey.z(key) * span;

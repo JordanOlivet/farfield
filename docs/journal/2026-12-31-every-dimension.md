@@ -72,3 +72,36 @@ Verified:
 - Two review agents without the author's context, one a half: no change of behavior found.
 
 Not verified: a client's image, the frame, the other loaders in game. The server's tiles were not benchmarked: their times come from the two dev server runs of each code, 1.66 to 1.94 s an Overworld tile before and 1.68 to 1.91 s after.
+
+## E.2, the plan (2027-01-01, validated by the user)
+
+**Goal**: under a ceiling the preview shows the caves, from the edge of the real chunks to the distance it has in the Overworld (D.4).
+
+**Decisions**: the density is stored in 15 steps, a value at most 7 either side of the surface. The extractions are a pull request of their own, merged before the other. Beyond 8,192 blocks (D.6) a dimension has two fixed heights, its floor and its roof, measured once; where a voxel is taller than the dimension only a full slab is left.
+
+**Approach**, the first pull request: the masks leave `PreviewLayer`, the sections under the surface leave `StreamServer`, the tile requests leave `StreamClient`. The second one:
+
+1. `core`, the tile: the density, the floor and ceiling blocks, the biomes by height. It has a format of its own, so the height tiles of the other dimensions are not built again.
+2. `core`, the sections: the blocks at every draw level, and the light of the lava sea.
+3. The server's build: the fast density reading, the surface rules on each floor and each ceiling, real caves for tile levels 0 to 3, then floor and roof.
+4. The client and single player: the hand-over to real chunks, D.3, the refusal lifted. The captures and the frame rate are shown to the user before going on.
+5. The streaming: D.5, a message that a tile is gone, a new protocol version. Then the six versions.
+
+Huge fungi, glowstone and lava falls are E.3's.
+
+**Tests**: unit tests for the tile, the sections, D.5, the messages and a tile's removal. In place of the integration level, a dev server: the fast reading against the plain one, then tiles against real chunks. In place of the end-to-end level, a client at the worst case, in the Nether and in the Overworld before and after.
+
+**Risks**: the frame rate with caves, not known yet; 26.3's density reading, not measured; the size of the ground and the biomes in a tile.
+
+## E.2, the extractions (2027-01-01)
+
+No behavior change, one role a commit, members moved as they are.
+
+- `PreviewLayer` (1,533 to 775 lines) keeps the preview's selection and its sections. `MaskReader` reads from the stored sections which chunks of a tile are real, `PreviewMasks` holds the mask in use and the one that waits.
+- `StreamServer` (953 to 810 lines): `HiddenSections` says which sections the server keeps to itself (ADR-013).
+- `StreamClient` (1,025 to 878 lines): `PreviewTileFetches` asks for the tiles and stores those received. R-22 stays open: the class is still above the threshold.
+- `PreviewTile` (1,115 to 1,038 lines): the corners of floating ground (ADR-180) join `FloatingGround`, to leave room for the cave tile's field.
+
+Verified: each commit passes `projectCheck` and compiles on the six versions. A script compared every line of the old classes with the new ones, comments and messages included: what differs is the names of the collaborators and of one moved method, the visibilities, the values passed as arguments (session, radius, level), the session's guards now before the call, the tile scan's condition cut in two, a counter read and reset in one call, and comments. Two review agents without the author's context, one a half, found no change of behavior. They name two differences of order on a world switch, without effect: the chunks read from level 0 are dropped before the pending masks instead of after, and the current world is held in two fields set one after the other.
+
+Not verified: a client or a server running it. The mask of a tile is now reached through one more object, twice a section at selection; the frame was not measured.

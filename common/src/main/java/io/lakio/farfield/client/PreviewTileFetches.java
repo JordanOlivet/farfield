@@ -160,7 +160,7 @@ final class PreviewTileFetches {
         StreamClient.send(new StreamProtocol.TileFetch(session, tiles, haves).encode());
     }
 
-    /** A tile, or a part of one; once whole, {@code mirror}'s writer stores it under the mirror's ids. */
+    /** A tile, or a part of one; once whole, the writer stores it in {@code mirror} under the mirror's ids. */
     void tile(StreamProtocol.Tile part, LodWorld mirror, KeyTranslation blockKeys, KeyTranslation biomeKeys) {
         byte[] file;
         if (part.parts() == 1) {
@@ -192,7 +192,6 @@ final class PreviewTileFetches {
         localTiles.put(part.tile(), part.version());
         tilesReceived++;
         long key = part.tile();
-        LodWorld m = mirror;
         int[] blocks = blockKeys.map();
         int[] biomes = biomeKeys.map();
         byte[] received = file;
@@ -200,7 +199,7 @@ final class PreviewTileFetches {
             try {
                 PreviewTile tile = PreviewStore.decodeFile(received);
                 tile.remapIds(blocks, biomes);
-                m.preview().write(PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key), tile);
+                mirror.preview().write(PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key), tile);
             } catch (IOException | RuntimeException e) {
                 lostTiles.add(key);
                 Farfield.LOG.warn("LOD streaming: could not store level-{} preview tile {} {}",

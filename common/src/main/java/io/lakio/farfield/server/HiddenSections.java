@@ -18,8 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The sections a server keeps to itself, those under the surface (ADR-013,
  * {@link SurfaceIndex}), for {@link StreamServer}: a region's for its index,
- * one alone for a request or a push, and what was found kept until a section
- * there is written. Thread-safe.
+ * one alone for a request or a push. What was found is kept until the
+ * sections it was read from change. Thread-safe.
  */
 final class HiddenSections {
 

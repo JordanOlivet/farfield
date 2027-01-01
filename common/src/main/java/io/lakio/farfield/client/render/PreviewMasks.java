@@ -33,8 +33,10 @@ final class PreviewMasks {
     private final Executor executor;
     private final Changed listener;
     private volatile LodWorld world;
-    /** Per tile, its chunks with real data: 32 rows (z) of bits (x). */
-    /** Under {@link PreviewStore#spread} keys (ADR-141): tile keys collide along diagonals. */
+    /**
+     * Per tile, its chunks with real data: 32 rows (z) of bits (x). Under {@link PreviewStore#spread} keys
+     * (ADR-141): tile keys collide along diagonals.
+     */
     private final Map<Long, int[]> masks = new ConcurrentHashMap<>();
     private final MaskReader reader = new MaskReader(this::inUse);
     private final Set<Long> maskPending = ConcurrentHashMap.newKeySet();
