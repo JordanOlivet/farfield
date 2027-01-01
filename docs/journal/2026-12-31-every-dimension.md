@@ -1,0 +1,74 @@
+# The preview in every dimension (R-18)
+
+The plan is `docs/plans/every-dimension.md`.
+
+## E.0, the prototype (2026-12-31)
+
+A temporary command on the branch `r18-cave-spike` (never merged) read the final density on the corners of the noise's cells, one 512-block tile at a time and coarser, then rebuilt the blocks between them. NeoForge 1.21.1 dev server, new worlds, seed 20261231, around 1000, 1000, one thread, one run each. The rebuilt blocks were compared with the generator's own columns (1,024 a tile) and, at level 0, with 4 x 4 real chunks, carved and decorated.
+
+Time of a tile's densities, and blocks that differ:
+
+| Dimension | Time, level 0 | Wrong, level 0 | More than 2 blocks off, level 0 | Wrong, level 3 | Wrong, level 5 | Wrong, level 8 |
+|---|---|---|---|---|---|---|
+| The Nether | 0.24 s | 0.005 % | 0.000 % | 7.8 % | 21.0 % | 33.5 % |
+| The Nether under Amplified Nether | 4.8 s | 1.2 % | 0.24 % | 9.6 % | 19.2 % | 32.4 % |
+| Deeper and Darker's Otherside | 0.19 s | 0.35 % | 0.11 % | 7.8 % | 18.0 % | 19.8 % |
+| Antarchy's Thoraxis | 2.7 s | 0.06 % | 0.01 % | 4.5 % | 10.8 % | 19.9 % |
+| Antarchy's Cavaryn | 0.44 s | 2.8 % | 0.65 % | 10.8 % | 15.9 % | 18.1 % |
+
+- Against real chunks at level 0, 0.3 to 1.4 % of the blocks differ in the Nether, Amplified Nether and Thoraxis, 3.2 % in Cavaryn, 4.6 % in the Otherside. Real chunks also have carvers and features, which the grid leaves out.
+- Stored in 15 steps, a value at most 7 either side of the surface, a level-0 tile takes 62 KB in the Nether and 101 to 191 KB in the four others, for 0.8 to 3.3 % of wrong blocks (0.1 to 0.8 % more than 2 blocks off). With solid or free alone it takes 19 to 49 KB, for 2.7 to 4.9 %. From level 3 the two forms are within about 2 points of each other. An Overworld level-0 tile takes about 40 to 50 KB with its features. These sizes leave out the ground, the biomes and the features.
+- Quads a section column, one material only, so a lower bound: the Nether 1,600 to 1,770 at draw levels 0 to 4, against 390 to 700 for the Overworld's surface at the same place; Amplified Nether 3,400 to 5,700; Thoraxis 2,700 to 5,200; the Otherside 1,650 to 2,260; Cavaryn 2,280 to 3,270.
+- Cavaryn's far tile (level 8) took 70.7 s, 157 us a value against 1 us near. The cause was not looked for.
+- From draw level 7 (128-block voxels) the Nether is one voxel high. At draw level 10, read at the voxel's center, nothing is left in any of these dimensions.
+
+Not measured: the frame rate, the ground and the features in a cave, another version or loader. Each time comes from a single run, right after the server's start.
+
+## E.0, making it faster (2026-12-31)
+
+The user found these times too slow. The same prototype, dimensions and place, each shortcut timed on its third pass in the same run, against the plain read of the same tile. Time of a tile's densities at level 0:
+
+| Dimension | Plain | Shared subtrees | Shared subtrees and bounds |
+|---|---|---|---|
+| Amplified Nether | 6.0 s | 2.1 s | 1.9 s |
+| Thoraxis | 2.6 s | 2.4 s | 2.5 s |
+| Cavaryn | 0.49 s | 0.38 s | 0.38 s |
+| The Nether | 0.21 s | 0.20 s | 0.21 s |
+| The Otherside | 0.19 s | 0.18 s | 0.18 s |
+
+- **Shared subtrees**: Amplified Nether's tree evaluates 799 nodes, 627 of them repeats; read as 180 distinct nodes, each keeps its last value (by column where y does not count). **Bounds**: a tile clamps its values, so a `min` already under the lowest value kept skips its other side. Neither changed the side of a single sample in the five dimensions. Together they are the ones to build.
+- Another run of Amplified Nether gave 6.1 s and 1.8 s. The first series, on a busier or colder server, had given 4.8 s plain.
+- **Tried and ruled out near the player**: reading every second sample and the others only near a wall. It reads 63 to 70 % of the samples at level 0 and saves 12 to 28 % of the time on top of the two above, but puts 1.7 % of Amplified Nether's samples on the other side, and doubles its wrong blocks (2.1 to 4.1 %).
+- **Tried and ruled out**: leaving out the narrow caves. In Amplified Nether, 5 to 7 % less time and 0 to 3 % fewer quads.
+- **Half the layers** (16 blocks apart) from level 3: about half the time and half the size, but at level 3 the Nether goes from 7.9 to 12.4 % of wrong blocks. At level 5 it changes the wrong blocks by less than a point. Solid or free alone is the better way to a small tile at level 3 (40 KB and 9.8 % in the Nether).
+- What is left is the noise itself: 75 to 92 % of the stacks end in `ImprovedNoise.noise` in the Nether, Amplified Nether and Thoraxis. Reading it a column at a time, sharing what the layers have in common, was not tried.
+- Cavaryn far away: 160 us a sample over 64 columns of a level-8 tile. The stacks are in the mod's own cave builder: it lays out its caves area by area and keeps them, and samples 1,024 blocks apart fall in a new area each time. Nothing on our side of the call shortens that; not reading its caves that far does.
+- Nothing here lowers the number of faces.
+
+The prototype reads 1.21.1's tree by the types of its nodes. The other versions, 26.3 above all, whose functions are compiled (ADR-171), were not looked at.
+
+## E.1, the extractions (2026-12-31)
+
+**Goal**: room for the 3D tile. `NoisePreview` (1,413 lines), `PreviewVoxels` (1,656) and `PreviewTile` (1,690) are split by role, with no behavior change. **Approach**: one role a class, one class a commit, members moved as they are. **Tests**: none new, the preview's unit tests cover the engine half; the server half has no test level, so the same tiles are built on a dev server before and after. **Risks**: a wrong owner put before a moved field, a hot path that allocates more, an import only 26.3 needs.
+
+What moved:
+
+- `NoisePreview` keeps which quarter is built, when and on which thread (486 lines, out of the ratchet). `TileBuilder` builds the quarter, `TileCells` lays its blocks, `PreviewFill` times the fill of a view, `PreviewSpikes` holds the operator's measures.
+- `PreviewVoxels` keeps the build of a section (583 lines, out of the ratchet). `SectionStamp` writes or counts blocks in a section, `StandingBlocks` stamps trees, features and buildings with it, `PreviewLight` lights it, `PreviewColumns` reads the columns.
+- `PreviewTile` keeps the data (1,115 lines, still in the ratchet). `PreviewTileCodec` holds the bytes, `PreviewTileExpansion` the cut of a coarse tile, `PreviewTileQuarters` the copy of a quarter. The format stays 23.
+
+Found on the way:
+
+- The script that put the owner before the moved fields also rewrote words inside three exception messages. The line comparison stripped the owners, so it hid the defect; it now compares the text of the messages as it is.
+- The review found the same defect in one comment, two comments that pointed to the wrong class, and members left wider than needed.
+- Two dev servers of the same code do not store the same bytes: the features of two level-0 tiles differ by a few runs, so files cannot be compared by hash.
+
+Verified:
+
+- Every commit: `projectCheck`. The four of the server half and the last of the engine half: the six versions compile. The engine's steps in between were not compiled on the six versions.
+- NeoForge 1.21.1 dev server, new world, seed 20261231, the same seven tiles (Overworld levels 0, 0, 1, 3 and 8, the End levels 0 and 4), two runs of each code, compared by block name. Ground and biomes are the same in the four runs. Features differ on two tiles, from one run to the next of the same code too. The canopies of the level-1 tile differ in one of the four runs, in their blocks only.
+- The 28 stored tiles, turned into sections at draw levels 0 to 6 by the old code and by the new one: the same voxels, light and fill.
+- Speed (2027-01-01), `PreviewBenchmark` `wholeSection` and `sixLayers`, draw levels 0, 2 and 4, bare and frozen ground, the two codes in turn, four runs each, order swapped each round. Memory allocated an operation: the same in 11 cases of 12, 96 bytes less in the last. Time, median of the runs: from 7.4 % less to 11.3 % more, for a spread of 5 to 60 % between runs of one code. The three cases slower by more than 8 % were run again alone, eight runs each: a whole bare section at level 4 523 to 493 us, six frozen layers at level 2 96.0 to 95.2 us, six frozen layers at level 4 94.3 to 99.8 us. The last one was slower in both series (11 % then 6 %), so a few microseconds there may be real; the whole frozen section at the same level is not slower (102 to 95 us). A first series, run while two reviews worked on the machine, was thrown away.
+- Two review agents without the author's context, one a half: no change of behavior found.
+
+Not verified: a client's image, the frame, the other loaders in game. The server's tiles were not benchmarked: their times come from the two dev server runs of each code, 1.66 to 1.94 s an Overworld tile before and 1.68 to 1.91 s after.
