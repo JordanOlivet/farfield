@@ -154,6 +154,9 @@ final class PreviewTileQuarters {
 
     /** The summary of a level-0 view, quarter q from {@code parts[q]}, cut from the tile of key {@code sources[q]}. */
     static PreviewTile.Summary summary(PreviewTile.Summary[] parts, long[] sources) {
+        if (parts[0].caves() != null) {
+            return CaveSlices.join(parts);
+        }
         short[] min = new short[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
         short[] max = new short[min.length];
         int sea = Integer.MIN_VALUE;

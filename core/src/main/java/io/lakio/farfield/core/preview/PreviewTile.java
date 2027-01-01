@@ -110,6 +110,9 @@ public final class PreviewTile {
     /** The columns the features dug (ADR-118): {@link #PIT_INTS} ints each, sorted by {@link #pitWord}. */
     int[] pits = new int[0];
 
+    /** The caves of a dimension under a ceiling, which stand for everything above but the ground and the sea; else null. */
+    CaveTile cave;
+
     /** Crown shapes of a {@link TreeKind}. */
     public static final int BLOB = 0;
     /** A cone narrowing to a point: spruces and pines. */
@@ -598,6 +601,15 @@ public final class PreviewTile {
         return PreviewTileExpansion.expandedSummary(this, ox, oz);
     }
 
+    /** The tile's caves (ADR-204), null for a tile of heights. */
+    public CaveTile cave() {
+        return cave;
+    }
+
+    public void setCave(CaveTile caves) {
+        cave = caves;
+    }
+
     public void setHeight(int i, int k, int surfaceY) {
         heights[k * SAMPLES + i] = (short) surfaceY;
     }
@@ -789,6 +801,10 @@ public final class PreviewTile {
 
     /** Lowest and highest sample of each chunk (its 5 x 5 samples), as {@link Summary}. */
     public Summary summary() {
+        int seaTop = water >= 0 ? seaLevel : Integer.MIN_VALUE;
+        if (cave != null) {
+            return new Summary(null, null, seaTop, quarters, CaveSlices.of(cave, seaTop));
+        }
         short[] min = new short[CHUNKS * CHUNKS];
         short[] max = new short[CHUNKS * CHUNKS];
         for (int cz = 0; cz < CHUNKS; cz++) {
@@ -864,15 +880,20 @@ public final class PreviewTile {
                 }
             }
         }
-        return new Summary(min, max, water >= 0 ? seaLevel : Integer.MIN_VALUE, quarters);
+        return new Summary(min, max, seaTop, quarters);
     }
 
     /**
      * What decides which sections of a tile hold something: per chunk the
      * lowest and highest surface; the sea level, or {@code Integer.MIN_VALUE}
-     * without sea; the quarters built and complete ({@link #quarters()}).
+     * without sea; the quarters built and complete ({@link #quarters()}). A
+     * cave tile has its {@code caves} in place of the two surfaces.
      */
-    public record Summary(short[] chunkMin, short[] chunkMax, int sea, int quarters) {
+    public record Summary(short[] chunkMin, short[] chunkMax, int sea, int quarters, CaveSlices caves) {
+
+        public Summary(short[] chunkMin, short[] chunkMax, int sea, int quarters) {
+            this(chunkMin, chunkMax, sea, quarters, null);
+        }
 
         /** Every quarter built and complete. */
         public boolean complete() {
@@ -903,6 +924,9 @@ public final class PreviewTile {
          * real sea goes down to the real floor).
          */
         public boolean spans(int cx0, int cz0, int cx1, int cz1, int y0, int y1, int voxel, int lowest) {
+            if (caves != null) {
+                return caves.spans(cx0, cz0, cx1, cz1, y0, y1, voxel);
+            }
             int lo = lowest;
             int hi = sea;
             for (int cz = Math.max(0, cz0 - 1); cz <= Math.min(CHUNKS - 1, cz1 + 1); cz++) {
@@ -925,49 +949,7 @@ public final class PreviewTile {
      * @throws IllegalArgumentException for an id past the end of its map
      */
     public void remapIds(int[] materials, int[] biomes) {
-        below = mapId(materials, below);
-        water = mapId(materials, water);
-        ice = mapId(materials, ice);
-        iceberg = mapId(materials, iceberg);
-        plantGround = mapId(materials, plantGround);
-        canopySnow = mapId(materials, canopySnow);
-        for (int i = 0; i < top.length; i++) {
-            top[i] = mapId(materials, top[i]);
-            filler[i] = mapId(materials, filler[i]);
-            if (canopy[i] != 0) {
-                int w = canopy[i];
-                canopy[i] = canopyWord(mapId(materials, canopyMaterial(w)), canopyTop(w), canopyThickness(w),
-                        canopySnowy(w));
-            }
-        }
-        for (int i = 0; i < this.biomes.length; i++) {
-            this.biomes[i] = mapId(biomes, this.biomes[i]);
-        }
-        kinds.replaceAll(k -> new TreeKind(mapId(materials, k.trunk()), mapId(materials, k.leaves()), k.height(),
-                k.radius(), k.crownHeight(), k.shape(), mapId(materials, k.snow())));
-        buildings.replaceAll(b -> new Building(b.x(), b.z(), b.width(), b.depth(), b.floor(), b.top(),
-                mapId(materials, b.wall()), mapId(materials, b.roof())));
-        plantKinds.replaceAll(m -> mapId(materials, m));
-        for (int[] runs : features) {
-            if (runs != null) {
-                for (int j = 1; j < runs.length; j += 2) {
-                    runs[j] = mapId(materials, runs[j]);
-                }
-            }
-        }
-        for (int i = 3; i < pits.length; i += PIT_INTS) {
-            pits[i] = mapId(materials, pits[i]);
-        }
-    }
-
-    private static int mapId(int[] map, int id) {
-        if (id < 0) {
-            return id;
-        }
-        if (id >= map.length) {
-            throw new IllegalArgumentException("no mapping for id " + id);
-        }
-        return map[id];
+        PreviewTileIds.remap(this, materials, biomes);
     }
 
     public void encode(ByteWriter out) {

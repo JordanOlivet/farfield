@@ -198,8 +198,12 @@ public final class PreviewStore {
     /** The summary of a source tile cut to level-0 place (tileX, tileZ). */
     private PreviewTile.Summary sourceSummary(long source, int tileX, int tileZ) throws IOException {
         int level = level(source);
-        if (level == 0) {
-            return summaries.get(spread(source));
+        PreviewTile.Summary whole = summaries.get(spread(source));
+        if (level == 0 || whole == null) {
+            return whole;
+        }
+        if (whole.caves() != null) {
+            return CaveSlices.expand(whole, level, tileX - (tileX(source) << level), tileZ - (tileZ(source) << level));
         }
         PreviewTile tile = coarse(source);
         return tile == null ? null
@@ -296,6 +300,12 @@ public final class PreviewStore {
         return summaries.get(spread(key));
     }
 
+    /** Whether the tile of a key holds caves: read as stored at every level ({@link CaveVoxels}), so kept decoded. */
+    private boolean caves(long key) {
+        PreviewTile.Summary s = summaries.get(spread(key));
+        return s != null && s.caves() != null;
+    }
+
     /** A stored tile by its key, as written, or null. */
     public PreviewTile read(long key) throws IOException {
         return read(level(key), tileX(key), tileZ(key));
@@ -307,7 +317,7 @@ public final class PreviewStore {
         if (!summaries.containsKey(spread(key))) {
             return null;
         }
-        return level == 0 ? PreviewTileFile.load(file(key)) : coarse(key);
+        return level == 0 && !caves(key) ? PreviewTileFile.load(file(key)) : coarse(key);
     }
 
     /** Per quarter of level-0 place (tileX, tileZ), the key of the finest tile with it built; null when one has none. */
@@ -409,7 +419,7 @@ public final class PreviewStore {
                 cache.put(spread(key), stored.hasCanopy() ? stored.expand(0, 0) : stored);
             }
         }
-        if (level > 0) {
+        if (level > 0 || stored.cave() != null) {
             synchronized (coarse) {
                 coarse.put(spread(key), stored);
             }
