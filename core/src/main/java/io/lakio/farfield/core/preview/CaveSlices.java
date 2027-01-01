@@ -95,7 +95,8 @@ public final class CaveSlices {
     /**
      * Whether blocks [y0, y1) may hold a drawn voxel of {@code voxel} blocks
      * over chunks [cx0, cx1] x [cz0, cz1] of the tile. A surface a voxel away
-     * counts: the wall of a cave beside the section stands in the section.
+     * counts: the wall of a cave beside the section stands in the section. One in the
+     * next tile is {@link CaveEdges}'s.
      */
     boolean spans(int cx0, int cz0, int cx1, int cz1, int y0, int y1, int voxel) {
         long wanted = bits((long) y0 - voxel, (long) y1 + voxel);

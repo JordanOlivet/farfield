@@ -4,20 +4,14 @@ import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.util.ByteReader;
 import io.lakio.farfield.core.util.ByteWriter;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The tiles of a dimension under a ceiling and the sections built from them (ADR-204). */
@@ -32,17 +26,17 @@ class CaveTest {
     private static final int CEILING = 12;
 
     /** Whether the world is solid on a sample of it. */
-    private interface Shape {
+    interface Shape {
         double density(int x, int y, int z);
     }
 
     /** Rolling caves between a solid bottom and a solid roof, 128 blocks high. */
-    private static double caves(int x, int y, int z) {
+    static double caves(int x, int y, int z) {
         double wave = Math.sin(x / 23.0) + Math.cos(z / 19.0) + 1.4 * Math.sin(y / 11.0 + x / 41.0);
         return wave * 4 + Math.max(0, 10 - y) + Math.max(0, y - 112);
     }
 
-    private static PreviewTile tile(int level, int tileX, int tileZ, int[] layers, Shape shape) {
+    static PreviewTile tile(int level, int tileX, int tileZ, int[] layers, Shape shape) {
         PreviewTile tile = new PreviewTile();
         tile.setLevel(level);
         tile.setBelow(ROCK);
@@ -67,11 +61,11 @@ class CaveTest {
         return tile;
     }
 
-    private static PreviewTile tile(int level) {
+    static PreviewTile tile(int level) {
         return tile(level, 0, 0, CaveTile.evenLayers(0, 128, 8), CaveTest::caves);
     }
 
-    private static PreviewTile slabs(int level, int floor, int roof) {
+    static PreviewTile slabs(int level, int floor, int roof) {
         int[] layers = {0, floor - 1, floor, roof - 1, roof, 128};
         return tile(level, 0, 0, layers, (x, y, z) -> y < floor || y >= roof ? 7 : -7);
     }
@@ -105,6 +99,7 @@ class CaveTest {
     void aTileComesBackWholeFromItsBytes() {
         PreviewTile t = tile(2);
         t.setWater(LAVA, 32);
+        t.cave().setFluidLight(15);
         t.setQuarters(0x13);
         t.cave().setBiome(3, 4, 5, 77);
         PreviewTile back = copy(t);
@@ -112,6 +107,7 @@ class CaveTest {
         assertEquals(0x13, back.quarters());
         assertEquals(LAVA, back.water());
         assertEquals(32, back.seaLevel());
+        assertEquals(15, back.cave().fluidLight);
         assertEquals(ROCK, back.below());
         assertArrayEquals(t.cave().layers, back.cave().layers);
         assertArrayEquals(t.cave().values, back.cave().values);
@@ -320,6 +316,7 @@ class CaveTest {
         assertFalse(caves.surface(9, 7, 32, 64), "another chunk's");
         assertFalse(caves.surface(7, 1, 32, 64), "x and z are not swapped");
         t.setWater(LAVA, 32);
+        t.cave().setFluidLight(15);
         assertTrue(t.summary().caves().surface(9, 7, 0, 32), "the sea's surface");
         assertFalse(t.summary().caves().surface(9, 7, 32, 64));
     }
@@ -328,6 +325,7 @@ class CaveTest {
     void oneLayerAloneIsTheWholeSectionsLayer() {
         PreviewTile t = tile(0);
         t.setWater(LAVA, 32);
+        t.cave().setFluidLight(15);
         for (int level = 0; level <= 2; level += 2) {
             LodSection whole = section(t, level, 1, 0, 1);
             for (int axis = 0; axis < 3; axis++) {
@@ -352,6 +350,7 @@ class CaveTest {
     void theFluidFillsTheFreeBlocksUnderItsLevelAndLightsThoseOver() {
         PreviewTile t = slabs(0, 20, 40);
         t.setWater(LAVA, 32);
+        t.cave().setFluidLight(15);
         LodSection s = section(t, 0, 0, 0, 0);
         assertEquals(FLOOR, s.material(5, 19, 5));
         assertEquals(LAVA, s.material(5, 20, 5));
@@ -366,12 +365,14 @@ class CaveTest {
         assertEquals(CEILING, over.material(5, 8, 5));
         PreviewTile shelf = tile(0, 0, 0, new int[]{0, 19, 20, 39, 40, 41, 42, 128}, (x, y, z) -> y < 20 || y == 40 || y == 41 ? 7 : -7);
         shelf.setWater(LAVA, 32);
+        shelf.cave().setFluidLight(15);
         LodSection shaded = section(shelf, 0, 0, 1, 0);
         assertEquals(7, shaded.blockLight().get(5, 7, 5));
         assertEquals(0, shaded.blockLight().get(5, 10, 5), "over the shelf");
         // A floor under the fluid's surface in the same coarse voxel: the fluid shows.
         PreviewTile shallow = slabs(0, 30, 90);
         shallow.setWater(LAVA, 32);
+        shallow.cave().setFluidLight(15);
         assertEquals(LAVA, section(shallow, 3, 0, 0, 0).material(2, 3, 2));
         assertNull(CaveVoxels.build(0, 0, 8, 0, (x, z) -> t, null, AIR, -1, 0), "nothing over the world");
     }
@@ -399,6 +400,7 @@ class CaveTest {
     void aTileMovesToAnotherStoresIds() {
         PreviewTile t = tile(0);
         t.setWater(LAVA, 32);
+        t.cave().setFluidLight(15);
         t.cave().setBiome(1, 1, 1, 2);
         int[] materials = new int[13];
         for (int i = 0; i < materials.length; i++) {
@@ -410,22 +412,6 @@ class CaveTest {
         assertEquals(List.of(new CaveTile.Ground(110, 111, 112)), t.cave().grounds);
         assertEquals(7, t.cave().biome(1, 1, 20));
         assertEquals(-1, t.cave().biome(2, 1, 20));
-    }
-
-    @Test
-    void aQuarterBuiltLaterJoinsTheOthers() {
-        PreviewTile whole = tile(0);
-        for (int c = 0; c < PreviewTile.CHUNKS; c++) {
-            whole.cave().setBiome(c, c, 2, 40 + c);
-        }
-        CaveTile joined = new CaveTile(whole.cave().layers);
-        for (int q = 3; q >= 0; q--) {
-            joined.copyQuarter(whole.cave(), q);
-        }
-        assertArrayEquals(whole.cave().values, joined.values);
-        assertArrayEquals(whole.cave().boxes, joined.boxes);
-        assertArrayEquals(whole.cave().biomes, joined.biomes);
-        assertThrows(IllegalArgumentException.class, () -> joined.copyQuarter(slabs(0, 34, 97).cave(), 0));
     }
 
     @Test
@@ -447,62 +433,24 @@ class CaveTest {
     }
 
     @Test
-    void aRemovedTileLeavesItsPlacesToACoarserOne(@TempDir Path dir) throws Exception {
-        PreviewStore store = new PreviewStore(dir);
-        store.write(1, 0, 0, tile(1));
-        store.write(0, 0, 0, tile(0));
-        store.write(0, 5, 5, tile(0, 5, 5, CaveTile.evenLayers(0, 128, 8), CaveTest::caves));
-        assertEquals(0, PreviewStore.level(store.coarseSource(0, 10, 10)));
-        List<Long> places = new ArrayList<>();
-        List<Long> tiles = new ArrayList<>();
-        store.addListener(places::add);
-        store.addTileListener(tiles::add);
-
-        assertTrue(store.remove(0, 0, 0));
-        assertEquals(List.of(PreviewStore.key(0, 0)), places);
-        assertEquals(List.of(PreviewStore.key(0, 0, 0)), tiles);
-        assertEquals(PreviewStore.key(1, 0, 0), store.coarseSource(0, 10, 10));
-        assertNotNull(store.read(0, 0), "the coarser tile shows there");
-        assertNull(store.readFile(0, 0, 0));
-        assertFalse(store.remove(0, 0, 0), "a second time");
-
-        PreviewTile quarter = tile(0);
-        quarter.setQuarters(0x11);
-        store.write(0, 0, 0, quarter);
-        PreviewTile.Summary joined = store.summary(0, 0);
-        assertSame(joined, store.summary(0, 0), "kept between reads");
-        assertTrue(store.remove(0, 0, 0));
-        assertNotSame(joined, store.summary(0, 0));
-
-        assertTrue(store.remove(0, 5, 5));
-        assertNull(store.read(5, 5));
-        assertNull(store.summary(5, 5));
-        PreviewStore again = new PreviewStore(dir);
-        assertEquals(1, again.size(), "the files are gone too");
+    void aFluidWithoutLightLightsNothing() {
+        PreviewTile t = slabs(0, 10, 100);
+        t.setWater(LAVA, 32);
+        LodSection dark = section(t, 0, 1, 0, 1);
+        t.cave().setFluidLight(15);
+        LodSection lit = section(t, 0, 1, 0, 1);
+        assertEquals(LAVA, dark.material(4, 20, 4));
+        assertEquals(0, dark.blockLight().get(4, 20, 4));
+        assertEquals(15, lit.blockLight().get(4, 20, 4));
     }
 
     @Test
-    void theStoreGivesEachPlaceItsFinestTile(@TempDir Path dir) throws Exception {
-        PreviewStore store = new PreviewStore(dir);
-        List<Long> heard = new ArrayList<>();
-        store.addListener(heard::add);
-        store.write(2, 0, 0, tile(2));
-        assertEquals(16, heard.size());
-        assertNotNull(store.summary(3, 3).caves());
-        PreviewTile fine = tile(0);
-        fine.setQuarters(0x11);
-        store.write(0, 0, 0, fine);
-        assertEquals(PreviewStore.key(0, 0, 0), store.coarseSource(0, 10, 10));
-        assertEquals(PreviewStore.key(2, 0, 0), store.coarseSource(0, 300, 10));
-        assertEquals(0, store.read(store.coarseSource(0, 10, 10)).level());
-        PreviewTile.Summary joined = store.summary(0, 0);
-        assertTrue(joined.complete());
-        assertNotNull(joined.caves());
-        // A tile written again is read again, at level 0 too.
-        store.write(0, 0, 0, slabs(0, 34, 97));
-        assertTrue(store.read(PreviewStore.key(0, 0, 0)).cave().solid(0, 0, 33, 0));
-        assertFalse(store.read(PreviewStore.key(0, 0, 0)).cave().solid(0, 0, 34, 0));
-        assertNotNull(new PreviewStore(dir).summary(0, 0).caves(), "read again at the next start");
+    void aTileOfAnImpossibleHeightIsRefused() {
+        for (int top : new int[]{1 << 24, 1 << 30}) {
+            PreviewTile t = tile(0);
+            t.cave().layers[t.cave().layers() - 1] = top;
+            assertThrows(IllegalArgumentException.class, () -> copy(t));
+        }
     }
 
     @Test

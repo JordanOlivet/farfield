@@ -207,7 +207,7 @@ final class PreviewPregen {
 
     /**
      * Why a task waits whatever its state, or null: no preview is built in
-     * its dimension (listed in dimension_exclude, R-20; a ceiling; no noise
+     * its dimension (listed in dimension_exclude, R-20; no noise
      * generator), or the world has no such dimension any more. It keeps its
      * state and runs again once the reason is gone; counted as running, it
      * would build nothing for ever and keep an empty server awake (ADR-172).

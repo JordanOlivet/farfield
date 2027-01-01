@@ -235,7 +235,7 @@ final class FastDensity {
             case "squeeze" -> new Node() {
                 @Override
                 double eval(DensityFunction.SinglePointContext at, double lo, double hi) {
-                    double v = Math.max(-1, Math.min(1, in.eval(at, unsqueeze(lo), unsqueeze(hi))));
+                    double v = Math.max(-1, Math.min(1, in.eval(at, unsqueeze(lo, -1), unsqueeze(hi, 1))));
                     return v / 2 - v * v * v / 24;
                 }
             };
@@ -255,16 +255,17 @@ final class FastDensity {
         return n;
     }
 
-    /** An input whose squeezed value is at or past {@code y}, a little outward. */
-    private static double unsqueeze(double y) {
-        if (Math.abs(y) > 0.45) {
-            return y > 0 ? INF : -INF;
+    /** An input whose squeezed value is {@code y}, or a little farther on {@code side} (-1 below, 1 above). */
+    private static double unsqueeze(double y, int side) {
+        if (y * side > 0.45) {
+            return side * INF;
         }
+        y = y * side < -0.45 ? -0.45 * side : y;
         double x = 2 * y;
         for (int i = 0; i < 4; i++) {
             x = 2 * y + x * x * x / 12;
         }
-        return x * 1.02;
+        return x * side > 0 ? x * 1.02 : x / 1.02;
     }
 
     private Node clamp(DensityFunction f) {
@@ -275,6 +276,9 @@ final class FastDensity {
         Node n = new Node() {
             @Override
             double eval(DensityFunction.SinglePointContext at, double lo, double hi) {
+                if (hi <= least || lo >= most) {
+                    return hi <= least ? least : most; // at or past the bound whatever the input
+                }
                 return Math.max(least, Math.min(most, in.eval(at, Math.max(lo, least), Math.min(hi, most))));
             }
         };

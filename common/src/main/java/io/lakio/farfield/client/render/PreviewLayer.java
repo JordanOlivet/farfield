@@ -2,6 +2,7 @@ package io.lakio.farfield.client.render;
 
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
+import io.lakio.farfield.core.preview.CaveEdges;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.preview.PreviewVoxels;
@@ -257,15 +258,15 @@ final class PreviewLayer {
         }, plain -> draw.accept(toPreview(plain)), plain -> want.accept(toPreview(plain)));
     }
 
-    /**
-     * The tiles whose resident preview sections must be meshed again, since
-     * the last call; also tells whether the selection must run again. Render thread.
-     */
     /** Whether the last {@link #drainChanges} drained coarse tiles written. Render thread. */
     boolean coarseChanged() {
         return !drainedCoarse.isEmpty();
     }
 
+    /**
+     * The tiles whose resident preview sections must be meshed again, since
+     * the last call; also tells whether the selection must run again. Render thread.
+     */
     boolean drainChanges(Map<Long, int[]> tiles) {
         boolean changed = masks.takeChanged();
         drainedCoarse.clear();
@@ -298,12 +299,7 @@ final class PreviewLayer {
             drainedTiles.add(tile.longValue());
             int[] rows = changedChunks.remove(tile);
             if (rows != null) {
-                tiles.merge(tile, rows, (a, b) -> {
-                    for (int z = 0; z < a.length; z++) {
-                        a[z] |= b[z];
-                    }
-                    return a;
-                });
+                tiles.merge(tile, rows, PreviewLayer::either);
             }
             changed = true;
         }
@@ -312,7 +308,9 @@ final class PreviewLayer {
             for (int i = 0; i < coarse.length; i++) {
                 coarse[i] = drainedCoarse.get(i);
             }
-            existenceOps.add(new long[][]{drainedTiles.toLongArray(), coarse});
+            long[] near = drainedTiles.toLongArray();
+            existenceOps.add(w == null || !w.preview().holdsCaves() ? new long[][]{near, coarse}
+                    : new long[][]{CaveEdges.withNeighbors(near), CaveEdges.withNeighbors(coarse)});
         }
         return changed;
     }
@@ -476,7 +474,8 @@ final class PreviewLayer {
             return false;
         }
         int q = (z - tz >= blocks / 2 ? 2 : 0) + (x - tx >= blocks / 2 ? 1 : 0);
-        return (quarters >> q & 1) != 0 && store.coarseSource(shift - 2, (int) x, (int) z) == raw;
+        return (quarters >> q & 1) != 0
+                && (store.coarseSource(shift - 2, (int) x, (int) z) == raw || store.summary(raw) == null); // or removed
     }
 
     /** Before a batch of {@link #touched} calls on {@code tiles}: the far sections over them. Render thread. */
@@ -508,8 +507,7 @@ final class PreviewLayer {
     private boolean computeExists(long plain) {
         LodWorld w = world;
         int level = LodKey.level(plain);
-        int s = 1 << level;
-        int size = LodSection.SIZE * s;
+        int size = LodSection.SIZE << level;
         int bx = LodKey.x(plain) * size;
         int bz = LodKey.z(plain) * size;
         int tileX = Math.floorDiv(bx, PreviewTile.BLOCKS);
@@ -545,7 +543,8 @@ final class PreviewLayer {
                 }
             }
         }
-        return summary.spans(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1, y0, y0 + size, s, lowest);
+        return summary.spans(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1, y0, y0 + size, 1 << level, lowest)
+                || w.preview().holdsCaves() && CaveEdges.beside(w.preview(), level, 0, bx, y0, bz);
     }
 
     /**
@@ -558,8 +557,7 @@ final class PreviewLayer {
     private boolean computeFarExists(long plain) {
         LodWorld w = world;
         int level = LodKey.level(plain);
-        int s = 1 << level;
-        int size = LodSection.SIZE * s;
+        int size = LodSection.SIZE << level;
         int bx = LodKey.x(plain) * size;
         int bz = LodKey.z(plain) * size;
         long source = w.preview().coarseSource(level - 2, bx, bz);
@@ -573,7 +571,8 @@ final class PreviewLayer {
         int cz0 = Math.floorMod(bz, PreviewStore.blocks(t)) / chunkBlocks;
         int chunks = Math.max(1, size / chunkBlocks);
         int y0 = LodKey.y(plain) * size;
-        return summary.spans(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1, y0, y0 + size, s);
+        return summary.spans(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1, y0, y0 + size, 1 << level)
+                || w.preview().holdsCaves() && CaveEdges.beside(w.preview(), level, level - 2, bx, y0, bz);
     }
 
     private static int[] filledRows() {
@@ -584,13 +583,15 @@ final class PreviewLayer {
 
     /** Records chunks of a tile to mesh again; any thread. */
     private void changed(long tile, int[] rows) {
-        changedChunks.merge(tile, rows.clone(), (a, b) -> {
-            for (int z = 0; z < a.length; z++) {
-                a[z] |= b[z];
-            }
-            return a;
-        });
+        changedChunks.merge(tile, rows.clone(), PreviewLayer::either);
         changedTiles.add(tile);
+    }
+
+    private static int[] either(int[] a, int[] b) {
+        for (int z = 0; z < a.length; z++) {
+            a[z] |= b[z];
+        }
+        return a;
     }
 
     /**
@@ -610,5 +611,4 @@ final class PreviewLayer {
         }
         return false;
     }
-
 }

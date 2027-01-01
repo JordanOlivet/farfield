@@ -32,4 +32,10 @@ final class TilePlaces {
         }
         return out;
     }
+
+    /** The keys among {@code places}, level-0 ones, that lie under a tile. */
+    static long[] under(int level, int tileX, int tileZ, java.util.Set<Long> places) {
+        return places.stream().mapToLong(Long::longValue).filter(place -> PreviewStore.tileX(place) >> level == tileX
+                && PreviewStore.tileZ(place) >> level == tileZ).toArray();
+    }
 }

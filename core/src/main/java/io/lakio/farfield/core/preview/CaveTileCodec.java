@@ -11,6 +11,8 @@ import io.lakio.farfield.core.util.ByteWriter;
 final class CaveTileCodec {
 
     static final int FORMAT = 24;
+    /** No world reaches farther up or down: more is a damaged file, and would take the memory for its biomes. */
+    private static final int MAX_HEIGHT = 4096;
 
     private CaveTileCodec() {
     }
@@ -23,6 +25,7 @@ final class CaveTileCodec {
         out.writeVarInt(t.below);
         out.writeVarInt(t.water + 1);
         out.writeInt(t.seaLevel);
+        out.writeByte(cave.fluidLight);
         out.writeVarInt(cave.layers());
         for (int y : cave.layers) {
             out.writeInt(y);
@@ -63,6 +66,7 @@ final class CaveTileCodec {
         t.below = in.readVarInt();
         t.water = in.readVarInt() - 1;
         t.seaLevel = in.readInt();
+        int fluidLight = in.readByte();
         int layers = in.readVarInt();
         if (layers < 2 || layers > CaveTile.MAX_LAYERS) {
             throw new IllegalArgumentException("bad layer count " + layers);
@@ -70,8 +74,12 @@ final class CaveTileCodec {
         int[] heights = new int[layers];
         for (int j = 0; j < layers; j++) {
             heights[j] = in.readInt();
+            if (heights[j] < -MAX_HEIGHT || heights[j] > MAX_HEIGHT) {
+                throw new IllegalArgumentException("bad layer height " + heights[j]);
+            }
         }
         CaveTile cave = new CaveTile(heights);
+        cave.setFluidLight(fluidLight);
         for (int j = 0; j < layers; j++) {
             for (int k = 0; k < PreviewTile.SAMPLES; k++) {
                 int value = 0;

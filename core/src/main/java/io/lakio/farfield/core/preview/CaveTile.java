@@ -48,6 +48,9 @@ public final class CaveTile {
     /** Per slice of a chunk, {@code (cz * CHUNKS + cx) * slices() + slice}; -1 for unknown. */
     final int[] biomes;
 
+    /** The light the tile's fluid gives, 0 to 15: lava's 15, water's 0. */
+    int fluidLight;
+
     /** A tile with every block free, its layers at these heights (two at least, rising). */
     public CaveTile(int[] layerHeights) {
         if (layerHeights.length < 2 || layerHeights.length > MAX_LAYERS) {
@@ -63,6 +66,10 @@ public final class CaveTile {
         boxes = new byte[CELLS * CELLS * boxes()];
         biomes = new int[CHUNKS * CHUNKS * slices()];
         Arrays.fill(biomes, -1);
+    }
+
+    public void setFluidLight(int light) {
+        fluidLight = Math.max(0, Math.min(15, light));
     }
 
     /** Layers {@code step} blocks apart over {@code height} blocks from {@code minY}. */
@@ -232,32 +239,6 @@ public final class CaveTile {
     public int biome(int chunkX, int chunkZ, int y) {
         int slice = Math.max(0, Math.min(slices() - 1, Math.floorDiv(y - bottom(), SLICE)));
         return biomes[(chunkZ * CHUNKS + chunkX) * slices() + slice];
-    }
-
-    /** Copies quarter {@code q} of a tile with the {@link #sameLayers}, the samples on its edges included. */
-    public void copyQuarter(CaveTile from, int q) {
-        if (!sameLayers(from)) {
-            throw new IllegalArgumentException("the quarters' layers differ");
-        }
-        int half = PreviewTile.QUARTER_SAMPLES;
-        int x0 = (q & 1) * half;
-        int z0 = (q >> 1) * half;
-        for (int k = z0; k <= z0 + half; k++) {
-            int at = (k * SAMPLES + x0) * layers.length;
-            System.arraycopy(from.values, at, values, at, (half + 1) * layers.length);
-        }
-        for (int cz = z0; cz < z0 + half; cz++) {
-            for (int cx = x0; cx < x0 + half; cx++) {
-                for (int j = 0; j < boxes(); j++) {
-                    Ground ground = from.ground(cx, cz, j);
-                    boxes[(cz * CELLS + cx) * boxes() + j] = ground == null ? 0 : (byte) (index(ground) + 1);
-                }
-            }
-        }
-        for (int cz = z0 / 4; cz < (z0 + half) / 4; cz++) {
-            int at = (cz * CHUNKS + x0 / 4) * slices();
-            System.arraycopy(from.biomes, at, biomes, at, half / 4 * slices());
-        }
     }
 
     /** See {@link PreviewTile#remapIds}. */

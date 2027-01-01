@@ -90,6 +90,8 @@ final class PreviewDimension {
     /** Its tiles hold caves, not heights (ADR-204). */
     final boolean ceiling;
     private CaveTerrain caves;
+    /** Not the dimension's own lock, which the server's tick takes: measuring the caves may last. */
+    private final Object cavesLock = new Object();
     final long seed;
     final PreviewVillages villages;
     /** Vanilla's frozen ocean icebergs ({@code SurfaceSystem.frozenOceanExtension}). */
@@ -233,11 +235,13 @@ final class PreviewDimension {
     }
 
     /** The caves' density, measured at the first call, on a preview thread; under a ceiling only. */
-    synchronized CaveTerrain caves() {
-        if (caves == null) {
-            caves = CaveTerrain.of(level, generator);
+    CaveTerrain caves() {
+        synchronized (cavesLock) {
+            if (caves == null) {
+                caves = CaveTerrain.of(level, generator);
+            }
+            return caves;
         }
-        return caves;
     }
 
     boolean solid(int x, int y, int z) {
@@ -386,7 +390,8 @@ final class PreviewDimension {
         int tiles = lods.preview().size();
         try {
             boolean changed = source == TerrainSource.NONE ? PreviewSource.refuse(lods.preview(), own)
-                    : PreviewSource.use(lods.preview(), source == TerrainSource.NOISE ? PreviewSource.NOISE
+                    : PreviewSource.use(lods.preview(), source == TerrainSource.NOISE
+                    ? level.dimensionType().hasCeiling() ? PreviewSource.CAVES : PreviewSource.NOISE
                     : GeneratorTerrain.sourceName(level, generator));
             if (changed) {
                 Farfield.LOG.info("Noise preview of {}: {} tiles of another terrain dropped, its source is now {} ({})",

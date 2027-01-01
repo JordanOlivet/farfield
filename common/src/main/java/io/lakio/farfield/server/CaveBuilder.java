@@ -53,6 +53,7 @@ final class CaveBuilder {
         tile.setBelow(id(d, d.defaultBlock));
         if (d.fluid != null) {
             tile.setWater(id(d, d.fluid), d.seaLevel);
+            cave.setFluidLight(d.fluid.getLightEmission());
         }
         int half = PreviewTile.QUARTER_SAMPLES;
         int i0 = (q & 1) * half;
@@ -68,7 +69,7 @@ final class CaveBuilder {
         t = TileBuilder.stage(d, TileBuilder.BIOMES, t);
         try {
             ground.cells(i0, k0, half, sameBiome);
-        } catch (ReflectiveOperationException e) {
+        } catch (ReflectiveOperationException | RuntimeException e) { // a mod's rule
             String name = d.key.location().toString();
             if (TOLD.add(name)) {
                 Farfield.LOG.warn("Noise preview of {}: the surface rules failed in its caves; what they had not laid"
