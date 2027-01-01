@@ -71,7 +71,7 @@ public final class PreviewStore {
         Files.createDirectories(dir);
         PreviewTileFile.readAll(dir, (key, tile) -> {
             PreviewTile.Summary summary = tile.summary();
-            summaries.put(spread(key), summary);
+            summaries.put(SpreadKeys.spread(key), summary);
             levels |= 1 << level(key);
             sea = Math.max(sea, summary.sea()); // a client may hold tiles from before the sea's height was read (ADR-201)
         });
@@ -128,7 +128,7 @@ public final class PreviewStore {
             }
         }
         for (long spread : stored) {
-            Files.deleteIfExists(file(unspread(spread)));
+            Files.deleteIfExists(file(SpreadKeys.unspread(spread)));
         }
     }
 
@@ -152,18 +152,18 @@ public final class PreviewStore {
 
     /** Whether that very tile is stored. */
     public boolean contains(int level, int tileX, int tileZ) {
-        return summaries.containsKey(spread(key(level, tileX, tileZ)));
+        return summaries.containsKey(SpreadKeys.spread(key(level, tileX, tileZ)));
     }
 
     /** The summary of a stored tile, or null. */
     public PreviewTile.Summary summary(int level, int tileX, int tileZ) {
-        return summaries.get(spread(key(level, tileX, tileZ)));
+        return summaries.get(SpreadKeys.spread(key(level, tileX, tileZ)));
     }
 
     /** The summary of the level-0 view there, or null. */
     public PreviewTile.Summary summary(int tileX, int tileZ) {
         long view = key(tileX, tileZ);
-        PreviewTile.Summary cached = viewSummaries.get(spread(view));
+        PreviewTile.Summary cached = viewSummaries.get(SpreadKeys.spread(view));
         if (cached != null) {
             return cached;
         }
@@ -190,7 +190,7 @@ public final class PreviewStore {
             return null;
         }
         if (s != null && writes.get() == before) {
-            viewSummaries.put(spread(view), s);
+            viewSummaries.put(SpreadKeys.spread(view), s);
         }
         return s;
     }
@@ -198,7 +198,7 @@ public final class PreviewStore {
     /** The summary of a source tile cut to level-0 place (tileX, tileZ). */
     private PreviewTile.Summary sourceSummary(long source, int tileX, int tileZ) throws IOException {
         int level = level(source);
-        PreviewTile.Summary whole = summaries.get(spread(source));
+        PreviewTile.Summary whole = summaries.get(SpreadKeys.spread(source));
         if (level == 0 || whole == null) {
             return whole;
         }
@@ -226,7 +226,7 @@ public final class PreviewStore {
     public PreviewTile read(int tileX, int tileZ) throws IOException {
         long view = key(tileX, tileZ);
         synchronized (cache) {
-            PreviewTile t = cache.get(spread(view));
+            PreviewTile t = cache.get(SpreadKeys.spread(view));
             if (t != null) {
                 return t;
             }
@@ -268,7 +268,7 @@ public final class PreviewStore {
         }
         if (t != null && writes.get() == before) {
             synchronized (cache) {
-                cache.put(spread(view), t);
+                cache.put(SpreadKeys.spread(view), t);
             }
         }
         return t;
@@ -286,7 +286,7 @@ public final class PreviewStore {
             held &= held - 1;
             int size = blocks(level);
             long key = key(level, Math.floorDiv(bx, size), Math.floorDiv(bz, size));
-            PreviewTile.Summary s = summaries.get(spread(key));
+            PreviewTile.Summary s = summaries.get(SpreadKeys.spread(key));
             int q = (Math.floorMod(bz, size) >= size / 2 ? 2 : 0) + (Math.floorMod(bx, size) >= size / 2 ? 1 : 0);
             if (s != null && s.built(q)) {
                 return key;
@@ -297,12 +297,12 @@ public final class PreviewStore {
 
     /** The summary of a stored tile by its key, or null. */
     public PreviewTile.Summary summary(long key) {
-        return summaries.get(spread(key));
+        return summaries.get(SpreadKeys.spread(key));
     }
 
     /** Whether the tile of a key holds caves: read as stored at every level ({@link CaveVoxels}), so kept decoded. */
     private boolean caves(long key) {
-        PreviewTile.Summary s = summaries.get(spread(key));
+        PreviewTile.Summary s = summaries.get(SpreadKeys.spread(key));
         return s != null && s.caves() != null;
     }
 
@@ -314,7 +314,7 @@ public final class PreviewStore {
     /** A stored tile as written (a coarse one not cut), or null. */
     public PreviewTile read(int level, int tileX, int tileZ) throws IOException {
         long key = key(level, tileX, tileZ);
-        if (!summaries.containsKey(spread(key))) {
+        if (!summaries.containsKey(SpreadKeys.spread(key))) {
             return null;
         }
         return level == 0 && !caves(key) ? PreviewTileFile.load(file(key)) : coarse(key);
@@ -352,7 +352,7 @@ public final class PreviewStore {
             int level = Integer.numberOfTrailingZeros(held);
             held &= held - 1;
             long key = key(level, tileX >> level, tileZ >> level);
-            PreviewTile.Summary s = summaries.get(spread(key));
+            PreviewTile.Summary s = summaries.get(SpreadKeys.spread(key));
             if (s != null && s.built(TilePlaces.quarterIn(level, tileX, tileZ, q))) {
                 return key;
             }
@@ -362,7 +362,7 @@ public final class PreviewStore {
 
     private PreviewTile coarse(long key) throws IOException {
         synchronized (coarse) {
-            PreviewTile t = coarse.get(spread(key));
+            PreviewTile t = coarse.get(SpreadKeys.spread(key));
             if (t != null) {
                 return t;
             }
@@ -371,7 +371,7 @@ public final class PreviewStore {
         PreviewTile t = load(level(key), tileX(key), tileZ(key));
         synchronized (coarse) {
             if (t != null && writes.get() == before) {
-                coarse.put(spread(key), t);
+                coarse.put(SpreadKeys.spread(key), t);
             }
         }
         return t;
@@ -405,7 +405,7 @@ public final class PreviewStore {
         PreviewTile stored = PreviewTileFile.decode(file);
         writes.incrementAndGet();
         PreviewTile.Summary summary = stored.summary();
-        summaries.put(spread(key), summary);
+        summaries.put(SpreadKeys.spread(key), summary);
         if (summary.sea() != Integer.MIN_VALUE) {
             sea = summary.sea();
         }
@@ -413,19 +413,19 @@ public final class PreviewStore {
         long[] places = placesUnder(level, tileX, tileZ);
         synchronized (cache) {
             for (long place : places) {
-                cache.remove(spread(place));
+                cache.remove(SpreadKeys.spread(place));
             }
             if (level == 0 && (stored.quarters() & 0xF) == 0xF) {
-                cache.put(spread(key), stored.hasCanopy() ? stored.expand(0, 0) : stored);
+                cache.put(SpreadKeys.spread(key), stored.hasCanopy() ? stored.expand(0, 0) : stored);
             }
         }
         if (level > 0 || stored.cave() != null) {
             synchronized (coarse) {
-                coarse.put(spread(key), stored);
+                coarse.put(SpreadKeys.spread(key), stored);
             }
         }
         for (long place : places) {
-            viewSummaries.remove(spread(place));
+            viewSummaries.remove(SpreadKeys.spread(place));
         }
         writes.incrementAndGet();
         for (LongConsumer l : tileListeners) {
@@ -465,11 +465,11 @@ public final class PreviewStore {
         }
         java.util.Set<Long> read = new java.util.HashSet<>();
         for (long spread : viewSummaries.keySet()) {
-            read.add(unspread(spread));
+            read.add(SpreadKeys.unspread(spread));
         }
         synchronized (cache) {
             for (long spread : cache.keySet()) {
-                read.add(unspread(spread));
+                read.add(SpreadKeys.unspread(spread));
             }
         }
         return read.stream().filter(place -> {
@@ -482,7 +482,7 @@ public final class PreviewStore {
     /** A stored tile decoded from its file, never shared with the caches: a builder adds a quarter to it. */
     public PreviewTile load(int level, int tileX, int tileZ) throws IOException {
         long key = key(level, tileX, tileZ);
-        if (!summaries.containsKey(spread(key))) {
+        if (!summaries.containsKey(SpreadKeys.spread(key))) {
             return null;
         }
         try {
@@ -503,7 +503,7 @@ public final class PreviewStore {
      */
     public byte[] readFile(int level, int tileX, int tileZ) throws IOException {
         long key = key(level, tileX, tileZ);
-        if (!summaries.containsKey(spread(key))) {
+        if (!summaries.containsKey(SpreadKeys.spread(key))) {
             return null;
         }
         try {
@@ -552,34 +552,6 @@ public final class PreviewStore {
 
     private Path file(long key) {
         return dir.resolve("L" + level(key)).resolve("t." + tileX(key) + "." + tileZ(key) + ".ffp");
-    }
-
-    /**
-     * A tile key as these maps hold it (ADR-141): a key's {@code Long} hash is
-     * its tile z XOR its tile x, so every tile of a diagonal fell in one bin;
-     * the bins turned into trees, and each lookup in them walked a tree and
-     * allocated through {@code ConcurrentHashMap.comparableClassFor} (a tenth of
-     * the client's garbage in flight). A multiplication by an odd constant is a
-     * bijection of the longs that spreads them; {@link #unspread} undoes it.
-     */
-    public static long spread(long key) {
-        return key * SPREAD;
-    }
-
-    public static long unspread(long spread) {
-        return spread * UNSPREAD;
-    }
-
-    private static final long SPREAD = 0x9E3779B97F4A7C15L;
-    /** The inverse of {@link #SPREAD} modulo 2^64 (Newton's iteration doubles the bits right each step). */
-    private static final long UNSPREAD;
-
-    static {
-        long inverse = SPREAD;
-        for (int i = 0; i < 6; i++) {
-            inverse *= 2 - SPREAD * inverse;
-        }
-        UNSPREAD = inverse;
     }
 
     private static Map<Long, PreviewTile> lru(int size) {
