@@ -263,7 +263,7 @@ final class SelectionThread {
         previewLayer.setPendingHoles(disc.revealing()
                 && LodWorldProvider.previewComes(Minecraft.getInstance(), level, worldAt));
         var border = level.getWorldBorder();
-        previewLayer.setBorder(border.getMinX(), border.getMaxX(), border.getMinZ(), border.getMaxZ());
+        previewLayer.builder().setBorder(border.getMinX(), border.getMaxX(), border.getMinZ(), border.getMaxZ());
         previewJob = previewSelector.submit(() -> {
             long start = System.nanoTime();
             Result p = new Result(generation);

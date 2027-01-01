@@ -64,7 +64,7 @@ final class MeshRequests {
         awaitsMesh = key -> stale.contains(key) || requested.contains(key);
     }
 
-    /** The mesher threads, which build the preview's tiles too ({@link PreviewLayer}). */
+    /** The mesher threads, which build the preview's sections too ({@link PreviewBuilder}). */
     static ThreadPoolExecutor newPool() {
         return (ThreadPoolExecutor) Executors.newFixedThreadPool(2, r -> {
             Thread t = new Thread(r, "farfield-mesher");
