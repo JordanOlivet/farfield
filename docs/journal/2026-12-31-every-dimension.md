@@ -99,7 +99,7 @@ No behavior change, one role a commit, members moved as they are.
 
 - `PreviewLayer` (1,533 to 775 lines) keeps the preview's selection and its sections. `MaskReader` reads from the stored sections which chunks of a tile are real, `PreviewMasks` holds the mask in use and the one that waits.
 - `StreamServer` (953 to 810 lines): `HiddenSections` says which sections the server keeps to itself (ADR-013).
-- `StreamClient` (1,025 to 878 lines): `PreviewTileFetches` asks for the tiles and stores those received. R-22 stays open: the class is still above the threshold.
+- `StreamClient` (1,025 to 879 lines): `PreviewTileFetches` asks for the tiles and stores those received. R-22 stays open: the class is still above the threshold.
 - `PreviewTile` (1,115 to 1,038 lines): the corners of floating ground (ADR-180) join `FloatingGround`, to leave room for the cave tile's field.
 
 Verified: each commit passes `projectCheck` and compiles on the six versions. A script compared every line of the old classes with the new ones, comments and messages included: what differs is the names of the collaborators and of one moved method, the visibilities, the values passed as arguments (session, radius, level), the session's guards now before the call, the tile scan's condition cut in two, a counter read and reset in one call, and comments. Two review agents without the author's context, one a half, found no change of behavior. They name two differences of order on a world switch, without effect: the chunks read from level 0 are dropped before the pending masks instead of after, and the current world is held in two fields set one after the other.
