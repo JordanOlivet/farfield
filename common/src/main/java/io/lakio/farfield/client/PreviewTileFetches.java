@@ -6,6 +6,7 @@ import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.stream.FetchWindow;
 import io.lakio.farfield.core.stream.KeyTranslation;
+import io.lakio.farfield.core.stream.PreviewSign;
 import io.lakio.farfield.core.stream.StreamProtocol;
 import io.lakio.farfield.core.world.LodWorld;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
@@ -35,6 +36,7 @@ final class PreviewTileFetches {
     private final LongOpenHashSet tilesAnswered = new LongOpenHashSet();
     private final Long2LongOpenHashMap tilesInFlight = new Long2LongOpenHashMap();
     private final Long2ObjectOpenHashMap<byte[][]> tileParts = new Long2ObjectOpenHashMap<>();
+    private final PreviewSign sign = new PreviewSign();
     private long nextTileScan;
     /** Since the stat line. */
     private int tilesReceived;
@@ -71,6 +73,12 @@ final class PreviewTileFetches {
         tilesInFlight.clear();
         tileWindow.reset(StreamProtocol.TileFetch.MAX_TILES);
         tileParts.clear();
+        sign.restart(System.nanoTime());
+    }
+
+    /** Whether the server builds a preview worth waiting for, as far as its answers tell. */
+    boolean previewComes() {
+        return sign.previewComes(System.nanoTime());
     }
 
     /** Drops the requests the server never answered: asked again later. */
@@ -191,6 +199,7 @@ final class PreviewTileFetches {
         tilesAnswered.add(part.tile());
         localTiles.put(part.tile(), part.version());
         tilesReceived++;
+        sign.tileSeen();
         long key = part.tile();
         int[] blocks = blockKeys.map();
         int[] biomes = biomeKeys.map();
@@ -209,6 +218,9 @@ final class PreviewTileFetches {
     }
 
     void tileAnswer(StreamProtocol.Answer answer) {
+        if (answer.type() != StreamProtocol.TILE_ABSENT) {
+            sign.tileSeen();
+        }
         if (answer.type() == StreamProtocol.TILE_CHANGED) {
             tilesAnswered.remove(answer.key()); // asked again at the next scan
             return;
