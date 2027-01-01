@@ -4,6 +4,7 @@ import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
+import io.lakio.farfield.core.preview.SpreadKeys;
 import io.lakio.farfield.core.preview.PreviewVoxels;
 import io.lakio.farfield.core.world.LodWorld;
 
@@ -93,7 +94,7 @@ final class PreviewMasks {
 
     /** The mask in use of a tile (its key), null while it is not read yet. */
     int[] inUse(long tile) {
-        return masks.get(PreviewStore.spread(tile));
+        return masks.get(SpreadKeys.spread(tile));
     }
 
     /** Whether a mask came into use or changed since the last call. Render thread. */
@@ -118,7 +119,7 @@ final class PreviewMasks {
         }
         if (LodKey.level(key) == TILE_LEVEL) {
             long tile = PreviewStore.key(LodKey.x(key), LodKey.z(key));
-            if (masks.containsKey(PreviewStore.spread(tile))) {
+            if (masks.containsKey(SpreadKeys.spread(tile))) {
                 maskDirty.add(tile);
                 requestMask(w, tile);
             }
@@ -126,7 +127,7 @@ final class PreviewMasks {
             int sx = LodKey.x(key);
             int sz = LodKey.z(key);
             long tile = PreviewStore.key(Math.floorDiv(sx, SECTIONS_PER_TILE), Math.floorDiv(sz, SECTIONS_PER_TILE));
-            int[] mask = masks.get(PreviewStore.spread(tile));
+            int[] mask = masks.get(SpreadKeys.spread(tile));
             if (mask == null) {
                 return; // read whole with the tile's mask
             }
@@ -198,7 +199,7 @@ final class PreviewMasks {
     /** Whether the preview hides a chunk for real terrain, for {@code debug here}. Render thread. */
     String describeChunk(int chunkX, int chunkZ) {
         long tile = PreviewStore.key(Math.floorDiv(chunkX, PreviewTile.CHUNKS), Math.floorDiv(chunkZ, PreviewTile.CHUNKS));
-        int[] mask = masks.get(PreviewStore.spread(tile));
+        int[] mask = masks.get(SpreadKeys.spread(tile));
         if (mask == null) {
             return "mask of its tile not built";
         }
@@ -227,7 +228,7 @@ final class PreviewMasks {
                 do {
                     maskDirty.remove(tile);
                     int[] fresh = reader.readMask(w, tile);
-                    int[] old = masks.get(PreviewStore.spread(tile));
+                    int[] old = masks.get(SpreadKeys.spread(tile));
                     if (old != null && hidesMore(old, fresh)) {
                         // Real chunks came in: the preview stays over them until the real
                         // terrain drawn there is meshed (applyHeld), or it showed a hole meanwhile.
@@ -240,7 +241,7 @@ final class PreviewMasks {
                     if (old != null) {
                         countHidden(tile, old, fresh, System.nanoTime());
                     }
-                    masks.put(PreviewStore.spread(tile), fresh);
+                    masks.put(SpreadKeys.spread(tile), fresh);
                     if (old == null || !Arrays.equals(old, fresh)) {
                         masksChanged = true;
                         if (old != null) {
@@ -322,7 +323,7 @@ final class PreviewMasks {
         for (Map.Entry<Long, int[]> e : heldMasks.entrySet()) {
             long tile = e.getKey();
             int[] fresh = e.getValue();
-            int[] old = masks.get(PreviewStore.spread(tile));
+            int[] old = masks.get(SpreadKeys.spread(tile));
             Long since = heldSince.get(tile);
             boolean go = old == null || since == null || now - since > HOLD_NANOS;
             // Chunk by chunk: the preview leaves each new real chunk once that one is drawn. Held for
@@ -357,14 +358,14 @@ final class PreviewMasks {
                         countHeld(old, fresh, now - since, now - since > HOLD_NANOS);
                         countHidden(tile, old, fresh, now);
                     }
-                    masks.put(PreviewStore.spread(tile), fresh);
+                    masks.put(SpreadKeys.spread(tile), fresh);
                     masksChanged = true;
                     listener.changed(tile, changedChunks(old, fresh));
                 }
             } else if (!Arrays.equals(partial, old) && heldMasks.get(tile) == fresh) {
                 countHeld(old, partial, now - since, false);
                 countHidden(tile, old, partial, now);
-                masks.put(PreviewStore.spread(tile), partial);
+                masks.put(SpreadKeys.spread(tile), partial);
                 masksChanged = true;
                 listener.changed(tile, changedChunks(old, partial));
             }
@@ -413,12 +414,12 @@ final class PreviewMasks {
 
     /** The tile's mask, read from the real level-4 sections when not known. Any thread. */
     private int[] mask(LodWorld w, long tile) throws IOException {
-        int[] mask = masks.get(PreviewStore.spread(tile));
+        int[] mask = masks.get(SpreadKeys.spread(tile));
         if (mask != null) {
             return mask;
         }
         mask = reader.readMask(w, tile);
-        int[] raced = masks.putIfAbsent(PreviewStore.spread(tile), mask);
+        int[] raced = masks.putIfAbsent(SpreadKeys.spread(tile), mask);
         return raced != null ? raced : mask;
     }
 
