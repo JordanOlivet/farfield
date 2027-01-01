@@ -139,14 +139,11 @@ public final class SurfaceIndex {
         if (LodKey.level(key) != 0) {
             return false;
         }
-        int last = (1 << SectionStore.REGION_SHIFT) - 1;
-        int x = LodKey.x(key);
-        int z = LodKey.z(key);
-        int lx = x & last;
-        int lz = z & last;
-        if (lx == 0 || lz == 0 || lx == last || lz == last) {
+        if (onRegionEdge(key)) {
             return false;
         }
+        int x = LodKey.x(key);
+        int z = LodKey.z(key);
         int floor = Integer.MAX_VALUE;
         for (int dz = -1; dz <= 1; dz++) {
             for (int dx = -1; dx <= 1; dx++) {
@@ -157,6 +154,14 @@ public final class SurfaceIndex {
             return false;
         }
         return LodKey.y(key) * LodSection.SIZE + LodSection.SIZE - 1 < floor;
+    }
+
+    /** Whether a section has a neighbor in another region than its own. */
+    static boolean onRegionEdge(long key) {
+        int last = (1 << SectionStore.REGION_SHIFT) - 1;
+        int lx = LodKey.x(key) & last;
+        int lz = LodKey.z(key) & last;
+        return lx == 0 || lz == 0 || lx == last || lz == last;
     }
 
     /**

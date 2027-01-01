@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The tiles of a dimension under a ceiling and the sections built from them (ADR-204). */
@@ -442,6 +444,41 @@ class CaveTest {
             }
         }
         assertEquals(CaveTile.MAX_GROUNDS, c.grounds.size());
+    }
+
+    @Test
+    void aRemovedTileLeavesItsPlacesToACoarserOne(@TempDir Path dir) throws Exception {
+        PreviewStore store = new PreviewStore(dir);
+        store.write(1, 0, 0, tile(1));
+        store.write(0, 0, 0, tile(0));
+        store.write(0, 5, 5, tile(0, 5, 5, CaveTile.evenLayers(0, 128, 8), CaveTest::caves));
+        assertEquals(0, PreviewStore.level(store.coarseSource(0, 10, 10)));
+        List<Long> places = new ArrayList<>();
+        List<Long> tiles = new ArrayList<>();
+        store.addListener(places::add);
+        store.addTileListener(tiles::add);
+
+        assertTrue(store.remove(0, 0, 0));
+        assertEquals(List.of(PreviewStore.key(0, 0)), places);
+        assertEquals(List.of(PreviewStore.key(0, 0, 0)), tiles);
+        assertEquals(PreviewStore.key(1, 0, 0), store.coarseSource(0, 10, 10));
+        assertNotNull(store.read(0, 0), "the coarser tile shows there");
+        assertNull(store.readFile(0, 0, 0));
+        assertFalse(store.remove(0, 0, 0), "a second time");
+
+        PreviewTile quarter = tile(0);
+        quarter.setQuarters(0x11);
+        store.write(0, 0, 0, quarter);
+        PreviewTile.Summary joined = store.summary(0, 0);
+        assertSame(joined, store.summary(0, 0), "kept between reads");
+        assertTrue(store.remove(0, 0, 0));
+        assertNotSame(joined, store.summary(0, 0));
+
+        assertTrue(store.remove(0, 5, 5));
+        assertNull(store.read(5, 5));
+        assertNull(store.summary(5, 5));
+        PreviewStore again = new PreviewStore(dir);
+        assertEquals(1, again.size(), "the files are gone too");
     }
 
     @Test

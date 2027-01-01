@@ -448,6 +448,38 @@ public final class PreviewStore {
     }
 
     /**
+     * Forgets a tile and deletes its file, then tells the listeners as a
+     * write does: the places it showed take a coarser tile, or none.
+     *
+     * @return whether it was stored
+     */
+    public boolean remove(int level, int tileX, int tileZ) throws IOException {
+        long key = key(level, tileX, tileZ);
+        if (summaries.remove(SpreadKeys.spread(key)) == null) {
+            return false;
+        }
+        long[] places = placesUnder(level, tileX, tileZ);
+        writes.incrementAndGet(); // a tile read before this is not cached after the lines below
+        synchronized (cache) {
+            for (long place : places) {
+                cache.remove(SpreadKeys.spread(place));
+            }
+        }
+        synchronized (coarse) {
+            coarse.remove(SpreadKeys.spread(key));
+        }
+        for (long place : places) {
+            viewSummaries.remove(SpreadKeys.spread(place));
+        }
+        Files.deleteIfExists(file(key));
+        tileListeners.forEach(l -> l.accept(key));
+        for (long place : places) {
+            listeners.forEach(l -> l.accept(place));
+        }
+        return true;
+    }
+
+    /**
      * Above this level a tile spans too many level-0 places to visit each
      * at a write (a level-15 tile, a billion, E.3d): only the places read
      * are, the views cached or summed up; the far sections, which read the

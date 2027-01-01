@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import java.io.IOException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The noise preview's tiles of a {@link StreamClient}: which ones the mirror
@@ -40,6 +41,7 @@ final class PreviewTileFetches {
     private long nextTileScan;
     /** Since the stat line. */
     private int tilesReceived;
+    private final AtomicInteger tilesRemoved = new AtomicInteger();
     private final Executor writer;
 
     PreviewTileFetches(Executor writer) {
@@ -89,10 +91,16 @@ final class PreviewTileFetches {
     }
 
     /** Asks for the next tiles, when the window has room and the last scan is old enough. */
-    void ask(Minecraft mc, long now, int session, int radius) {
+    void ask(Minecraft mc, long now, int session, int radius, int distance) {
         if (now > nextTileScan && tilesInFlight.size() < tileWindow.size()) {
             nextTileScan = now + TILE_SCAN_NANOS;
-            askTiles(mc, now, session, radius);
+            int removed = tilesRemoved.getAndSet(0);
+            if (removed > 0) {
+                Farfield.LOG.info("LOD streaming: {} preview tiles removed, the server holds them no more", removed);
+            }
+            if (distance > 0) {
+                askTiles(mc, now, session, radius, distance);
+            }
         }
     }
 
@@ -111,10 +119,10 @@ final class PreviewTileFetches {
      * front as the server builds them ({@link PreviewPyramid#twoFronts},
      * ADR-127, ADR-139). Levels finer than the coarsest within their own range
      * only ({@link PreviewPyramid#range}, level 0 at the farthest features'
-     * distance a server may set): the server answers absent for those it
-     * does not build.
+     * distance a server may set): the server answers that it holds none of
+     * those it does not build.
      */
-    private void askTiles(Minecraft mc, long now, int session, int radius) {
+    private void askTiles(Minecraft mc, long now, int session, int radius, int distance) {
         var player = mc.player;
         if (player == null) {
             return;
@@ -128,7 +136,7 @@ final class PreviewTileFetches {
         for (int level = PreviewPyramid.LEVELS - 1; level >= 0; level--) {
             int tile = PreviewStore.blocks(level);
             double range = Math.min(radius, PreviewPyramid.range(level,
-                    io.lakio.farfield.core.config.ServerConfig.MAX_FEATURES_DISTANCE, StreamClient.drawDistance()));
+                    io.lakio.farfield.core.config.ServerConfig.MAX_FEATURES_DISTANCE, distance));
             int x0 = Math.floorDiv((int) Math.floor(px - range), tile);
             int x1 = Math.floorDiv((int) Math.floor(px + range), tile);
             int z0 = Math.floorDiv((int) Math.floor(pz - range), tile);
@@ -217,16 +225,32 @@ final class PreviewTileFetches {
         });
     }
 
-    void tileAnswer(StreamProtocol.Answer answer) {
-        if (answer.type() != StreamProtocol.TILE_ABSENT) {
+    /** An answer about a tile; one the server holds no more leaves {@code mirror} too. */
+    void tileAnswer(StreamProtocol.Answer answer, LodWorld mirror) {
+        if (answer.type() != StreamProtocol.TILE_ABSENT && answer.type() != StreamProtocol.TILE_GONE) {
             sign.tileSeen();
         }
         if (answer.type() == StreamProtocol.TILE_CHANGED) {
             tilesAnswered.remove(answer.key()); // asked again at the next scan
             return;
         }
-        tileLanded(answer.key());
-        tilesAnswered.add(answer.key());
+        long key = answer.key();
+        tileLanded(key);
+        tilesAnswered.add(key);
+        if (answer.type() != StreamProtocol.TILE_GONE) {
+            return;
+        }
+        localTiles.remove(key);
+        writer.execute(() -> {
+            try {
+                if (mirror.preview().remove(PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key))) {
+                    tilesRemoved.incrementAndGet();
+                }
+            } catch (IOException e) {
+                Farfield.LOG.warn("LOD streaming: could not delete level-{} preview tile {} {}, gone from the server",
+                        PreviewStore.level(key), PreviewStore.tileX(key), PreviewStore.tileZ(key), e);
+            }
+        });
     }
 
     /** A tile request was answered: no longer in flight, its round trip sizes the tile window. */

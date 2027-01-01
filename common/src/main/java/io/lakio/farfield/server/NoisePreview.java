@@ -3,6 +3,7 @@ package io.lakio.farfield.server;
 import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.config.RenderConfig;
 import io.lakio.farfield.core.preview.PreviewPyramid;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
@@ -197,18 +198,18 @@ final class NoisePreview {
      * own draw distance (the client in this process), else
      * what its client's hint asks, at most the streaming radius. 0 where
      * nothing would be drawn (decision D.3 of {@code
-     * docs/plans/every-dimension.md}), which under a ceiling is so until the
-     * client says otherwise.
+     * docs/plans/every-dimension.md}). Without a hint, the default distance,
+     * or none under a ceiling, where most clients draw none.
      */
     private static int distance(PreviewDimension d, ServerPlayer p) {
         if (!Mc.server(p).isDedicatedServer() && Mc.isSingleplayerOwner(Mc.server(p), p)) {
-            int drawn = RenderSettings.drawnDistance(d.key);
-            return Math.min(PreviewPyramid.MAX_RANGE, drawn >= 0 ? drawn : d.ceiling ? 0 : RenderSettings.drawDistance());
+            return Math.min(PreviewPyramid.MAX_RANGE, RenderSettings.drawnDistance(d.key, d.ceiling));
         }
-        if (d.ceiling) {
-            return 0; // not streamed yet
+        int drawn = StreamServer.drawnDistance(p);
+        if (drawn == StreamServer.NO_HINT) {
+            drawn = d.ceiling ? 0 : Math.min(RenderConfig.DEFAULT_DRAW_DISTANCE, StreamServer.settings().radiusBlocks());
         }
-        return Math.min(PreviewPyramid.MAX_RANGE, StreamServer.previewDistance(p));
+        return Math.min(PreviewPyramid.MAX_RANGE, drawn);
     }
 
     /**

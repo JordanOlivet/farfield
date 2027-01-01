@@ -66,6 +66,8 @@ public final class StreamServer {
     /** A client's detail before its first hint (the renderer's usual 3 to 4). */
     private static final double DEFAULT_DETAIL = 4.0;
     private static final int RECORD_CACHE = 512;
+    /** A player's distance before its first hint in a dimension. */
+    public static final int NO_HINT = -1;
 
     private static volatile StreamServer instance;
     /** The settings read at the last server start, streaming on or off: the preview reads its own there. */
@@ -126,8 +128,8 @@ public final class StreamServer {
         volatile boolean pushing;
         /** The client's split detail ({@link StreamProtocol.Hint}). */
         volatile double detail = DEFAULT_DETAIL;
-        /** The blocks the client draws to ({@link StreamProtocol.Hint}); 0 before its first hint. */
-        volatile int distance;
+        /** The blocks the client draws to ({@link StreamProtocol.Hint}). */
+        volatile int distance = NO_HINT;
 
         Player(ServerPlayer player, long now) {
             this.player = player;
@@ -259,6 +261,7 @@ public final class StreamServer {
             boolean sameStore = hello.epoch() == epoch;
             p.blockStatesSent = sameStore ? clampKeys(hello.blockStates(), world.blockStates()) : 0;
             p.biomesSent = sameStore ? clampKeys(hello.biomes(), world.biomes()) : 0;
+            p.distance = NO_HINT; // the other dimension's says nothing of this one
             p.session = session;
             int blockStates = world.blockStates().size();
             int biomes = world.biomes().size();
@@ -278,6 +281,7 @@ public final class StreamServer {
             return c;
         });
         tiles.listen(world);
+        hidden.follow(world, sp.level());
         Farfield.LOG.info("LOD streaming to {}: {} (session {}, {} store)", Mc.playerName(sp),
                 dimension.location(), session, hello.epoch() == epoch ? "same" : "new");
     }
@@ -496,17 +500,13 @@ public final class StreamServer {
     }
 
     /**
-     * The blocks the noise preview is built to around a player (E.3b): the
-     * distance its client draws to, by its hint, at most the streaming
-     * radius; the default draw distance before a hint, and for a player
-     * without Farfield (whose tiles nobody asks for).
+     * The blocks a player's client draws to, by its hint (E.3b), at most the
+     * streaming radius; {@link #NO_HINT} before one, and without Farfield.
      */
-    public static int previewDistance(ServerPlayer sp) {
+    public static int drawnDistance(ServerPlayer sp) {
         StreamServer s = instance;
         Player p = s == null ? null : s.players.get(sp.getUUID());
-        int wish = p == null || p.distance <= 0 ? io.lakio.farfield.core.config.RenderConfig.DEFAULT_DRAW_DISTANCE
-                : p.distance;
-        return Math.min(wish, settings.radiusBlocks());
+        return p == null ? NO_HINT : Math.min(p.distance, settings.radiusBlocks());
     }
 
     /**

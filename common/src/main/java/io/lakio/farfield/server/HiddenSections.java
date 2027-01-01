@@ -4,6 +4,7 @@ import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.storage.SectionStore;
+import io.lakio.farfield.core.stream.CaveIndex;
 import io.lakio.farfield.core.stream.SurfaceIndex;
 import io.lakio.farfield.core.world.LodWorld;
 import io.lakio.farfield.lod.BlockKeys;
@@ -17,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The sections a server keeps to itself, those under the surface (ADR-013,
- * {@link SurfaceIndex}), for {@link StreamServer}: a region's for its index,
+ * {@link SurfaceIndex}), or in solid rock under a ceiling ({@link CaveIndex}), for {@link StreamServer}: a region's for its index,
  * one alone for a request or a push. What was found is kept until the
  * sections it was read from change. Thread-safe.
  */
@@ -37,21 +38,35 @@ final class HiddenSections {
      * the fingerprint of its sections' versions: a region written again reads
      * only its changed columns ({@link SurfaceIndex#hidden(long[], long[],
      * SurfaceIndex.Sections, io.lakio.farfield.core.mesh.MaterialClassifier,
-     * java.util.function.IntPredicate, Map)}).
+     * java.util.function.IntPredicate, Map)}). Under a ceiling, what {@link
+     * CaveIndex} keeps per section.
      */
     private final Map<LodWorld, Map<Long, long[]>> regionFloors = new ConcurrentHashMap<>();
     /**
      * The floor of each level-0 section column a push checked (ADR-013's
-     * surface), per world; a write in the column drops it.
+     * surface), per world; a write in the column drops it. Under a ceiling,
+     * the openings of each section, dropped by its own write.
      */
     private final Map<LodWorld, Map<Long, Integer>> floors = new ConcurrentHashMap<>();
+
+    /** The worlds under a ceiling, with their lowest section. */
+    private final Map<LodWorld, Integer> ceilings = new ConcurrentHashMap<>();
+
+    /** Learns whether {@code world} lies under a ceiling, before anything else is asked of it. */
+    void follow(LodWorld world, Level level) {
+        if (level.dimensionType().hasCeiling()
+                && ceilings.put(world, Math.floorDiv(level.getMinBuildHeight(), LodSection.SIZE)) == null) {
+            Farfield.LOG.info("LOD streaming of {}: under a ceiling, sections in solid rock are kept back (ADR-204)",
+                    level.dimension().location());
+        }
+    }
 
     /** A section of {@code world} was written. Any thread. */
     void written(LodWorld world, long key) {
         if (LodKey.level(key) == 0) {
             Map<Long, Integer> f = floors.get(world);
             if (f != null) {
-                f.remove(LodKey.pack(0, LodKey.x(key), 0, LodKey.z(key)));
+                f.remove(ceilings.containsKey(world) ? key : LodKey.pack(0, LodKey.x(key), 0, LodKey.z(key)));
             }
         }
     }
@@ -82,8 +97,11 @@ final class HiddenSections {
         }
         java.util.Set<Long> under;
         try {
-            under = java.util.Set.copyOf(SurfaceIndex.hidden(array, versionArray, world::read, world.materials(),
-                    m -> leaves(world, m), kept));
+            Integer bottom = ceilings.get(world);
+            under = java.util.Set.copyOf(bottom == null
+                    ? SurfaceIndex.hidden(array, versionArray, world::read, world.materials(), m -> leaves(world, m), kept)
+                    : CaveIndex.hidden(array, versionArray, world::read, world.materials(), m -> leaves(world, m), kept,
+                            bottom));
         } catch (IOException | RuntimeException e) {
             Farfield.LOG.warn("LOD streaming: surface of region {} {} {} failed, sending all", level, rx, rz, e);
             under = java.util.Set.of();
@@ -125,7 +143,7 @@ final class HiddenSections {
      * Whether a level-0 section lies under the surface (the index's rule,
      * {@link SurfaceIndex#hidden(long, java.util.function.LongToIntFunction)}),
      * from the floors of its column and of the eight around, without reading
-     * the whole region.
+     * the whole region; under a ceiling, from it and its six neighbors.
      */
     boolean hiddenForPush(Level level, LodWorld world, long key) throws IOException {
         if (LodKey.level(key) != 0) {
@@ -137,25 +155,33 @@ final class HiddenSections {
         }
         int y0 = Math.floorDiv(level.getMinBuildHeight(), LodSection.SIZE);
         int y1 = Math.floorDiv(level.getMaxBuildHeight() - 1, LodSection.SIZE);
+        boolean caves = ceilings.containsKey(world);
         IOException[] failed = new IOException[1];
-        boolean hidden = SurfaceIndex.hidden(key, column -> {
-            Integer known = f.get(column);
+        java.util.function.LongToIntFunction read = at -> {
+            Integer known = f.get(at);
             if (known != null) {
                 return known;
             }
             try {
-                int floor = columnFloor(world, column, y0, y1);
-                f.put(column, floor);
-                return floor;
+                int found = caves ? openings(world, at, y0) : columnFloor(world, at, y0, y1);
+                f.put(at, found);
+                return found;
             } catch (IOException e) {
                 failed[0] = e;
                 return Integer.MIN_VALUE;
             }
-        });
+        };
+        boolean hidden = caves ? CaveIndex.hidden(key, read) : SurfaceIndex.hidden(key, read);
         if (failed[0] != null) {
             throw failed[0];
         }
         return hidden;
+    }
+
+    /** A section's {@link CaveIndex#openings}; what lies under the world counts as solid. */
+    private static int openings(LodWorld world, long key, int bottom) throws IOException {
+        return LodKey.y(key) < bottom ? 0 : CaveIndex.openings(world.exists(key) ? world.read(key) : null,
+                world.materials(), m -> leaves(world, m));
     }
 
     private static int columnFloor(LodWorld world, long column, int y0, int y1) throws IOException {
