@@ -70,9 +70,9 @@ final class MaterialColors {
     /**
      * Raised whenever a look is baked differently ({@link #build}): looks
      * cached by an older bake are dropped ({@link LooksCache}, ADR-078).
-     * 2: water tinted from its fluid model on 26.x. 3: banners as their wool.
+     * 2: water tinted from its fluid model on 26.x. 3: banners as their wool, 4: flags.
      */
-    static final int BAKE_VERSION = 3;
+    static final int BAKE_VERSION = 4;
     /**
      * Top bit of a face's tinted color word (its alpha byte holds the tint
      * kind, below 8): the face's texture has texels under half coverage, which

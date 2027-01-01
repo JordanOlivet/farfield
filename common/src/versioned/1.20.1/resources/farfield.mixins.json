@@ -12,6 +12,7 @@
     "client.BannerRendererMixin",
     "client.BossHealthOverlayMixin",
     "client.ClientLevelAccessor",
+    "client.FlagRendererMixin",
     "client.LevelRendererAccessor",
     "client.LevelRendererMixin",
     "client.RenderChunkInfoAccessor",

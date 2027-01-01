@@ -191,6 +191,9 @@ void main() {
 #ifndef SOLID
     if (!prepassed && v_handoff != 0u) {
         ivec3 block = u_cameraBlock + ivec3(floor(inside));
+        if ((v_handoff & 4u) != 0u) {
+            block = boxOwner(block, v_handoff);
+        }
         if ((v_handoff & 1u) != 0u && vanillaDraws(block) || (v_handoff & 2u) != 0u && previewHiddenAt(block)) {
             discard;
         }

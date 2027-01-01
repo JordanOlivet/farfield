@@ -26,8 +26,8 @@ layout(std430, binding = 1) readonly buffer Sections {
 // tinted + 1 high 16 bits, 0 for none); then the height of the block's top
 // in blocks, float bits (snow layers, slabs, carpets, fluids at vanilla's 8/9);
 // then 8 boxes of a shaped block (ShapeBoxes: min xyz, max xyz in sixteenths,
-// 5 bits each, bit 30 for a box one block lower; 0 past its last box and for
-// other blocks).
+// 5 bits each, the top two bits the axis plus one of a box drawn one block
+// back; 0 past its last box and for other blocks).
 layout(std430, binding = 2) readonly buffer Colors {
     uint colors[];
 };
@@ -51,6 +51,7 @@ struct LodCorner {
     uint direction;   // 0 to 5: -X +X -Y +Y -Z +Z; 6 and 7: a plant's diagonals
     uint material;
     bool plant;
+    bool boxed;       // a shaped block's box, which may leave its voxel
     vec3 position;    // section-local, in voxels
     vec3 occlusion;   // section-local, in voxels: where ambient occlusion reads the voxel grid
     vec3 relative;    // in blocks, from the camera
@@ -105,6 +106,7 @@ LodCorner lodCorner(uint sectionIndex, uint vertexId) {
             || (axis == 0u && cu == 1u)
             || (axis == 2u && cv == 1u));
     vec2 crossTex = vec2(0.0);
+    c.boxed = !plant && box != 0u;
     if (plant) {
         // A vertical quad along one diagonal of the voxel (finest level only),
         // wound toward the camera so back-face culling keeps it from both sides.
@@ -131,9 +133,12 @@ LodCorner lodCorner(uint sectionIndex, uint vertexId) {
         p[axis] += negative ? lo[axis] : hi[axis];
         p[uAxis] += cu == 1u ? hi[uAxis] : lo[uAxis];
         p[vAxis] += cv == 1u ? hi[vAxis] : lo[vAxis];
-        p.y -= float((box >> 30) & 1u);
+        uint back = box >> 30;
+        if (back != 0u) {
+            p[back - 1u] -= 1.0;
+        }
         // Ambient occlusion as for the voxel's own face on that side, inside
-        // the voxel for a box that leaves it (banners).
+        // the voxel for a box that leaves it (banners, flags).
         c.occlusion = clamp(p, vec3(voxel), vec3(voxel) + 1.0);
         c.occlusion[axis] = float(voxel[axis]) + float(direction & 1u);
     } else if (top) {
