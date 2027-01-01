@@ -82,13 +82,13 @@ final class SectionRewrites {
             if (resident.containsKey(key.longValue())) {
                 stale.mark(key.longValue(), MeshJobs.REAL_WRITTEN);
                 stale.rest(key.longValue(), restNow);
-                previewLayer.realWritten(key);
+                previewLayer.masks().realWritten(key);
                 // Its neighbors are meshed again once its own new mesh shows its borders changed
                 // (MeshUploads.restaleNeighbors): most rewrites at the generation front leave them as they were.
                 continue;
             }
             requests.written(key.longValue());
-            previewLayer.realWritten(key);
+            previewLayer.masks().realWritten(key);
             // Translucent faces of the neighbors were culled against the old data, and faces on
             // the shared border took their light from it, or full light while it was missing
             // (white sea floors along section borders until the neighbor itself changed).
@@ -106,7 +106,7 @@ final class SectionRewrites {
                 }
             }
         }
-        previewLayer.applyHeld((x, z) -> drawn.realReady(x, z, requests.awaitsMesh), System.nanoTime());
+        previewLayer.masks().applyHeld((x, z) -> drawn.realReady(x, z, requests.awaitsMesh), System.nanoTime());
         if (previewLayer.drainChanges(changedTiles)) {
             reselect.ask();
         }

@@ -17,7 +17,7 @@ import java.util.function.LongFunction;
 /**
  * Reads from the stored sections which chunks of a preview tile have real
  * data, with their ground and fluid top: from level 4, and from level 0 for
- * the chunks level 4 does not show yet. {@link PreviewLayer} says when, and
+ * the chunks level 4 does not show yet. {@link PreviewMasks} says when, and
  * which mask is in use.
  */
 final class MaskReader {
