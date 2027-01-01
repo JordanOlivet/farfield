@@ -8,7 +8,6 @@ import io.lakio.farfield.core.mesh.MaterialClassifier;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.preview.PreviewVoxels;
-import io.lakio.farfield.core.preview.RealGround;
 import io.lakio.farfield.core.select.LodSelector;
 import io.lakio.farfield.core.world.LodWorld;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
@@ -52,7 +51,7 @@ final class PreviewLayer {
      * level-4 sections the masks are read from, the views the near sections
      * are built from.
      */
-    private static final int TILE_LEVEL = 4;
+    static final int TILE_LEVEL = 4;
     /**
      * Draw levels of the preview, 0 to {@code LEVELS - 1} (E.3b, E.3d): above
      * {@link #TILE_LEVEL} a far section reads the coarse tile of level
@@ -60,12 +59,6 @@ final class PreviewLayer {
      * 15 at most: preview keys add {@link #KEY_LEVEL_OFFSET} to 5 bits of level.
      */
     static final int LEVELS = 16;
-    /** Mask layout: 32 rows of real-chunk bits (z, bit x), then per chunk (z * 32 + x) the ground, then the fluid top. */
-    private static final int GROUND = PreviewTile.CHUNKS;
-    private static final int FLUID = GROUND + PreviewTile.CHUNKS * PreviewTile.CHUNKS;
-    private static final int MASK_INTS = FLUID + PreviewTile.CHUNKS * PreviewTile.CHUNKS;
-    /** A mask with no real chunk, shared by the tiles without real data (most of them, far away); never written. */
-    private static final int[] EMPTY_MASK = emptyMask();
     private static final int[][] STEP = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
 
     private final LodSelector selector = new LodSelector(LEVELS, 4.0);
@@ -82,17 +75,7 @@ final class PreviewLayer {
     /** Per tile, its chunks with real data: 32 rows (z) of bits (x). */
     /** Under {@link PreviewStore#spread} keys (ADR-141): tile keys collide along diagonals. */
     private final Map<Long, int[]> masks = new ConcurrentHashMap<>();
-    /**
-     * Per chunk, {@link RealGround#lowest} with the count of real writes over
-     * the chunk it was read at, and the epoch of these maps: a tile's mask is
-     * read again whenever real data changes in it, and each chunk on its
-     * border with the preview was scanned again (about 23 times in 10 s at a
-     * generation front, 2026-11-16).
-     */
-    private final Map<Long, long[]> realGrounds = new ConcurrentHashMap<>();
-    /** Per chunk, the real sections of levels under {@link #TILE_LEVEL} written over it. */
-    private final Map<Long, Integer> realGroundWrites = new ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicLong realGroundEpoch = new java.util.concurrent.atomic.AtomicLong();
+    private final MaskReader reader = new MaskReader(tile -> masks.get(PreviewStore.spread(tile)));
     private final Set<Long> maskPending = ConcurrentHashMap.newKeySet();
     /** Tiles whose real data changed since their mask was last read. */
     private final Set<Long> maskDirty = ConcurrentHashMap.newKeySet();
@@ -153,7 +136,6 @@ final class PreviewLayer {
     private volatile boolean masksChanged;
     private volatile LodWorld world;
     private volatile int minY;
-    private volatile int maxY;
 
     PreviewLayer(Executor executor) {
         this.executor = executor;
@@ -187,12 +169,11 @@ final class PreviewLayer {
         world = next;
         existenceOps.add(new long[][]{null});
         masks.clear();
-        forgetRealGrounds();
+        reader.clear();
         maskPending.clear();
         maskDirty.clear();
         heldMasks.clear();
         heldSince.clear();
-        fineMasks.clear();
         finePending.clear();
         fineDirty.clear();
         fineSince.clear();
@@ -290,13 +271,8 @@ final class PreviewLayer {
         if (world == null) {
             return;
         }
-        boolean heights = minY != levelMinY || maxY != levelMaxY;
         minY = levelMinY;
-        maxY = levelMaxY;
-        if (heights) {
-            // Read within the old heights; after them, so a ground read in the new epoch uses the new ones.
-            forgetRealGrounds();
-        }
+        reader.heights(levelMinY, levelMaxY);
         selector.select(camX, camY, camZ, levelMinY, levelMaxY, distance, new LodSelector.Sections() {
             @Override
             public boolean exists(long plain) {
@@ -326,15 +302,7 @@ final class PreviewLayer {
             return;
         }
         if (LodKey.level(key) < TILE_LEVEL) {
-            // The levels RealGround reads: its chunks are read again.
-            int span = 2 << LodKey.level(key);
-            int cx0 = LodKey.x(key) * span;
-            int cz0 = LodKey.z(key) * span;
-            for (int dz = 0; dz < span; dz++) {
-                for (int dx = 0; dx < span; dx++) {
-                    realGroundWrites.merge(chunkKey(cx0 + dx, cz0 + dz), 1, Integer::sum);
-                }
-            }
+            reader.written(key);
         }
         if (LodKey.level(key) == TILE_LEVEL) {
             long tile = PreviewStore.key(LodKey.x(key), LodKey.z(key));
@@ -376,7 +344,7 @@ final class PreviewLayer {
             try {
                 do {
                     fineDirty.remove(column);
-                    readFine(w, LodKey.x(column), LodKey.z(column), tile);
+                    reader.readFine(w, LodKey.x(column), LodKey.z(column), tile);
                 } while (fineDirty.contains(column) && world == w);
                 maskDirty.add(tile);
                 requestMask(w, tile);
@@ -389,161 +357,6 @@ final class PreviewLayer {
                 requestFine(w, column, tile);
             }
         });
-    }
-
-    /**
-     * The four chunks of a level-0 section column, from all its sections:
-     * real where any voxel is, their ground the lowest column top of solid
-     * voxels (preview columns beside go down to it), their fluid top the
-     * highest translucent top above the ground. Into {@link #fineMasks}.
-     */
-    private void readFine(LodWorld w, int sx, int sz, long tile) throws IOException {
-        int n = LodSection.SIZE;
-        int[] ground = new int[n * n];
-        int[] fluid = new int[n * n];
-        Arrays.fill(ground, Integer.MIN_VALUE);
-        Arrays.fill(fluid, Integer.MIN_VALUE);
-        int air = w.air();
-        MaterialClassifier classes = w.materials();
-        for (int y = Math.floorDiv(maxY - 1, n); y >= Math.floorDiv(minY, n); y--) {
-            long key = LodKey.pack(0, sx, y, sz);
-            LodSection real = w.exists(key) ? w.read(key) : null;
-            if (real == null) {
-                continue;
-            }
-            for (int z = 0; z < n; z++) {
-                for (int x = 0; x < n; x++) {
-                    int c = z * n + x;
-                    if (ground[c] != Integer.MIN_VALUE) {
-                        continue;
-                    }
-                    for (int cy = n - 1; cy >= 0; cy--) {
-                        int material = real.material(x, cy, z);
-                        if (material == air) {
-                            continue;
-                        }
-                        int top = y * n + cy + 1;
-                        if (classes.classOf(material) == MaterialClassifier.TRANSLUCENT) {
-                            if (fluid[c] == Integer.MIN_VALUE) {
-                                fluid[c] = top;
-                            }
-                        } else {
-                            ground[c] = top;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        PreviewTile previewTile = w.preview().read(PreviewStore.tileX(tile), PreviewStore.tileZ(tile));
-        int[] fine = fineMasks.computeIfAbsent(tile, t -> {
-            int[] m = new int[MASK_INTS];
-            Arrays.fill(m, GROUND, MASK_INTS, Integer.MIN_VALUE);
-            return m;
-        });
-        for (int q = 0; q < 4; q++) {
-            int qx = (q & 1) * 16;
-            int qz = (q >> 1) * 16;
-            boolean any = false;
-            boolean floorless = false;
-            int low = Integer.MAX_VALUE;
-            int high = Integer.MIN_VALUE;
-            for (int z = qz; z < qz + 16; z++) {
-                for (int x = qx; x < qx + 16; x++) {
-                    int c = z * n + x;
-                    if (ground[c] != Integer.MIN_VALUE) {
-                        any = true;
-                        low = Math.min(low, ground[c]);
-                    }
-                    if (fluid[c] != Integer.MIN_VALUE) {
-                        any = true;
-                        high = Math.max(high, fluid[c]);
-                        // Water with nothing under it in the store: its floor's section is not here yet.
-                        floorless |= ground[c] == Integer.MIN_VALUE;
-                    }
-                }
-            }
-            if (!any) {
-                continue;
-            }
-            int g = low == Integer.MAX_VALUE ? minY : low;
-            int cx = Math.floorMod(sx * 2 + (q & 1), PreviewTile.CHUNKS);
-            int cz = Math.floorMod(sz * 2 + (q >> 1), PreviewTile.CHUNKS);
-            int c = cz * PreviewTile.CHUNKS + cx;
-            // Only a column that reaches the surface the preview expects there: its sections come one
-            // by one, and the sea floor alone hid the preview over a sea without its top (dark pits
-            // with straight walls, ADR-090). Short of it, level 4 shows the chunk real later.
-            int realTop = Math.max(high, maxGround(ground, qx, qz));
-            if (floorless || previewTile != null && realTop < expectedTop(previewTile, cx * 16, cz * 16) - SURFACE_SLACK) {
-                fineShort.incrementAndGet();
-                continue;
-            }
-            synchronized (fine) {
-                fine[cz] |= 1 << cx;
-                fine[GROUND + c] = g;
-                fine[FLUID + c] = Math.max(g, high);
-            }
-        }
-    }
-
-    /** Blocks a real column may stay under the preview's surface and still count as complete. */
-    private static final int SURFACE_SLACK = 4;
-    /** Chunks a level-0 read left to level 4 for want of their top, since the last report. */
-    private final java.util.concurrent.atomic.AtomicLong fineShort = new java.util.concurrent.atomic.AtomicLong();
-
-    /** The highest column top of solid voxels in a chunk quarter of a level-0 column; MIN_VALUE for none. */
-    private static int maxGround(int[] ground, int qx, int qz) {
-        int high = Integer.MIN_VALUE;
-        for (int z = qz; z < qz + 16; z++) {
-            for (int x = qx; x < qx + 16; x++) {
-                high = Math.max(high, ground[z * LodSection.SIZE + x]);
-            }
-        }
-        return high;
-    }
-
-    /**
-     * The lowest first free block the preview expects over a chunk (block
-     * {@code bx, bz} of its tile, its corner): its corners and center, the
-     * sea's top where the tile has a sea.
-     */
-    private static int expectedTop(PreviewTile tile, int bx, int bz) {
-        int low = Integer.MAX_VALUE;
-        int[][] at = {{0, 0}, {15, 0}, {0, 15}, {15, 15}, {8, 8}};
-        for (int[] p : at) {
-            low = Math.min(low, tile.height(bx + p[0], bz + p[1]));
-        }
-        return tile.water() >= 0 ? Math.max(low, tile.seaLevel()) : low;
-    }
-
-    /**
-     * Adds to a mask read from level 4 the chunks only level 0 shows real
-     * yet, and forgets those level 4 has caught up with.
-     */
-    private void mergeFine(long tile, int[] mask) {
-        int[] fine = fineMasks.get(tile);
-        if (fine == null) {
-            return;
-        }
-        synchronized (fine) {
-            boolean left = false;
-            for (int z = 0; z < PreviewTile.CHUNKS; z++) {
-                int only = fine[z] & ~mask[z];
-                fine[z] &= ~mask[z];
-                left |= fine[z] != 0;
-                while (only != 0) {
-                    int x = Integer.numberOfTrailingZeros(only);
-                    only &= only - 1;
-                    int c = z * PreviewTile.CHUNKS + x;
-                    mask[z] |= 1 << x;
-                    mask[GROUND + c] = fine[GROUND + c];
-                    mask[FLUID + c] = fine[FLUID + c];
-                }
-            }
-            if (!left) {
-                fineMasks.remove(tile, fine);
-            }
-        }
     }
 
     /**
@@ -730,7 +543,7 @@ final class PreviewLayer {
         if (mask == null) {
             return "mask of its tile not built";
         }
-        int c = chunk(chunkX, chunkZ);
+        int c = MaskReader.chunk(chunkX, chunkZ);
         int[] held = heldMasks.get(tile);
         String hold = held == null ? ""
                 : (held[Math.floorMod(chunkZ, PreviewTile.CHUNKS)] >>> Math.floorMod(chunkX, PreviewTile.CHUNKS) & 1) != 0
@@ -738,8 +551,8 @@ final class PreviewLayer {
         if ((mask[Math.floorMod(chunkZ, PreviewTile.CHUNKS)] >>> Math.floorMod(chunkX, PreviewTile.CHUNKS) & 1) == 0) {
             return "shown (no real data at level " + TILE_LEVEL + ")" + hold;
         }
-        return "hidden for real terrain (ground at " + mask[GROUND + c] + ", fluid top "
-                + mask[FLUID + c] + ")" + hold;
+        return "hidden for real terrain (ground at " + mask[MaskReader.GROUND + c] + ", fluid top "
+                + mask[MaskReader.FLUID + c] + ")" + hold;
     }
 
     /** The tile a preview key's section lies in; for a far section, the one at its corner. */
@@ -874,7 +687,7 @@ final class PreviewLayer {
         for (int cz = Math.max(0, cz0 - 1); cz <= Math.min(PreviewTile.CHUNKS - 1, cz0 + chunks); cz++) {
             for (int cx = Math.max(0, cx0 - 1); cx <= Math.min(PreviewTile.CHUNKS - 1, cx0 + chunks); cx++) {
                 if ((mask[cz] >>> cx & 1) != 0) {
-                    lowest = Math.min(lowest, mask[GROUND + cz * PreviewTile.CHUNKS + cx]);
+                    lowest = Math.min(lowest, mask[MaskReader.GROUND + cz * PreviewTile.CHUNKS + cx]);
                 }
             }
         }
@@ -921,7 +734,7 @@ final class PreviewLayer {
             try {
                 do {
                     maskDirty.remove(tile);
-                    int[] fresh = readMask(w, tile);
+                    int[] fresh = reader.readMask(w, tile);
                     int[] old = masks.get(PreviewStore.spread(tile));
                     if (old != null && hidesMore(old, fresh)) {
                         // Real chunks came in: the preview stays over them until the real
@@ -953,12 +766,6 @@ final class PreviewLayer {
                 requestMask(w, tile);
             }
         });
-    }
-
-    private static int[] emptyMask() {
-        int[] mask = new int[MASK_INTS];
-        Arrays.fill(mask, GROUND, MASK_INTS, Integer.MIN_VALUE);
-        return mask;
     }
 
     private static int[] filledRows() {
@@ -993,7 +800,7 @@ final class PreviewLayer {
             int differ = old[z] ^ fresh[z];
             for (int x = 0; x < n; x++) {
                 int c = z * n + x;
-                if (old[GROUND + c] != fresh[GROUND + c] || old[FLUID + c] != fresh[FLUID + c]) {
+                if (old[MaskReader.GROUND + c] != fresh[MaskReader.GROUND + c] || old[MaskReader.FLUID + c] != fresh[MaskReader.FLUID + c]) {
                     differ |= 1 << x;
                 }
             }
@@ -1079,8 +886,8 @@ final class PreviewLayer {
                             }
                             int c = z * PreviewTile.CHUNKS + x;
                             partial[z] &= ~(1 << x);
-                            partial[GROUND + c] = old[GROUND + c];
-                            partial[FLUID + c] = old[FLUID + c];
+                            partial[MaskReader.GROUND + c] = old[MaskReader.GROUND + c];
+                            partial[MaskReader.FLUID + c] = old[MaskReader.FLUID + c];
                         }
                     }
                 }
@@ -1107,14 +914,6 @@ final class PreviewLayer {
         }
     }
 
-    /**
-     * Per tile, the chunks the real level 0 shows before level 4 does, with
-     * their ground and fluid top (the mask's layout, ints at MIN_VALUE for
-     * none): level 4 is built after level 0, so the preview stayed drawn
-     * over new real chunks until it came (ADR-089). Merged into the masks
-     * read; dropped chunk by chunk once level 4 has them. Lock: the array.
-     */
-    private final Map<Long, int[]> fineMasks = new ConcurrentHashMap<>();
     /** Level-0 section columns ({@code LodKey.pack(0, x, 0, z)}) whose chunks are read again, and written since. */
     private final Set<Long> finePending = ConcurrentHashMap.newKeySet();
     private final Set<Long> fineDirty = ConcurrentHashMap.newKeySet();
@@ -1153,7 +952,7 @@ final class PreviewLayer {
     synchronized String heldReport() {
         String out = hiddenChunks + " new real chunks hidden from the preview "
                 + (hiddenChunks == 0 ? 0 : hiddenNanos / hiddenChunks / 1_000_000) + " ms after their first level-0 write"
-                + " on average, " + hiddenMaxNanos / 1_000_000 + " ms at most (then meshed again), " + fineShort.getAndSet(0)
+                + " on average, " + hiddenMaxNanos / 1_000_000 + " ms at most (then meshed again), " + reader.takeFineShort()
                 + " level-0 reads short of the expected surface or of a sea floor; "
                 + heldChunks + " chunks left by the preview after a hold of "
                 + (heldChunks == 0 ? 0 : heldNanos / heldChunks / 1_000_000)
@@ -1171,158 +970,15 @@ final class PreviewLayer {
         return out;
     }
 
-    private static long chunkKey(int chunkX, int chunkZ) {
-        return (long) chunkX << 32 | (chunkZ & 0xFFFFFFFFL);
-    }
-
-    /**
-     * {@link RealGround#lowest} of a chunk, kept until a real section over it
-     * is written ({@link #realWritten}). The write count is read before the
-     * store: a write meanwhile counts after its data is stored, so the value
-     * kept is read again at the next call. Any thread.
-     */
-    private int realGround(LodWorld w, int chunkX, int chunkZ) throws IOException {
-        long chunk = chunkKey(chunkX, chunkZ);
-        long epoch = realGroundEpoch.get();
-        int writes = realGroundWrites.getOrDefault(chunk, 0);
-        long[] known = realGrounds.get(chunk);
-        if (known != null && known[0] == writes && known[2] == epoch) {
-            return (int) known[1];
-        }
-        int low = RealGround.lowest(w, chunkX, chunkZ, minY, maxY, TILE_LEVEL);
-        if (realGrounds.size() > 1 << 18 || realGroundWrites.size() > 1 << 20) {
-            forgetRealGrounds();
-        } else {
-            realGrounds.put(chunk, new long[]{writes, low, epoch});
-        }
-        return low;
-    }
-
-    /** Drops the kept grounds; the epoch moves first, so a value read before is never kept. */
-    private void forgetRealGrounds() {
-        realGroundEpoch.incrementAndGet();
-        realGrounds.clear();
-        realGroundWrites.clear();
-    }
-
     /** The tile's mask, read from the real level-4 sections when not known. Any thread. */
     private int[] mask(LodWorld w, long tile) throws IOException {
         int[] mask = masks.get(PreviewStore.spread(tile));
         if (mask != null) {
             return mask;
         }
-        mask = readMask(w, tile);
+        mask = reader.readMask(w, tile);
         int[] raced = masks.putIfAbsent(PreviewStore.spread(tile), mask);
         return raced != null ? raced : mask;
-    }
-
-    /**
-     * The chunks of a tile whose real level-4 column holds a voxel, with
-     * their ground (the first block above the highest solid voxel's fill)
-     * and fluid top (the same for the highest translucent voxel above it).
-     * Any thread.
-     */
-    private int[] readMask(LodWorld w, long tile) throws IOException {
-        int x = PreviewStore.tileX(tile);
-        int z = PreviewStore.tileZ(tile);
-        int size = LodSection.SIZE << TILE_LEVEL;
-        int voxel = 1 << TILE_LEVEL;
-        // No real data and no level-0 chunk waiting: the shared empty mask (most tiles far away, E.3b).
-        boolean any = fineMasks.containsKey(tile);
-        for (int y = Math.floorDiv(maxY - 1, size); y >= Math.floorDiv(minY, size) && !any; y--) {
-            any = w.exists(LodKey.pack(TILE_LEVEL, x, y, z));
-        }
-        if (!any) {
-            return EMPTY_MASK;
-        }
-        int[] mask = new int[MASK_INTS];
-        java.util.Arrays.fill(mask, GROUND, MASK_INTS, Integer.MIN_VALUE);
-        int air = w.air();
-        MaterialClassifier classes = w.materials();
-        // From the top down: the first fluid and the first ground seen in each column.
-        for (int y = Math.floorDiv(maxY - 1, size); y >= Math.floorDiv(minY, size); y--) {
-            long key = LodKey.pack(TILE_LEVEL, x, y, z);
-            LodSection real = w.exists(key) ? w.read(key) : null;
-            if (real == null) {
-                continue;
-            }
-            for (int cz = 0; cz < LodSection.SIZE; cz++) {
-                for (int cx = 0; cx < LodSection.SIZE; cx++) {
-                    int c = cz * PreviewTile.CHUNKS + cx;
-                    if (mask[GROUND + c] != Integer.MIN_VALUE) {
-                        continue;
-                    }
-                    for (int cy = LodSection.SIZE - 1; cy >= 0; cy--) {
-                        int material = real.material(cx, cy, cz);
-                        if (material == air) {
-                            continue;
-                        }
-                        mask[cz] |= 1 << cx;
-                        int top = (y * LodSection.SIZE + cy) * voxel + real.fill().get(cx, cy, cz) + 1;
-                        if (classes.classOf(material) == MaterialClassifier.TRANSLUCENT) {
-                            if (mask[FLUID + c] == Integer.MIN_VALUE) {
-                                mask[FLUID + c] = top;
-                            }
-                        } else {
-                            mask[GROUND + c] = top;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        mergeFine(tile, mask);
-        // A level-4 ground stands near the chunk's highest columns: on the border with the
-        // preview, the lowest one, else the view passed over a low real pit into the hollow
-        // under the preview column beside it, the sky showing (ADR-109).
-        for (int cz = 0; cz < PreviewTile.CHUNKS; cz++) {
-            for (int cx = 0; cx < PreviewTile.CHUNKS; cx++) {
-                if ((mask[cz] >>> cx & 1) == 0 || !bordersPreview(mask, x, z, cx, cz)) {
-                    continue;
-                }
-                int c = cz * PreviewTile.CHUNKS + cx;
-                int low = realGround(w, x * PreviewTile.CHUNKS + cx, z * PreviewTile.CHUNKS + cz);
-                if (low != Integer.MIN_VALUE && (mask[GROUND + c] == Integer.MIN_VALUE || low < mask[GROUND + c])) {
-                    mask[GROUND + c] = low;
-                }
-            }
-        }
-        // Fluid without ground under it in the store: its bottom stands for the ground.
-        for (int c = 0; c < PreviewTile.CHUNKS * PreviewTile.CHUNKS; c++) {
-            if (mask[GROUND + c] == Integer.MIN_VALUE && mask[FLUID + c] != Integer.MIN_VALUE) {
-                mask[GROUND + c] = minY;
-            }
-            if (mask[FLUID + c] == Integer.MIN_VALUE) {
-                mask[FLUID + c] = mask[GROUND + c];
-            }
-        }
-        return mask;
-    }
-
-    /**
-     * Whether a real chunk of a mask touches a preview chunk, diagonals
-     * included (a preview column goes down to under its eight neighbors).
-     * Across the tile's edge the neighbor tile's mask in use decides; none
-     * yet counts as preview.
-     */
-    private boolean bordersPreview(int[] mask, int tileX, int tileZ, int cx, int cz) {
-        for (int dz = -1; dz <= 1; dz++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                int nx = cx + dx;
-                int nz = cz + dz;
-                int[] m = mask;
-                if (nx < 0 || nz < 0 || nx >= PreviewTile.CHUNKS || nz >= PreviewTile.CHUNKS) {
-                    m = masks.get(PreviewStore.spread(PreviewStore.key(tileX + Math.floorDiv(nx, PreviewTile.CHUNKS),
-                            tileZ + Math.floorDiv(nz, PreviewTile.CHUNKS))));
-                    nx = Math.floorMod(nx, PreviewTile.CHUNKS);
-                    nz = Math.floorMod(nz, PreviewTile.CHUNKS);
-                }
-                if (m == null || (m[nz] >>> nx & 1) == 0) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /** Per mesher thread, a far section's coarse tiles by place, cleared per build: a new map each was garbage. */
@@ -1461,13 +1117,13 @@ final class PreviewLayer {
             @Override
             public int ground(int chunkX, int chunkZ) {
                 int[] mask = maskAt(chunkX, chunkZ);
-                return mask == null ? Integer.MIN_VALUE : mask[GROUND + chunk(chunkX, chunkZ)];
+                return mask == null ? Integer.MIN_VALUE : mask[MaskReader.GROUND + MaskReader.chunk(chunkX, chunkZ)];
             }
 
             @Override
             public int fluidTop(int chunkX, int chunkZ) {
                 int[] mask = maskAt(chunkX, chunkZ);
-                return mask == null ? Integer.MIN_VALUE : mask[FLUID + chunk(chunkX, chunkZ)];
+                return mask == null ? Integer.MIN_VALUE : mask[MaskReader.FLUID + MaskReader.chunk(chunkX, chunkZ)];
             }
 
             /**
@@ -1499,11 +1155,6 @@ final class PreviewLayer {
                 }
             }
         };
-    }
-
-    /** A chunk's index in its tile's mask, {@code z * 32 + x}. */
-    private static int chunk(int chunkX, int chunkZ) {
-        return Math.floorMod(chunkZ, PreviewTile.CHUNKS) * PreviewTile.CHUNKS + Math.floorMod(chunkX, PreviewTile.CHUNKS);
     }
 
     /**
