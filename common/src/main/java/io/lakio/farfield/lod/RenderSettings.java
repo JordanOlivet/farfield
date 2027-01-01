@@ -278,6 +278,39 @@ public final class RenderSettings {
         return thickFogDistance;
     }
 
+    /** The dimension the player's fog was last seen in, and whether it is thick there. */
+    private record FogSeen(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, boolean thick) {
+    }
+
+    private static volatile FogSeen fogSeen = new FogSeen(null, false);
+
+    /** What the client's fog found this frame; the dimension null outside a world. */
+    public static void setThickFog(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                                   boolean thick) {
+        FogSeen seen = fogSeen;
+        if (seen.thick() != thick || seen.dimension() != dimension) {
+            fogSeen = new FogSeen(dimension, thick);
+        }
+    }
+
+    /**
+     * The blocks the LODs are drawn to in a dimension, 0 where the game's
+     * thick fog hides them (ADR-204: no preview is built for nobody); -1
+     * until a frame was drawn there. Any thread.
+     */
+    public static int drawnDistance(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
+        FogSeen seen = fogSeen;
+        if (seen.dimension() != dimension) {
+            return -1;
+        }
+        if (!seen.thick()) {
+            return fogDistance;
+        }
+        int thick = thickFogDistance;
+        return thick == RenderConfig.FOG_VANILLA ? 0
+                : thick == RenderConfig.FOG_OFF ? RenderConfig.DEFAULT_DRAW_DISTANCE : thick;
+    }
+
     public static void setThickFogDistance(int blocks) {
         thickFogDistance = RenderConfig.clampThickFogDistance(blocks);
     }

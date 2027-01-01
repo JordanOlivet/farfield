@@ -3,6 +3,7 @@ package io.lakio.farfield.client.render;
 import io.lakio.farfield.core.LodKey;
 import io.lakio.farfield.core.lod.LodSection;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
+import io.lakio.farfield.core.preview.CaveSlices;
 import io.lakio.farfield.core.preview.PreviewStore;
 import io.lakio.farfield.core.preview.PreviewTile;
 import io.lakio.farfield.core.preview.RealGround;
@@ -96,6 +97,11 @@ final class MaskReader {
      * highest translucent top above the ground. Into {@link #fineMasks}.
      */
     void readFine(LodWorld w, int sx, int sz, long tile) throws IOException {
+        CaveSlices caves = caves(w, tile);
+        if (caves != null) {
+            readFineCaves(w, sx, sz, tile, caves);
+            return;
+        }
         int n = LodSection.SIZE;
         int[] ground = new int[n * n];
         int[] fluid = new int[n * n];
@@ -134,11 +140,7 @@ final class MaskReader {
             }
         }
         PreviewTile previewTile = w.preview().read(PreviewStore.tileX(tile), PreviewStore.tileZ(tile));
-        int[] fine = fineMasks.computeIfAbsent(tile, t -> {
-            int[] m = new int[MASK_INTS];
-            Arrays.fill(m, GROUND, MASK_INTS, Integer.MIN_VALUE);
-            return m;
-        });
+        int[] fine = fineMask(tile);
         for (int q = 0; q < 4; q++) {
             int qx = (q & 1) * 16;
             int qz = (q >> 1) * 16;
@@ -182,6 +184,72 @@ final class MaskReader {
                 fine[FLUID + c] = Math.max(g, high);
             }
         }
+    }
+
+    private int[] fineMask(long tile) {
+        return fineMasks.computeIfAbsent(tile, t -> emptyMask());
+    }
+
+    /** The caves of a preview tile, null for one of heights or none. */
+    private static CaveSlices caves(LodWorld w, long tile) {
+        PreviewTile.Summary summary = w.preview().summary(PreviewStore.tileX(tile), PreviewStore.tileZ(tile));
+        return summary == null ? null : summary.caves();
+    }
+
+    /**
+     * As {@link #readFine} under a ceiling: a chunk counts as whole once
+     * every section its tile has a surface in holds one of its blocks. The
+     * sections come one by one, and a cave without its floor would be a hole.
+     */
+    private void readFineCaves(LodWorld w, int sx, int sz, long tile, CaveSlices caves) throws IOException {
+        int n = LodSection.SIZE;
+        int whole = 0xF;
+        int any = 0;
+        for (int y = Math.floorDiv(minY, n); y <= Math.floorDiv(maxY - 1, n); y++) {
+            long key = LodKey.pack(0, sx, y, sz);
+            LodSection real = w.exists(key) ? w.read(key) : null;
+            int held = real == null ? 0 : quartersHeld(real, w.air());
+            any |= held;
+            for (int q = 0; q < 4; q++) {
+                int cx = Math.floorMod(sx * 2 + (q & 1), PreviewTile.CHUNKS);
+                int cz = Math.floorMod(sz * 2 + (q >> 1), PreviewTile.CHUNKS);
+                if ((held >> q & 1) == 0 && caves.surface(cx, cz, y * n, y * n + n)) {
+                    whole &= ~(1 << q);
+                }
+            }
+        }
+        fineShort.addAndGet(Integer.bitCount(any & ~whole));
+        whole &= any;
+        if (whole == 0) {
+            return;
+        }
+        int[] fine = fineMask(tile);
+        synchronized (fine) {
+            for (int q = 0; q < 4; q++) {
+                if ((whole >> q & 1) != 0) {
+                    int cx = Math.floorMod(sx * 2 + (q & 1), PreviewTile.CHUNKS);
+                    int cz = Math.floorMod(sz * 2 + (q >> 1), PreviewTile.CHUNKS);
+                    fine[cz] |= 1 << cx;
+                    fine[GROUND + cz * PreviewTile.CHUNKS + cx] = minY;
+                    fine[FLUID + cz * PreviewTile.CHUNKS + cx] = minY;
+                }
+            }
+        }
+    }
+
+    /** The chunks of a level-0 section (x, then z) that hold a block. */
+    private static int quartersHeld(LodSection section, int air) {
+        int held = 0;
+        for (int y = 0; y < LodSection.SIZE && held != 0xF; y++) {
+            for (int z = 0; z < LodSection.SIZE; z++) {
+                for (int x = 0; x < LodSection.SIZE; x++) {
+                    if (section.material(x, y, z) != air) {
+                        held |= 1 << ((z >> 4) * 2 + (x >> 4));
+                    }
+                }
+            }
+        }
+        return held;
     }
 
     /** Blocks a real column may stay under the preview's surface and still count as complete. */
@@ -341,7 +409,9 @@ final class MaskReader {
         // A level-4 ground stands near the chunk's highest columns: on the border with the
         // preview, the lowest one, else the view passed over a low real pit into the hollow
         // under the preview column beside it, the sky showing (ADR-109).
-        for (int cz = 0; cz < PreviewTile.CHUNKS; cz++) {
+        // Under a ceiling no preview column goes down beside it.
+        int rows = caves(w, tile) != null ? 0 : PreviewTile.CHUNKS;
+        for (int cz = 0; cz < rows; cz++) {
             for (int cx = 0; cx < PreviewTile.CHUNKS; cx++) {
                 if ((mask[cz] >>> cx & 1) == 0 || !bordersPreview(mask, x, z, cx, cz)) {
                     continue;

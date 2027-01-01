@@ -338,9 +338,8 @@ final class PreviewDimension {
         if (LodServer.excluded(level)) {
             return "listed in dimension_exclude";
         }
-        if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)
-                || level.dimensionType().hasCeiling()) {
-            return "no noise generator, or a ceiling";
+        if (!(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator)) {
+            return "no noise generator";
         }
         // A world that wraps around (Exotic Worlds, roadmap R-23, decision D.1): the mod folds its noise
         // only around the game's own generation, so the preview would draw terrain the world never has.
@@ -355,6 +354,9 @@ final class PreviewDimension {
             return "its noise lays air where its terrain would be";
         }
         GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
+        if (look.source() == TerrainSource.GENERATOR && level.dimensionType().hasCeiling()) {
+            return "a ceiling, and " + look.why();
+        }
         return look.source() == TerrainSource.NONE ? look.why() : null;
     }
 
@@ -414,7 +416,10 @@ final class PreviewDimension {
                 + " distance (at most {} blocks)", level.dimension().location(), (int) NoisePreview.RANGE);
         PreviewDimension d = new PreviewDimension(level, generator);
         GeneratorTerrain.Look look = GeneratorTerrain.look(level, generator);
-        if (d.terrain != null) {
+        if (d.ceiling) {
+            Farfield.LOG.info("Noise preview of {}: caves, under a ceiling (ADR-204), {}", level.dimension().location(),
+                    look.why());
+        } else if (d.terrain != null) {
             Farfield.LOG.info("Noise preview of {}: heights asked of the generator, {}, {} (ADR-199)",
                     level.dimension().location(), look.why(), d.fluid != null
                             ? "sea at " + d.seaLevel + (d.seaLevel == generator.getSeaLevel() ? ""

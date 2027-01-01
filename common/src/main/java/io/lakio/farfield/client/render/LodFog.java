@@ -31,6 +31,8 @@ final class LodFog {
         pushedFog = pushed;
         followVanillaFog = followVanilla;
         thickFogDimension = thickDimension;
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        RenderSettings.setThickFog(level == null ? null : level.dimension(), thickDimension);
     }
 
     /**

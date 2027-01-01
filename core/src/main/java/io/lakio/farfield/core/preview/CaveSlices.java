@@ -87,6 +87,11 @@ public final class CaveSlices {
                 new CaveSlices(first.bottom, first.blocks, joined));
     }
 
+    /** Whether a surface passes through blocks [y0, y1) of a chunk, to the slice. */
+    public boolean surface(int chunkX, int chunkZ, int y0, int y1) {
+        return (masks[chunkZ * CHUNKS + chunkX] & bits(y0, y1)) != 0;
+    }
+
     /**
      * Whether blocks [y0, y1) may hold a drawn voxel of {@code voxel} blocks
      * over chunks [cx0, cx1] x [cz0, cz1] of the tile. A surface a voxel away

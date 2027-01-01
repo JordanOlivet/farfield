@@ -308,6 +308,21 @@ class CaveTest {
     }
 
     @Test
+    void aChunksSurfacesAreToldByHeight() {
+        // A cave from 64 to 95 over chunks 0 to 3, rock everywhere else.
+        PreviewTile t = tile(0, 0, 0, new int[]{0, 63, 64, 95, 96, 128}, (x, y, z) -> y >= 64 && y < 96 && x < 64 ? -7 : 7);
+        CaveSlices caves = t.summary().caves();
+        assertTrue(caves.surface(1, 7, 32, 64), "the floor's blocks");
+        assertTrue(caves.surface(1, 7, 64, 96));
+        assertFalse(caves.surface(1, 7, 0, 32));
+        assertFalse(caves.surface(9, 7, 32, 64), "another chunk's");
+        assertFalse(caves.surface(7, 1, 32, 64), "x and z are not swapped");
+        t.setWater(LAVA, 32);
+        assertTrue(t.summary().caves().surface(9, 7, 0, 32), "the sea's surface");
+        assertFalse(t.summary().caves().surface(9, 7, 32, 64));
+    }
+
+    @Test
     void oneLayerAloneIsTheWholeSectionsLayer() {
         PreviewTile t = tile(0);
         t.setWater(LAVA, 32);
