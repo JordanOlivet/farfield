@@ -177,24 +177,14 @@ public final class PreviewStore {
             if (sources[0] == sources[1] && sources[0] == sources[2] && sources[0] == sources[3]) {
                 s = sourceSummary(sources[0], tileX, tileZ);
             } else {
-                short[] min = new short[PreviewTile.CHUNKS * PreviewTile.CHUNKS];
-                short[] max = new short[min.length];
-                int sea = Integer.MIN_VALUE;
-                int half = PreviewTile.CHUNKS / 2;
+                PreviewTile.Summary[] parts = new PreviewTile.Summary[4];
                 for (int q = 0; q < 4; q++) {
-                    PreviewTile.Summary part = sourceSummary(sources[q], tileX, tileZ);
-                    if (part == null) {
+                    parts[q] = sourceSummary(sources[q], tileX, tileZ);
+                    if (parts[q] == null) {
                         return null;
                     }
-                    sea = level(sources[q]) == 0 || sea == Integer.MIN_VALUE ? Math.max(sea, part.sea()) : sea;
-                    for (int cz = (q >> 1) * half; cz < (q >> 1) * half + half; cz++) {
-                        for (int cx = (q & 1) * half; cx < (q & 1) * half + half; cx++) {
-                            min[cz * PreviewTile.CHUNKS + cx] = part.chunkMin()[cz * PreviewTile.CHUNKS + cx];
-                            max[cz * PreviewTile.CHUNKS + cx] = part.chunkMax()[cz * PreviewTile.CHUNKS + cx];
-                        }
-                    }
                 }
-                s = new PreviewTile.Summary(min, max, sea, PreviewTile.ALL_QUARTERS);
+                s = PreviewTileQuarters.summary(parts, sources);
             }
         } catch (IOException e) {
             return null;
