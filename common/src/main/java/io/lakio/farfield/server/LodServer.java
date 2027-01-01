@@ -347,6 +347,12 @@ public final class LodServer {
         return awake;
     }
 
+    /** Whether the preview is built in a dimension; true while that is not decided yet. Any thread. */
+    public static boolean previewComes(ResourceKey<Level> dimension) {
+        LodServer s = instance;
+        return s != null && s.preview != null && !s.preview.refused(dimension);
+    }
+
     /** Whether a preview tile of a dimension is built at the finest grid; null when not known yet. */
     static java.util.function.LongPredicate previewBuilt(String dimension) {
         LodServer s = instance;
