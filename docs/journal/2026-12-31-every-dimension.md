@@ -104,4 +104,8 @@ No behavior change, one role a commit, members moved as they are.
 
 Verified: each commit passes `projectCheck` and compiles on the six versions. A script compared every line of the old classes with the new ones, comments and messages included: what differs is the names of the collaborators and of one moved method, the visibilities, the values passed as arguments (session, radius, level), the session's guards now before the call, the tile scan's condition cut in two, a counter read and reset in one call, and comments. Two review agents without the author's context, one a half, found no change of behavior. They name two differences of order on a world switch, without effect: the chunks read from level 0 are dropped before the pending masks instead of after, and the current world is held in two fields set one after the other.
 
-Not verified: a client or a server running it. The mask of a tile is now reached through one more object, twice a section at selection; the frame was not measured.
+Run for real (2027-01-01), Fabric 1.21.1, a client joined to a dev server, the sea flight of `band-sea-server.cmd` twice on `main` and twice with the extractions, in turn: no error on either side, no hole left open, 6,687 to 6,737 sections and 98 tiles held by the client in the four runs.
+
+The frame, Fabric 1.21.1, 3840x2019, a render distance of 32, the maximum draw distance, a flight over the Overworld, two runs each in turn, medians of the last 80 s: 3,316 and 3,326 us on the GPU before, 3,301 and 3,306 after; 798 and 799 us on the render thread before, 832 and 784 after. No difference beyond the one between two runs.
+
+Seen on the way, on `main` as with the extractions: black squares in the sea of that flight, where the water is missing and its dark floor shows. The same captures have them in the four runs, with the same number of near-black pixels within 5 % (about 5,100 in the worst one). The cause was not looked for.
