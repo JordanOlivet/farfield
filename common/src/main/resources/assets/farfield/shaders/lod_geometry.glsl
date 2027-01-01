@@ -26,7 +26,8 @@ layout(std430, binding = 1) readonly buffer Sections {
 // tinted + 1 high 16 bits, 0 for none); then the height of the block's top
 // in blocks, float bits (snow layers, slabs, carpets, fluids at vanilla's 8/9);
 // then 8 boxes of a shaped block (ShapeBoxes: min xyz, max xyz in sixteenths,
-// 5 bits each; 0 past its last box and for other blocks).
+// 5 bits each, bit 30 for a box one block lower; 0 past its last box and for
+// other blocks).
 layout(std430, binding = 2) readonly buffer Colors {
     uint colors[];
 };
@@ -130,8 +131,10 @@ LodCorner lodCorner(uint sectionIndex, uint vertexId) {
         p[axis] += negative ? lo[axis] : hi[axis];
         p[uAxis] += cu == 1u ? hi[uAxis] : lo[uAxis];
         p[vAxis] += cv == 1u ? hi[vAxis] : lo[vAxis];
-        // Ambient occlusion as for the voxel's own face on that side.
-        c.occlusion = p;
+        p.y -= float((box >> 30) & 1u);
+        // Ambient occlusion as for the voxel's own face on that side, inside
+        // the voxel for a box that leaves it (banners).
+        c.occlusion = clamp(p, vec3(voxel), vec3(voxel) + 1.0);
         c.occlusion[axis] = float(voxel[axis]) + float(direction & 1u);
     } else if (top) {
         if (s.originLevel.w == 0) {

@@ -3,6 +3,7 @@ package io.lakio.farfield.lod;
 import io.lakio.farfield.compat.Mc;
 
 import io.lakio.farfield.core.lod.MipBuilder;
+import io.lakio.farfield.core.mesh.BannerBoxes;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
 import io.lakio.farfield.core.mesh.ShapeBoxes;
 import io.lakio.farfield.core.preview.PreviewVoxels;
@@ -10,10 +11,12 @@ import io.lakio.farfield.core.world.CoveredKey;
 import io.lakio.farfield.core.world.MaterialTable;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.GrowingPlantBlock;
@@ -21,6 +24,7 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -162,6 +166,10 @@ public final class BlockKeys {
         if (block instanceof LeavesBlock) {
             return MaterialTable.pack(MaterialClassifier.OPAQUE, MipBuilder.Shapes.FULL);
         }
+        if (block instanceof AbstractBannerBlock) {
+            // No collision, yet seen from afar: its cloth's box on the finest level (ADR-205).
+            return MaterialTable.pack(MaterialClassifier.SHAPED, MipBuilder.Shapes.SPARSE, 0);
+        }
         VoxelShape shape;
         try {
             // Some modded blocks need a real level for their shape; treat a failure as a cube.
@@ -177,7 +185,7 @@ public final class BlockKeys {
             // Kelp and seagrass also show their crossed quads in that water (ADR-065).
             return isSubmergedPlant(state) ? MaterialTable.packSubmerged() : MaterialTable.packFluid();
         }
-        if (isVegetation(block) && !shape.isEmpty() && shape.max(net.minecraft.core.Direction.Axis.Y) >= 0.5
+        if (isVegetation(block) && !shape.isEmpty() && shape.max(Direction.Axis.Y) >= 0.5
                 && !hasCollision(state)) {
             // Before the full-block test: a double plant's outline is a whole block (tall grass,
             // sunflowers, lilacs), and they showed as see-through cubes (ADR-080). Flat ones
@@ -242,6 +250,14 @@ public final class BlockKeys {
      * {@link ShapeBoxes#MAX} largest when it has more; null without a usable shape.
      */
     public static int[] boxes(BlockState state) {
+        if (state.getBlock() instanceof AbstractBannerBlock) {
+            if (state.hasProperty(BlockStateProperties.ROTATION_16)) {
+                return new int[] {BannerBoxes.standing(state.getValue(BlockStateProperties.ROTATION_16))};
+            }
+            if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+                return new int[] {BannerBoxes.wall(quadDirection(state.getValue(BlockStateProperties.HORIZONTAL_FACING)))};
+            }
+        }
         List<AABB> parts;
         try {
             parts = new ArrayList<>(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs());
@@ -263,6 +279,11 @@ public final class BlockKeys {
                     Math.max(minY + 1, sixteenths(a.maxY)), Math.max(minZ + 1, sixteenths(a.maxZ)));
         }
         return n == 0 ? null : boxes;
+    }
+
+    /** A side as {@link io.lakio.farfield.core.mesh.Quad} numbers them: axis * 2, plus 1 for the positive one. */
+    private static int quadDirection(Direction side) {
+        return side.getAxis().ordinal() * 2 + (side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0);
     }
 
     /** A shape coordinate in sixteenths, 0..15 for a min and up to 16 for a max of a box. */
@@ -290,10 +311,15 @@ public final class BlockKeys {
      * The state whose look an LOD voxel of {@code state} takes: its fluid for
      * the blocks {@link #resolve} turns into water (waterlogged partial
      * blocks), else the state itself. Kelp and seagrass keep their own: their
-     * material is their crossed quads, the water's faces take the water's.
+     * material is their crossed quads, the water's faces take the water's. A
+     * banner has no model of its own: the wool of its base color.
      */
     public static BlockState lookOf(BlockState state) {
         Block block = state.getBlock();
+        if (block instanceof AbstractBannerBlock banner) {
+            BlockState wool = state("minecraft:" + banner.getColor().getSerializedName() + "_wool");
+            return wool == null ? state : wool;
+        }
         if (state.getFluidState().isEmpty() || block instanceof LiquidBlock || block instanceof LeavesBlock
                 || isSubmergedPlant(state)) {
             return state;

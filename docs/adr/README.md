@@ -46,7 +46,7 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [033](033-lods-in-thick-dimension-fog.md) | LODs in thick dimension fog | 2026-10-16 | active, amended by 034, 179, 198 |
 | [034](034-fog-distances-chosen-by-the-player.md) | Fog distances chosen by the player | 2026-10-16 | active, amended by 136, 179, 181, 183, 184, 198 |
 | [035](035-naming-a-remote-world.md) | Naming a remote world | 2026-10-17 | active |
-| [036](036-shaped-blocks-drawn-as-their-boxes.md) | Shaped blocks drawn as their boxes | 2026-10-18 | active |
+| [036](036-shaped-blocks-drawn-as-their-boxes.md) | Shaped blocks drawn as their boxes | 2026-10-18 | active, amended by 205 |
 | [037](037-terrain-not-generated-yet.md) | Terrain not generated yet: spike S6 and proposal | 2026-10-18 | active |
 | [038](038-noise-preview-of-terrain-not-generated-yet.md) | Noise preview of terrain not generated yet | 2026-10-18 | active, amended by 039, 056, 057, 133 |
 | [039](039-noise-preview-as-height-tiles-drawn-at-every-level.md) | Noise preview as height tiles, drawn at every level | 2026-10-18 | active, amended by 045, 053, 054, 076, 089, 101, 126, 199 |
@@ -214,3 +214,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [201](201-the-sea-of-a-generator-read-from-its-water.md) | The sea of a generator read from its water | 2026-12-27 | active |
 | [202](202-the-far-tiles-ask-copies-of-a-mods-generator.md) | The far tiles ask copies of a mod's generator | 2026-12-28 | active |
 | [203](203-dead-code-fails-the-check.md) | Dead code fails the check | 2026-12-31 | active |
+| [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active |
