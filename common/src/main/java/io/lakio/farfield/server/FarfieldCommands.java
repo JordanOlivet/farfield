@@ -103,6 +103,13 @@ public final class FarfieldCommands {
                                                 .then(Commands.argument("x", IntegerArgumentType.integer())
                                                         .then(Commands.argument("z", IntegerArgumentType.integer())
                                                                 .executes(FarfieldCommands::coarseSpikeAt))))))
+                        .then(Commands.literal("caves")
+                                .then(Commands.argument("level", IntegerArgumentType.integer(0,
+                                                io.lakio.farfield.core.preview.PreviewPyramid.LEVELS - 1))
+                                        .then(Commands.literal("at")
+                                                .then(Commands.argument("x", IntegerArgumentType.integer())
+                                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                                .executes(CaveSpike::start))))))
                         .then(Commands.literal("heights")
                                 .then(Commands.literal("at")
                                         .then(Commands.argument("x", IntegerArgumentType.integer())
