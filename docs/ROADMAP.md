@@ -26,7 +26,7 @@ States: `[ ]` todo, `[~]` in progress, `[x]` done and verified, `[-]` dropped (w
 - [x] R-53 The flags of Supplementaries drawn in the LODs, and by the mod up to where the LODs start (ADR-206, journal 2027-01-01-supplementaries-flags)
 - [x] R-52 The LODs hidden for up to a minute after a teleport or a join where no preview is built (a server without Farfield, the Nether): the view's disc waited for a preview that never comes, a player's report (ADR-207, journal 2027-01-01-teleport-lods)
 - [x] R-54 Dark textures drawn in their own color on the LODs: netherrack, blackstone and the like came out lighter than the game's, found by the user in the Nether; and, since 1.21.11, the LODs' light read as the game reads it (journal 2027-01-02-lod-dark-colors)
-- [ ] R-55 The animated textures move on the LODs as the game's do: lava first, water and the others; its cost in the frame and in memory measured before it is kept, the user's request (2027-01-02)
+- [x] R-55 The animated textures (lava, water, magma and the others) move on the LODs as the game's do, the user's request (ADR-208, journal 2027-01-02-lod-animations)
 
 ## Not scheduled
 

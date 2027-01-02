@@ -218,3 +218,4 @@ Background for the first entries: `docs/analysis/lod-engine-state-of-the-art.md`
 | [205](205-banners-drawn-as-their-cloth.md) | Banners drawn as their cloth | 2027-01-01 | active, amended by 206 |
 | [206](206-the-flags-of-supplementaries-drawn-as-their-cloth.md) | The flags of Supplementaries drawn as their cloth | 2027-01-01 | active |
 | [207](207-the-disc-waits-for-a-preview-only-where-one-comes.md) | The disc waits for a preview only where one comes | 2027-01-01 | active |
+| [208](208-the-animated-textures-move-on-the-lods-from-frames-kept-in-memory.md) | The animated textures move on the LODs, from frames kept in memory | 2027-01-02 | active |
