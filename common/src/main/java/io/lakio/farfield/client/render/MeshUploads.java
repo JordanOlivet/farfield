@@ -35,6 +35,7 @@ final class MeshUploads {
     private final SelectionTrigger reselect;
     private final ViewFill fill;
     private final MeshRequests requests;
+    private final MaterialLooks looks;
     private final MeshSwaps swaps;
     private final ObjLongConsumer<MeshResult> putIn = this::upload;
     /** The keys of one eviction call. */
@@ -49,7 +50,7 @@ final class MeshUploads {
 
     MeshUploads(QuadBuffer quads, ResidentSections resident, SectionOcclusion occlusion, BiomeBlends blends,
                 DrawnSections drawn, PreviewHandOver handOver, StaleSections stale, SelectionTrigger reselect,
-                ViewFill fill, MeshRequests requests, MeshSwaps swaps) {
+                ViewFill fill, MeshRequests requests, MeshSwaps swaps, MaterialLooks looks) {
         this.quads = quads;
         this.resident = resident;
         this.occlusion = occlusion;
@@ -60,6 +61,7 @@ final class MeshUploads {
         this.reselect = reselect;
         this.fill = fill;
         this.requests = requests;
+        this.looks = looks;
         this.swaps = swaps;
     }
 
@@ -167,6 +169,7 @@ final class MeshUploads {
         }
         r.maxMaterial = m.maxMaterial();
         r.materials = m.materials();
+        looks.drawn(r.materials);
         r.looksVersion = -1;
         stale.meshed(m.key(), m.provisional());
         occlusion.upload(r, m.occupancy());

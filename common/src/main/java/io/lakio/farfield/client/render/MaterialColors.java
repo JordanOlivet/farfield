@@ -22,9 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Looks of an LOD world's block states for the shader (ADR-010): per face, a
@@ -95,8 +93,8 @@ final class MaterialColors {
 
     private int[] colors;
 
-    private final FaceTextures textures;
-    private final Map<TextureAtlasSprite, SpritePixels> sprites = new IdentityHashMap<>();
+    private final Tiles tiles;
+    private final SpriteFrames sprites;
     private final TintProbe probe = new TintProbe();
     private final RandomSource random = RandomSource.create();
 
@@ -111,13 +109,14 @@ final class MaterialColors {
     private int tintKind;
     private final float[] tintConstant = new float[3];
 
-    MaterialColors(FaceTextures textures) {
-        this.textures = textures;
+    /** Where a bake puts its tiles: a tile's index, or -1 when there is no room. */
+    interface Tiles {
+        int add(float[] rgb, float[] alpha);
     }
 
-    /** Forgets the sprites read (resource reload, other world). */
-    void reset() {
-        sprites.clear();
+    MaterialColors(SpriteFrames sprites, Tiles tiles) {
+        this.sprites = sprites;
+        this.tiles = tiles;
     }
 
     /** Builds one state into {@code colors} at {@code off}; returns whether a face depends on the biome. */
@@ -303,7 +302,7 @@ final class MaterialColors {
             probeTint(blockColors, plant, Models.tintIndex(quads.get(0)), tints, probeBiome);
         }
         boolean biome = isTinted && tintKind >= 0 && faceKind >= 0;
-        SpritePixels s = sprites.computeIfAbsent(sprite, SpritePixels::load);
+        SpritePixels s = sprites.get(sprite);
         if (s.width() == 0) {
             return;
         }
@@ -428,7 +427,7 @@ final class MaterialColors {
             }
             tileAlpha[i] = alpha[i];
         }
-        return textures.add(tileRgb, tileAlpha);
+        return tiles.add(tileRgb, tileAlpha);
     }
 
     private static int faceOf(Direction direction) {
@@ -541,7 +540,7 @@ final class MaterialColors {
      */
     private void layer(int face, TextureAtlasSprite sprite, boolean isTinted, float minA, float maxA, float minB,
                        float maxB, float u00, float v00, float duA, float dvA, float duB, float dvB) {
-        SpritePixels s = sprites.computeIfAbsent(sprite, SpritePixels::load);
+        SpritePixels s = sprites.get(sprite);
         if (s.width() == 0) {
             return;
         }

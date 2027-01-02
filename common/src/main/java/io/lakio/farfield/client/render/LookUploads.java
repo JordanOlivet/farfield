@@ -184,7 +184,8 @@ final class LookUploads {
         if (first >= 0 && stale.looksBuilt(resident, colors)) {
             reselect.ask();
         }
-        if (first >= 0) {
+        colors.animate(world.blockStates(), world.materials(), tints, plains, allBuilt);
+        if (colors.hasBuilt()) {
             int stride = MaterialColors.STRIDE;
             int[] ids = colors.drainBuilt();
             long needed = (long) world.blockStates().size() * stride * 4;

@@ -109,7 +109,7 @@ public final class LodRenderer {
     final CompiledSections compiled = new CompiledSections(this::neverGivesWay);
     private final MeshSwaps swaps = new MeshSwaps(quads, stale, requests);
     private final MeshUploads uploads = new MeshUploads(quads, resident, occlusion, blends, drawn, handOver, stale, reselect,
-            fill, requests, swaps);
+            fill, requests, swaps, colors);
     private final SectionRewrites rewrites = new SectionRewrites(source, previewLayer, resident, drawn, stale, reselect,
             requests, swaps);
     private final HoleDetector holes = new HoleDetector(reselect, drawn, resident, stale, requests, source, previewLayer);
