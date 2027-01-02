@@ -2,11 +2,14 @@ package io.lakio.farfield.client.render;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.core.render.AtlasCurve;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.lwjgl.opengl.GL46C.*;
@@ -45,9 +48,11 @@ final class FaceTextures {
     /** Mips made ahead for the tiles of a cache of looks ({@link #prepare}), by the tile's bytes. */
     private final Map<Key, byte[][]> prepared = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicInteger preparing = new java.util.concurrent.atomic.AtomicInteger();
+    /** Each tile's RGBA8 bytes as added, by its index: the atlas holds them by another curve. */
+    private final List<byte[]> bases = new ArrayList<>();
     private int count;
     private int rows;
-    /** Per mip level, RGBA8 of the whole atlas (width >> level by rows * TILE >> level). */
+    /** Per mip level, RGBA8 of the whole atlas (width >> level by rows * TILE >> level), by {@link AtlasCurve}. */
     private byte[][] levels = new byte[0][];
     private int texture;
     private int textureRows;
@@ -70,6 +75,7 @@ final class FaceTextures {
     /** Forgets every tile (resource reload, other world); the texture is kept and overwritten. */
     void reset() {
         tiles.clear();
+        bases.clear();
         count = 0;
         dirtyFirstRow = Integer.MAX_VALUE;
         dirtyLastRow = -1;
@@ -88,7 +94,7 @@ final class FaceTextures {
      * @return the tile index, or -1 when the atlas is full
      */
     int add(float[] rgb, float[] alpha) {
-        byte[] base = encode(rgb, alpha, TILE);
+        byte[] base = encode(rgb, alpha);
         Key key = new Key(base);
         Integer known = tiles.get(key);
         if (known != null) {
@@ -145,14 +151,7 @@ final class FaceTextures {
 
     /** The RGBA8 bytes of a tile ({@code TILE * TILE * 4}), as {@link #addEncoded} takes them. */
     byte[] tile(int index) {
-        byte[] out = new byte[TILE * TILE * 4];
-        int row = index / TILES_PER_ROW;
-        int column = index % TILES_PER_ROW;
-        int stride = WIDTH * 4;
-        for (int ty = 0; ty < TILE; ty++) {
-            System.arraycopy(levels[0], (row * TILE + ty) * stride + column * TILE * 4, out, ty * TILE * 4, TILE * 4);
-        }
-        return out;
+        return bases.get(index).clone();
     }
 
     /** The mips of a tile given as RGBA8 bytes, as {@link #addEncoded} has always built them. Any thread. */
@@ -205,7 +204,7 @@ final class FaceTextures {
                     }
                 }
             }
-            out[level] = encode(nr, na, size);
+            out[level] = mip(nr, na, size);
             r = nr;
             a = na;
         }
@@ -222,11 +221,18 @@ final class FaceTextures {
             grow(Math.max(row + 1, rows == 0 ? INITIAL_ROWS : rows * 2));
         }
         int column = index % TILES_PER_ROW;
-        write(0, column, row, base, TILE);
+        byte[] stored = base.clone();
+        for (int i = 0; i < stored.length; i++) {
+            if ((i & 3) != 3) {
+                stored[i] = AtlasCurve.ofByte(stored[i]);
+            }
+        }
+        write(0, column, row, stored, TILE);
         for (int level = 1, size = TILE / 2; level < LEVELS; level++, size /= 2) {
             write(level, column, row, mips[level], size);
         }
         tiles.put(key, index);
+        bases.add(base);
         count++;
         dirtyFirstRow = Math.min(dirtyFirstRow, row);
         dirtyLastRow = Math.max(dirtyLastRow, row);
@@ -256,12 +262,24 @@ final class FaceTextures {
         }
     }
 
-    private static byte[] encode(float[] rgb, float[] alpha, int size) {
-        byte[] out = new byte[size * size * 4];
-        for (int i = 0; i < size * size; i++) {
+    private static byte[] encode(float[] rgb, float[] alpha) {
+        byte[] out = new byte[TILE * TILE * 4];
+        for (int i = 0; i < TILE * TILE; i++) {
             out[i * 4] = srgb(rgb[i * 3]);
             out[i * 4 + 1] = srgb(rgb[i * 3 + 1]);
             out[i * 4 + 2] = srgb(rgb[i * 3 + 2]);
+            out[i * 4 + 3] = (byte) Math.round(Math.max(0, Math.min(1, alpha[i])) * 255);
+        }
+        return out;
+    }
+
+    /** As {@link #encode}, for the atlas alone. */
+    private static byte[] mip(float[] rgb, float[] alpha, int size) {
+        byte[] out = new byte[size * size * 4];
+        for (int i = 0; i < size * size; i++) {
+            out[i * 4] = AtlasCurve.ofLinear(rgb[i * 3]);
+            out[i * 4 + 1] = AtlasCurve.ofLinear(rgb[i * 3 + 1]);
+            out[i * 4 + 2] = AtlasCurve.ofLinear(rgb[i * 3 + 2]);
             out[i * 4 + 3] = (byte) Math.round(Math.max(0, Math.min(1, alpha[i])) * 255);
         }
         return out;
