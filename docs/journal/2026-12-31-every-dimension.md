@@ -145,4 +145,8 @@ The user played it in the dev client (2027-01-02, Fabric 1.21.1, single player):
 
 Measured on a slab of lava and one of netherrack laid above the Nether's roof, which the game draws at its near end and the LODs at the other (8 captures over the animation): the lava's red, green and blue were 1.12, 1.32 and 2.03 times the game's, they are 1.00, 1.03 and 1.50 (blue is 26 against 17 of 255); the netherrack's red was 1.13 times, it is 1.01.
 
+The same scene on Fabric 26.3, Forge 1.20.1 and NeoForge 1.21.11: the lava's red and green are within 3 % of the game's on each, no error that names Farfield.
+
+The frame in the Overworld at the worst case, `main` and this branch in turn on the code with the lava's fix, medians of the last 80 s: GPU 3,403 and 3,366 us before, 3,660 and 3,393 after; render thread 793 and 778 us before, 852 and 808 after; 2,300 and 2,310 frames in 10 s before, 2,062 and 2,278 after. The branch's first run is off: standing still at one place it wandered from 3,294 to 3,600 us, where its second run held 2,980 and `main` after it 2,981. The code is the same in both runs, so something else used the GPU; no difference in the two that can be compared.
+
 Left as it is: the side of a fluid, which the game darkens by the shade of its top as well, 0.9 in the Nether.
