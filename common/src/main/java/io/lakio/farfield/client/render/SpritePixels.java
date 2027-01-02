@@ -11,10 +11,15 @@ record SpritePixels(int width, int height, float[] rgb, float[] alpha) {
 
     /**
      * The pixels of a sprite. An animated one holds its frames side by side in
-     * the image: the one nearest to their mean color is read, since the LODs do
-     * not move and the first can be the extreme (lava's is its brightest).
+     * the image: the one nearest to their mean color is read, since it
+     * stands for them where nothing moves and the first can be the extreme (lava's is its brightest).
      */
     static SpritePixels load(TextureAtlasSprite sprite) {
+        return load(sprite, -1);
+    }
+
+    /** The pixels of one frame of a sprite, the typical one for -1. */
+    static SpritePixels load(TextureAtlasSprite sprite, int frame) {
         SpriteContents contents = sprite.contents();
         NativeImage image = ((SpriteContentsAccessor) (Object) contents).farfield$originalImage();
         int w = Math.min(contents.width(), image.getWidth());
@@ -24,8 +29,9 @@ record SpritePixels(int width, int height, float[] rgb, float[] alpha) {
         }
         int columns = image.getWidth() / w;
         int frames = columns * (image.getHeight() / h);
-        if (frames == 1) {
-            return read(image, 0, 0, w, h);
+        if (frame >= 0 || frames == 1) {
+            int f = Math.max(0, Math.min(frames - 1, frame));
+            return read(image, f % columns * w, f / columns * h, w, h);
         }
         float[] means = new float[frames * 3];
         float[] mean = new float[3];

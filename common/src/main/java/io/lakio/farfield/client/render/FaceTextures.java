@@ -8,6 +8,7 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,8 @@ final class FaceTextures {
 
     static final int TILE = 16;
     static final int LEVELS = 5;
+    /** Bytes of a tile's levels one after the other ({@link #allLevels}): 16, 8, 4, 2 and 1 pixels a side. */
+    static final int ALL_LEVELS = (256 + 64 + 16 + 4 + 1) * 4;
     /** Tile indices are stored + 1 in 16 bits by {@link MaterialColors}. */
     static final int MAX_TILES = 0xFFFF - 1;
     private static final int WIDTH = 2048;
@@ -56,8 +59,9 @@ final class FaceTextures {
     private byte[][] levels = new byte[0][];
     private int texture;
     private int textureRows;
-    private int dirtyFirstRow = Integer.MAX_VALUE;
-    private int dirtyLastRow = -1;
+    private final BitSet dirtyRows = new BitSet();
+    /** The next tile kept for a moving texture, in a row of their own: they alone are uploaded at each tick. */
+    private int nextMoving;
     private boolean full;
 
     private record Key(byte[] rgba) {
@@ -77,8 +81,8 @@ final class FaceTextures {
         tiles.clear();
         bases.clear();
         count = 0;
-        dirtyFirstRow = Integer.MAX_VALUE;
-        dirtyLastRow = -1;
+        nextMoving = 0;
+        dirtyRows.clear();
     }
 
     int count() {
@@ -217,26 +221,76 @@ final class FaceTextures {
         }
         int index = count;
         int row = index / TILES_PER_ROW;
-        if (row >= rows) {
-            grow(Math.max(row + 1, rows == 0 ? INITIAL_ROWS : rows * 2));
-        }
+        room(row);
         int column = index % TILES_PER_ROW;
+        write(0, column, row, stored(base), 0, TILE);
+        for (int level = 1, size = TILE / 2; level < LEVELS; level++, size /= 2) {
+            write(level, column, row, mips[level], 0, size);
+        }
+        tiles.put(key, index);
+        bases.add(base);
+        count++;
+        dirtyRows.set(row);
+        return index;
+    }
+
+    /**
+     * Adds a tile whose pixels {@link #show} sets, never shared with a still
+     * one that looks the same; -1 when the atlas is full.
+     */
+    int addMoving() {
+        if (nextMoving % TILES_PER_ROW == 0) {
+            int first = (count + TILES_PER_ROW - 1) / TILES_PER_ROW * TILES_PER_ROW;
+            if (first + TILES_PER_ROW > MAX_TILES) {
+                return -1;
+            }
+            nextMoving = first;
+            count = first + TILES_PER_ROW;
+            while (bases.size() < count) {
+                bases.add(null);
+            }
+            room(first / TILES_PER_ROW);
+        }
+        return nextMoving++;
+    }
+
+    /** Sets the pixels of a moving tile, from {@link #allLevels}. */
+    void show(int index, byte[] all) {
+        int row = index / TILES_PER_ROW;
+        int from = 0;
+        for (int level = 0, size = TILE; level < LEVELS; level++, size /= 2) {
+            write(level, index % TILES_PER_ROW, row, all, from, size);
+            from += size * size * 4;
+        }
+        dirtyRows.set(row);
+    }
+
+    /** A tile's levels as the atlas holds them, one after the other. */
+    static byte[] allLevels(byte[] base) {
+        byte[] out = Arrays.copyOf(stored(base), ALL_LEVELS);
+        byte[][] mips = mipsOf(base);
+        int from = base.length;
+        for (int level = 1; level < LEVELS; level++) {
+            System.arraycopy(mips[level], 0, out, from, mips[level].length);
+            from += mips[level].length;
+        }
+        return out;
+    }
+
+    private static byte[] stored(byte[] base) {
         byte[] stored = base.clone();
         for (int i = 0; i < stored.length; i++) {
             if ((i & 3) != 3) {
                 stored[i] = AtlasCurve.ofByte(stored[i]);
             }
         }
-        write(0, column, row, stored, TILE);
-        for (int level = 1, size = TILE / 2; level < LEVELS; level++, size /= 2) {
-            write(level, column, row, mips[level], size);
+        return stored;
+    }
+
+    private void room(int row) {
+        if (row >= rows) {
+            grow(Math.max(row + 1, rows == 0 ? INITIAL_ROWS : rows * 2));
         }
-        tiles.put(key, index);
-        bases.add(base);
-        count++;
-        dirtyFirstRow = Math.min(dirtyFirstRow, row);
-        dirtyLastRow = Math.max(dirtyLastRow, row);
-        return index;
     }
 
     private void grow(int newRows) {
@@ -252,17 +306,17 @@ final class FaceTextures {
         full = true;
     }
 
-    private void write(int level, int column, int row, byte[] tile, int size) {
+    private void write(int level, int column, int row, byte[] tile, int from, int size) {
         byte[] dst = levels[level];
         int stride = (WIDTH >> level) * 4;
         int x = column * size;
         int y = row * size;
         for (int ty = 0; ty < size; ty++) {
-            System.arraycopy(tile, ty * size * 4, dst, (y + ty) * stride + x * 4, size * 4);
+            System.arraycopy(tile, from + ty * size * 4, dst, (y + ty) * stride + x * 4, size * 4);
         }
     }
 
-    private static byte[] encode(float[] rgb, float[] alpha) {
+    static byte[] encode(float[] rgb, float[] alpha) {
         byte[] out = new byte[TILE * TILE * 4];
         for (int i = 0; i < TILE * TILE; i++) {
             out[i * 4] = srgb(rgb[i * 3]);
@@ -313,15 +367,26 @@ final class FaceTextures {
             full = true;
             Farfield.LOG.info("LOD face texture atlas: {}x{} ({} tiles)", WIDTH, rows * TILE, count);
         }
-        int first = full ? 0 : dirtyFirstRow;
-        int last = full ? rows - 1 : dirtyLastRow;
-        if (last < first) {
+        if (full) {
+            dirtyRows.set(0, rows);
+        } else if (dirtyRows.isEmpty()) {
             return texture;
         }
         GlStateManager._pixelStore(GL_UNPACK_ROW_LENGTH, 0);
         GlStateManager._pixelStore(GL_UNPACK_SKIP_ROWS, 0);
         GlStateManager._pixelStore(GL_UNPACK_SKIP_PIXELS, 0);
         GlStateManager._pixelStore(GL_UNPACK_ALIGNMENT, 4);
+        for (int first = dirtyRows.nextSetBit(0); first >= 0; ) {
+            int end = dirtyRows.nextClearBit(first);
+            uploadRows(first, end - 1);
+            first = dirtyRows.nextSetBit(end);
+        }
+        full = false;
+        dirtyRows.clear();
+        return texture;
+    }
+
+    private void uploadRows(int first, int last) {
         for (int level = 0; level < LEVELS; level++) {
             int w = WIDTH >> level;
             int size = TILE >> level;
@@ -335,10 +400,6 @@ final class FaceTextures {
                 MemoryUtil.memFree(buffer);
             }
         }
-        full = false;
-        dirtyFirstRow = Integer.MAX_VALUE;
-        dirtyLastRow = -1;
-        return texture;
     }
 
     int width() {

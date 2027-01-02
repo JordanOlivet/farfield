@@ -47,11 +47,14 @@ final class MaterialLooks {
     private final it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue again = new it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue();
 
     private final FaceTextures textures;
+    private final SpriteFrames sprites = new SpriteFrames();
     private final MaterialColors baker;
+    private final AnimatedTiles animations;
 
     MaterialLooks(FaceTextures textures) {
         this.textures = textures;
-        this.baker = new MaterialColors(textures);
+        this.baker = new MaterialColors(sprites, textures::add);
+        this.animations = new AnimatedTiles(textures, this);
     }
 
     /**
@@ -89,6 +92,7 @@ final class MaterialLooks {
             buildOne(registry, classes, tints, probeBiome, id, flags, holes, false);
             flags[id] = wasTinted;
             justBuilt.add(id);
+            animations.keepStill(id);
             bakedAgain++;
         }
         while (count < size && System.nanoTime() <= deadline) {
@@ -134,8 +138,7 @@ final class MaterialLooks {
      */
     private void buildOne(KeyRegistry registry, MaterialClassifier classes, BiomeTints tints, Biome probeBiome, int id,
                           boolean[] flags, boolean[] holes, boolean cached) {
-        // Kelp's material is its crossed quads; its water's faces take the water's (ADR-065).
-        int meshClass = classes.hasPlant(id) ? MaterialClassifier.PLANT : classes.classOf(id);
+        int meshClass = meshClass(classes, id);
         String key = registry.key(id);
         int off = id * MaterialColors.STRIDE;
         LooksCache.Look look = cache == null || !cached ? null : cache.get(key);
@@ -156,6 +159,27 @@ final class MaterialLooks {
         for (int b = 0; b < MaterialColors.BOX_COUNT; b++) {
             colors[off + MaterialColors.BOXES + b] = b < boxes ? classes.box(id, b) : 0;
         }
+    }
+
+    static int meshClass(MaterialClassifier classes, int id) {
+        // Kelp's material is its crossed quads; its water's faces take the water's (ADR-065).
+        return classes.hasPlant(id) ? MaterialClassifier.PLANT : classes.classOf(id);
+    }
+
+    /** The animated textures' share of a frame; {@code allBuilt}: no look waits. */
+    void animate(KeyRegistry registry, MaterialClassifier classes, BiomeTints tints, Biome probeBiome, boolean allBuilt) {
+        if (allBuilt) {
+            animations.bake(registry, classes, tints, probeBiome);
+        }
+        animations.play();
+    }
+
+    /** Sets the word of each face's tiles in a built look. */
+    void pointTiles(int id, int[] words) {
+        for (int d = 0; d < words.length; d++) {
+            colors[id * MaterialColors.STRIDE + d * 3 + 2] = words[d];
+        }
+        justBuilt.add(id);
     }
 
     /** A baked look as the cache keeps it: its face words, with the tiles' bytes in place of their indices. */
@@ -196,11 +220,21 @@ final class MaterialLooks {
         return true;
     }
 
+    /** A mesh that has come holds these materials: those that are animated move from now on. Render thread. */
+    void drawn(int[] materials) {
+        animations.met(materials);
+    }
+
     /** The mesher met a material without its look: built before the others. Any thread. */
     void want(int material) {
         if (!built(material)) {
             wanted.add(material);
         }
+    }
+
+    /** Whether {@link #drainBuilt} has ids to give. Render thread. */
+    boolean hasBuilt() {
+        return !justBuilt.isEmpty();
     }
 
     /** The ids built since the last call, sorted. Render thread. */
@@ -275,7 +309,8 @@ final class MaterialLooks {
         count = 0;
         next = 0;
         version++;
-        baker.reset();
+        sprites.reset();
+        animations.reset();
         textures.reset();
         tinted = new boolean[0];
         cutout = new boolean[0];

@@ -9,6 +9,7 @@
     "LevelChunkMixin"
   ],
   "client": [
+    "client.AnimatedTextureAccessor",
     "client.BannerRendererMixin",
     "client.BossHealthOverlayMixin",
     "client.ClientLevelAccessor",
@@ -17,6 +18,9 @@
     "client.LevelRendererMixin",
     "client.RenderChunkInfoAccessor",
     "client.SpriteContentsAccessor",
+    "client.SpriteContentsMixin",
+    "client.SpriteFrameAccessor",
+    "client.TextureAtlasMixin",
     "client.WindowMixin"
   ],
   "injectors": {
