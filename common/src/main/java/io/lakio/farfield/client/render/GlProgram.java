@@ -162,7 +162,8 @@ final class GlProgram implements AutoCloseable {
             }
             // The depth the game clears to (1 up to 26.1, 0 since its reversed depth of 26.2, ADR-171).
             return out.toString().replace("FARFIELD_GAME_CLEAR_DEPTH",
-                    io.lakio.farfield.compat.GlCompat.gameClearDepth() == 0.0 ? "0.0" : "1.0");
+                    io.lakio.farfield.compat.GlCompat.gameClearDepth() == 0.0 ? "0.0" : "1.0")
+                    .replace("FARFIELD_LIGHTMAP_OFFSET", io.lakio.farfield.compat.GlCompat.lightmapOffset());
         } catch (IOException e) {
             throw new IllegalStateException("cannot read shader " + resource, e);
         }

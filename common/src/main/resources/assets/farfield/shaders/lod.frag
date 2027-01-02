@@ -317,8 +317,9 @@ void main() {
     voxy_emitFragment(parameters);
 #else
     // Vanilla samples its lightmap filtered at level / 16 (minecraft_sample_lightmap),
-    // between two texels: full light reads halfway between levels 14 and 15.
-    vec2 lightUv = clamp(vec2(lightLevels) / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
+    // between two texels: full light reads halfway between levels 14 and 15. Since
+    // 1.21.11 it reads the level's own texel (GlCompat.lightmapOffset).
+    vec2 lightUv = clamp((vec2(lightLevels) + FARFIELD_LIGHTMAP_OFFSET) / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
     color = pow(min(color, vec3(1.0)), vec3(1.0 / 2.2)) * (v_light * ao) * texture(u_lightmap, lightUv).rgb;
     if (u_debugLevels) {
         color = mix(color, LEVEL_COLORS[min(v_level, 7)], 0.65);
