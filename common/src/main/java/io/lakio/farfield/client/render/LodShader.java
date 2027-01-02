@@ -1,10 +1,14 @@
 package io.lakio.farfield.client.render;
 
 import io.lakio.farfield.Farfield;
+import io.lakio.farfield.compat.McClient;
 import io.lakio.farfield.core.world.LodWorld;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 
 import static org.lwjgl.opengl.GL46C.glUniform1i;
+import static org.lwjgl.opengl.GL46C.glUniform2f;
 
 /** A variant of the LOD program and its uniform locations. */
 final class LodShader {
@@ -39,6 +43,7 @@ final class LodShader {
     final int fogCylinder;
     final int translucent;
     final int seaLevel;
+    final int flatShade;
     final int debugLevels;
     final int ambientOcclusion;
     final int atlas;
@@ -76,6 +81,7 @@ final class LodShader {
         fogCylinder = program.uniform("u_fogCylinder");
         translucent = program.uniform("u_translucent");
         seaLevel = program.uniform("u_seaLevel");
+        flatShade = program.uniform("u_flatShade");
         debugLevels = program.uniform("u_debugLevels");
         ambientOcclusion = program.uniform("u_ambientOcclusion");
         atlas = program.uniform("u_atlas");
@@ -93,6 +99,11 @@ final class LodShader {
     void setWater(boolean translucentPass, Level level, LodWorld world) {
         glUniform1i(translucent, translucentPass ? 1 : 0);
         glUniform1i(seaLevel, level.dimensionType().hasSkyLight() ? seaLevel(level, world) : NO_SEA);
+    }
+
+    /** Sets the shade of the faces down and up, which the Nether's light evens out. */
+    void setShade(ClientLevel level) {
+        glUniform2f(flatShade, McClient.shade(level, Direction.DOWN), McClient.shade(level, Direction.UP));
     }
 
     private static int seaLevel(Level level, LodWorld world) {

@@ -2,6 +2,8 @@ package io.lakio.farfield.compat;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -39,6 +41,15 @@ public final class McClient {
         //?} else {
         /*return renderer.isChunkCompiled(pos);
         *///?}
+    }
+
+    /** The dimension's shade of a face, as the game's terrain takes it. */
+    public static float shade(ClientLevel level, Direction face) {
+        //? if >=26.1 {
+        /*return level.cardinalLighting().byFace(face);
+        *///?} else {
+        return level.getShade(face, true);
+        //?}
     }
 
     /** The camera the game renders the level from. */
