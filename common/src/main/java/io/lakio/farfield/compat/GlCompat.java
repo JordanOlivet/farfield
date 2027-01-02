@@ -252,6 +252,19 @@ public final class GlCompat {
         //?}
     }
 
+    /**
+     * How far past level / 16 the game's terrain reads its lightmap, in
+     * levels: 0 up to 1.21.1, which mixes each level with the one below, a
+     * half since 1.21.11, which reads the level itself. Sodium does the same.
+     */
+    public static String lightmapOffset() {
+        //? if >=1.21.11 {
+        /*return "0.5";
+        *///?} else {
+        return "0.0";
+        //?}
+    }
+
     //? if >=26.2 {
     /*private static int savedClipOrigin;
     private static int savedClipDepthMode;
