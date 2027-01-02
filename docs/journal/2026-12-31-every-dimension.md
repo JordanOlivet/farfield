@@ -138,4 +138,11 @@ Placed on `main` after R-51, R-52 and R-53 (2027-01-02). R-52 meets this work in
 
 Not verified: a real install, other mods' dimensions under a ceiling on this code (the prototype ran five), the sea of lava past 8,192 blocks (walls hid it in every capture), a Forge or NeoForge client behind a server.
 
-Left as it is: the lava far away is lighter than near by. The LODs shade the top of a block at full light where the Nether's own light gives 0.9; that explains a part only, and it is the same for the real LODs, before this work too.
+The user played it in the dev client (2027-01-02, Fabric 1.21.1, single player): accepted, but for the far lava, lighter than the game's. Two causes, both on `main` too:
+
+- The LODs read the first frame of an animated texture, and lava's is the brightest of its 20. They now read the frame nearest to the mean color of them all: over the 69 animated block textures of the game and of a 76-mod pack, the worst error against the animation as played goes from 20 to 5 of 255, lava's from 17 to 1, none gets worse. Weighing the frames by the time they are shown changed nothing, so their plain mean is used.
+- The LODs shaded every dimension as the Overworld, 1.0 up and 0.5 down, where the Nether has 0.9 for both. They now ask the game for the dimension's.
+
+Measured on a slab of lava and one of netherrack laid above the Nether's roof, which the game draws at its near end and the LODs at the other (8 captures over the animation): the lava's red, green and blue were 1.12, 1.32 and 2.03 times the game's, they are 1.00, 1.03 and 1.50 (blue is 26 against 17 of 255); the netherrack's red was 1.13 times, it is 1.01.
+
+Left as it is: the side of a fluid, which the game darkens by the shade of its top as well, 0.9 in the Nether.
