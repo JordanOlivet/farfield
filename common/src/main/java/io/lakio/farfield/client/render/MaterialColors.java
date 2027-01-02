@@ -1,6 +1,5 @@
 package io.lakio.farfield.client.render;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import io.lakio.farfield.Farfield;
 import io.lakio.farfield.core.mesh.MaterialClassifier;
 import io.lakio.farfield.core.world.CoveredKey;
@@ -8,11 +7,9 @@ import io.lakio.farfield.core.mesh.ShapeBoxes;
 import io.lakio.farfield.core.preview.PreviewVoxels;
 import io.lakio.farfield.core.storage.LooksCache;
 import io.lakio.farfield.lod.BlockKeys;
-import io.lakio.farfield.mixin.client.SpriteContentsAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import io.lakio.farfield.compat.Models;
 import net.minecraft.core.BlockPos;
@@ -99,7 +96,7 @@ final class MaterialColors {
     private int[] colors;
 
     private final FaceTextures textures;
-    private final Map<TextureAtlasSprite, Sprite> sprites = new IdentityHashMap<>();
+    private final Map<TextureAtlasSprite, SpritePixels> sprites = new IdentityHashMap<>();
     private final TintProbe probe = new TintProbe();
     private final RandomSource random = RandomSource.create();
 
@@ -113,10 +110,6 @@ final class MaterialColors {
     private final float[] tileAlpha = new float[PIXELS];
     private int tintKind;
     private final float[] tintConstant = new float[3];
-
-    /** Frame 0 of a sprite in linear RGB (not premultiplied) and alpha. */
-    private record Sprite(int width, int height, float[] rgb, float[] alpha) {
-    }
 
     MaterialColors(FaceTextures textures) {
         this.textures = textures;
@@ -310,8 +303,8 @@ final class MaterialColors {
             probeTint(blockColors, plant, Models.tintIndex(quads.get(0)), tints, probeBiome);
         }
         boolean biome = isTinted && tintKind >= 0 && faceKind >= 0;
-        Sprite s = sprites.computeIfAbsent(sprite, MaterialColors::load);
-        if (s.width == 0) {
+        SpritePixels s = sprites.computeIfAbsent(sprite, SpritePixels::load);
+        if (s.width() == 0) {
             return;
         }
         float fraction = PLANT_COVER * Math.min(4, quarters) / 4;
@@ -326,14 +319,14 @@ final class MaterialColors {
             // An opaque texel of the sprite, picked from the pixel's hash.
             for (int tries = 0; tries < 6; tries++) {
                 int hash = (p + tries * 977) * 0x85EBCA6B ^ 0x5BD1E995;
-                int sx = (hash >>> 4) % s.width;
-                int sy = (hash >>> 16) % s.height;
-                int i = sy * s.width + sx;
-                if (s.alpha[i] < 0.5f) {
+                int sx = (hash >>> 4) % s.width();
+                int sy = (hash >>> 16) % s.height();
+                int i = sy * s.width() + sx;
+                if (s.alpha()[i] < 0.5f) {
                     continue;
                 }
                 for (int c = 0; c < 3; c++) {
-                    float value = s.rgb[i * 3 + c];
+                    float value = s.rgb()[i * 3 + c];
                     if (biome) {
                         t[p * 3 + c] = value;
                         u[p * 3 + c] = 0;
@@ -548,8 +541,8 @@ final class MaterialColors {
      */
     private void layer(int face, TextureAtlasSprite sprite, boolean isTinted, float minA, float maxA, float minB,
                        float maxB, float u00, float v00, float duA, float dvA, float duB, float dvB) {
-        Sprite s = sprites.computeIfAbsent(sprite, MaterialColors::load);
-        if (s.width == 0) {
+        SpritePixels s = sprites.computeIfAbsent(sprite, SpritePixels::load);
+        if (s.width() == 0) {
             return;
         }
         boolean biome = isTinted && tintKind >= 0;
@@ -564,7 +557,7 @@ final class MaterialColors {
             return;
         }
         // Source pixels per grid pixel for textures above 16 px (box filter).
-        int box = Math.max(1, Math.round(s.width / (float) T * (maxA - minA)));
+        int box = Math.max(1, Math.round(s.width() / (float) T * (maxA - minA)));
         float[] sample = new float[4];
         for (int y = 0; y < T; y++) {
             float b = (y + 0.5f) / T;
@@ -580,7 +573,7 @@ final class MaterialColors {
                 float fa = (a - minA) / (maxA - minA);
                 float u = u00 + fa * duA + fb * duB;
                 float v = v00 + fa * dvA + fb * dvB;
-                sample(s, (u - su0) / sdu, (v - sv0) / sdv, box, sample);
+                s.sample((u - su0) / sdu, (v - sv0) / sdv, box, sample);
                 float alpha = sample[3];
                 if (alpha <= 0) {
                     continue;
@@ -600,61 +593,6 @@ final class MaterialColors {
         if (biome && kinds[face] < 0) {
             kinds[face] = tintKind;
         }
-    }
-
-    /** Alpha-weighted mean of a box of sprite pixels around (s, t) in 0..1 of the sprite. */
-    private static void sample(Sprite s, float fs, float ft, int box, float[] out) {
-        int cx = (int) Math.floor(fs * s.width - box / 2f + 0.5f);
-        int cy = (int) Math.floor(ft * s.height - box / 2f + 0.5f);
-        float r = 0;
-        float g = 0;
-        float b = 0;
-        float a = 0;
-        for (int dy = 0; dy < box; dy++) {
-            int y = Math.max(0, Math.min(s.height - 1, cy + dy));
-            for (int dx = 0; dx < box; dx++) {
-                int x = Math.max(0, Math.min(s.width - 1, cx + dx));
-                int i = y * s.width + x;
-                float w = s.alpha[i];
-                r += s.rgb[i * 3] * w;
-                g += s.rgb[i * 3 + 1] * w;
-                b += s.rgb[i * 3 + 2] * w;
-                a += w;
-            }
-        }
-        out[3] = a / (box * box);
-        if (a > 0) {
-            out[0] = r / a;
-            out[1] = g / a;
-            out[2] = b / a;
-        } else {
-            out[0] = out[1] = out[2] = 0;
-        }
-    }
-
-    /** Frame 0 of a sprite (animated sprites hold their frames side by side in the image). */
-    private static Sprite load(TextureAtlasSprite sprite) {
-        SpriteContents contents = sprite.contents();
-        NativeImage image = ((SpriteContentsAccessor) (Object) contents).farfield$originalImage();
-        int w = Math.min(contents.width(), image.getWidth());
-        int h = Math.min(contents.height(), image.getHeight());
-        float[] rgb = new float[w * h * 3];
-        float[] alpha = new float[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                //? if >=1.21.11 {
-                /*int p = net.minecraft.util.ARGB.toABGR(image.getPixel(x, y)); // ABGR
-                *///?} else {
-                int p = image.getPixelRGBA(x, y); // ABGR
-                //?}
-                int i = y * w + x;
-                rgb[i * 3] = FaceTextures.linear(p);
-                rgb[i * 3 + 1] = FaceTextures.linear(p >> 8);
-                rgb[i * 3 + 2] = FaceTextures.linear(p >> 16);
-                alpha[i] = (p >>> 24) / 255f;
-            }
-        }
-        return new Sprite(w, h, rgb, alpha);
     }
 
     /**
