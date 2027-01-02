@@ -207,6 +207,7 @@ final class LodPasses {
         glUniform1i(s.lightmap, LodShader.LIGHTMAP_UNIT);
         fog.use(s);
         s.setWater(translucent, mc.level, world);
+        s.setShade(mc.level);
         glUniform1i(s.debugLevels, RenderSettings.debugLevels() ? 1 : 0);
         // Vanilla's Smooth Lighting option, as the game's terrain (ADR-116); the debug switch on top.
         boolean smoothLighting = mc.options.ambientOcclusion().get();

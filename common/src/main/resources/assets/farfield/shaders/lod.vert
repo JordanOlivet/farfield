@@ -43,8 +43,16 @@ flat out uint v_customId;
 flat out uint v_handoff;    // bit 0: the section overlaps the grid where the game may draw (hand-off test); bit 1: a preview section;
                             // with either, bit 2: a shaped block's box, bits 3 to 8 its block (boxOwner)
 
-// Directions 6 and 7: a plant's diagonals (vanilla's cross model, unshaded).
-const float SHADE[8] = float[](0.6, 0.6, 0.5, 1.0, 0.8, 0.8, 1.0, 1.0);
+uniform vec2 u_flatShade;   // the dimension's shade of a face down and of one up (0.9 both in the Nether)
+
+// Vanilla's shade per direction: -X, +X, -Y, +Y, -Z, +Z, then a plant's
+// diagonals (its cross model, unshaded: as a face up).
+float shade(uint direction) {
+    if (direction >= 6u || direction == 3u) {
+        return u_flatShade.y;
+    }
+    return direction == 2u ? u_flatShade.x : direction < 2u ? 0.6 : 0.8;
+}
 
 vec3 toLinear(vec3 c) {
     return pow(c, vec3(2.2));
@@ -109,7 +117,7 @@ void main() {
             v_tintKind, s.originLevel.w)) : vec3(0.0);
 #endif
     v_flat = vec4(color, untinted.a);
-    v_light = SHADE[direction];
+    v_light = shade(direction);
     v_lightmap = ivec2(int((q.y >> 25) & 15u), int((q.y >> 21) & 15u));
     v_level = s.originLevel.w;
     v_slot = uint(gl_BaseInstance);
