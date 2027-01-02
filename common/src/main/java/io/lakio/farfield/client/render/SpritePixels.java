@@ -1,27 +1,51 @@
 package io.lakio.farfield.client.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import io.lakio.farfield.core.render.AnimationFrames;
 import io.lakio.farfield.mixin.client.SpriteContentsAccessor;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
-/** Frame 0 of a sprite in linear RGB (not premultiplied) and alpha, for {@link MaterialColors}. */
+/** One frame of a sprite in linear RGB (not premultiplied) and alpha, for {@link MaterialColors}. */
 record SpritePixels(int width, int height, float[] rgb, float[] alpha) {
 
-    /** Frame 0 of a sprite (animated sprites hold their frames side by side in the image). */
+    /**
+     * The pixels of a sprite. An animated one holds its frames side by side in
+     * the image: the one nearest to their mean color is read, since the LODs do
+     * not move and the first can be the extreme (lava's is its brightest).
+     */
     static SpritePixels load(TextureAtlasSprite sprite) {
         SpriteContents contents = sprite.contents();
         NativeImage image = ((SpriteContentsAccessor) (Object) contents).farfield$originalImage();
         int w = Math.min(contents.width(), image.getWidth());
         int h = Math.min(contents.height(), image.getHeight());
+        if (w == 0 || h == 0) {
+            return new SpritePixels(0, 0, new float[0], new float[0]);
+        }
+        int columns = image.getWidth() / w;
+        int frames = columns * (image.getHeight() / h);
+        if (frames == 1) {
+            return read(image, 0, 0, w, h);
+        }
+        float[] means = new float[frames * 3];
+        float[] mean = new float[3];
+        for (int f = 0; f < frames; f++) {
+            read(image, f % columns * w, f / columns * h, w, h).mean(mean);
+            System.arraycopy(mean, 0, means, f * 3, 3);
+        }
+        int f = AnimationFrames.typical(means);
+        return read(image, f % columns * w, f / columns * h, w, h);
+    }
+
+    private static SpritePixels read(NativeImage image, int x0, int y0, int w, int h) {
         float[] rgb = new float[w * h * 3];
         float[] alpha = new float[w * h];
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 //? if >=1.21.11 {
-                /*int p = net.minecraft.util.ARGB.toABGR(image.getPixel(x, y)); // ABGR
+                /*int p = net.minecraft.util.ARGB.toABGR(image.getPixel(x0 + x, y0 + y)); // ABGR
                 *///?} else {
-                int p = image.getPixelRGBA(x, y); // ABGR
+                int p = image.getPixelRGBA(x0 + x, y0 + y); // ABGR
                 //?}
                 int i = y * w + x;
                 rgb[i * 3] = FaceTextures.linear(p);
@@ -31,6 +55,21 @@ record SpritePixels(int width, int height, float[] rgb, float[] alpha) {
             }
         }
         return new SpritePixels(w, h, rgb, alpha);
+    }
+
+    /** Alpha-weighted mean of the whole sprite. */
+    private void mean(float[] out) {
+        float a = 0;
+        out[0] = out[1] = out[2] = 0;
+        for (int i = 0; i < alpha.length; i++) {
+            for (int c = 0; c < 3; c++) {
+                out[c] += rgb[i * 3 + c] * alpha[i];
+            }
+            a += alpha[i];
+        }
+        for (int c = 0; c < 3 && a > 0; c++) {
+            out[c] /= a;
+        }
     }
 
     /** Alpha-weighted mean of a box of sprite pixels around (s, t) in 0..1 of the sprite. */
