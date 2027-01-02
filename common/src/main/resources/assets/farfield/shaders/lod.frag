@@ -301,7 +301,7 @@ void main() {
     // The pack lights and fogs it: the texture with its tint, the occlusion
     // baked in as vanilla's vertex colors carry it, and the light levels.
     VoxyFragmentParameters parameters;
-    if (v_tintKind != NO_TINT && max(untintedPart.r, max(untintedPart.g, untintedPart.b)) < 1.0 / 255.0) {
+    if (v_tintKind != NO_TINT && max(untintedPart.r, max(untintedPart.g, untintedPart.b)) < 0.0012) {
         // All of the face is tinted (water, leaves, grass tops): the sample and
         // the biome tint apart, as vanilla's texture and vertex color.
         parameters.sampledColour = vec4(pow(min(tintedPart, vec3(1.0)), vec3(1.0 / 2.2)) * ao, alpha);
